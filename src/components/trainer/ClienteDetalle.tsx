@@ -43,6 +43,7 @@ import MetricChart from '../MetricChart'
 import Composicion from '../Composicion'
 import ProgressPhotos, { type ComparePair } from '../ProgressPhotos'
 import ClienteAgenda from './ClienteAgenda'
+import ClienteEntrenos from './ClienteEntrenos'
 import ClienteDocumentos from './ClienteDocumentos'
 import Checklist from './Checklist'
 import type { TrainerTab } from './TrainerApp'
@@ -52,6 +53,7 @@ interface Props {
   tTab: TrainerTab
   setTTab: (t: TrainerTab) => void
   goClientes: () => void
+  goCreador?: (clientId: string) => void
 }
 
 const card: React.CSSProperties = {
@@ -69,7 +71,7 @@ const dash = (v: unknown, suffix = '') => (v == null || v === '' ? '—' : `${v}
 
 const adhColor = (a: number) => (a >= 80 ? colors.green : a >= 60 ? colors.amber : colors.accent)
 
-export default function ClienteDetalle({ clientId, tTab, setTTab, goClientes }: Props) {
+export default function ClienteDetalle({ clientId, tTab, setTTab, goClientes, goCreador }: Props) {
   const [profile, setProfile] = useState<Profile | null>(null)
   const [weights, setWeights] = useState<WeightLog[]>([])
   const [perims, setPerims] = useState<PerimeterLog[]>([])
@@ -184,6 +186,7 @@ export default function ClienteDetalle({ clientId, tTab, setTTab, goClientes }: 
       {/* sub tabs */}
       <div style={{ display: 'flex', gap: 8, borderBottom: '1px solid rgba(255,255,255,0.08)', margin: '20px 0 22px', flexWrap: 'wrap' }}>
         {subTab('evolucion', 'Evolución')}
+        {subTab('entrenos', 'Entrenamientos')}
         {subTab('fotos', 'Control fotográfico')}
         {subTab('formularios', 'Formularios')}
         {subTab('agenda', 'Agenda')}
@@ -195,6 +198,8 @@ export default function ClienteDetalle({ clientId, tTab, setTTab, goClientes }: 
         <div style={{ fontSize: 13, color: mut(0.4), padding: 20 }}>Cargando datos del cliente…</div>
       ) : tTab === 'evolucion' ? (
         <Evolucion weights={weights} perims={perims} steps={steps} target={target} profile={profile} onChanged={load} />
+      ) : tTab === 'entrenos' ? (
+        <ClienteEntrenos clientId={clientId} onCreate={() => goCreador?.(clientId)} />
       ) : tTab === 'fotos' ? (
         <div style={{ ...card, padding: 22 }}>
           <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 4 }}>Control fotográfico</div>

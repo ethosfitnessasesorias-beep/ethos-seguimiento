@@ -106,3 +106,16 @@ export const Clipboard = ({ size = 22, stroke = 'currentColor', strokeWidth = 1.
     <path d="M9 12h6M9 16h6" />
   </svg>
 )
+
+export const Dumbbell = ({ size = 22, stroke = 'currentColor', strokeWidth = 1.9, style }: IconProps) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={stroke} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" style={style}>
+    <path d="M6.5 6.5l11 11M3.5 9.5l-1 1a1.5 1.5 0 000 2l8 8a1.5 1.5 0 002 0l1-1M9.5 3.5l1-1a1.5 1.5 0 012 0l8 8a1.5 1.5 0 010 2l-1 1" />
+  </svg>
+)
+
+export const GraduationCap = ({ size = 22, stroke = 'currentColor', strokeWidth = 1.9, style }: IconProps) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={stroke} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" style={style}>
+    <path d="M22 10L12 5 2 10l10 5 10-5z" />
+    <path d="M6 12v5c0 1 2.7 2.5 6 2.5s6-1.5 6-2.5v-5" />
+  </svg>
+)

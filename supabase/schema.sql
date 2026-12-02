@@ -1013,3 +1013,91 @@ create policy "client manages own set logs" on public.set_logs
 drop policy if exists "trainer reads set logs" on public.set_logs;
 create policy "trainer reads set logs" on public.set_logs
   for select using (public.my_role() = 'trainer');
+
+-- ============================================================
+--  v37 · Academia (EN DESARROLLO · modo pruebas)
+--  Módulos → lecciones (vídeos de YouTube) con progreso por cliente.
+--  Visibilidad: un módulo es para todos (visible_to_all) o solo para los
+--  clientes listados en academy_module_clients. `sequential` deja preparado
+--  el desbloqueo en orden (de inicio, desactivado).
+-- ============================================================
+create table if not exists public.academy_modules (
+  id uuid primary key default gen_random_uuid(),
+  title text not null,
+  description text,
+  position int not null default 0,
+  published boolean not null default false,
+  visible_to_all boolean not null default true,
+  sequential boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create table if not exists public.academy_lessons (
+  id uuid primary key default gen_random_uuid(),
+  module_id uuid not null references public.academy_modules(id) on delete cascade,
+  title text not null,
+  description text,
+  video_source text not null default 'youtube',  -- youtube | own
+  video_id text not null,                        -- id de YouTube o URL propia
+  duration_s int,
+  position int not null default 0,
+  published boolean not null default true,
+  created_at timestamptz not null default now()
+);
+create index if not exists academy_lessons_module_idx on public.academy_lessons (module_id, position);
+
+create table if not exists public.academy_module_clients (
+  module_id uuid not null references public.academy_modules(id) on delete cascade,
+  client_id uuid not null references public.profiles(id) on delete cascade,
+  primary key (module_id, client_id)
+);
+
+create table if not exists public.academy_progress (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid not null references public.profiles(id) on delete cascade,
+  lesson_id uuid not null references public.academy_lessons(id) on delete cascade,
+  seconds_watched int not null default 0,
+  last_position_s int not null default 0,
+  pct int not null default 0,
+  completed boolean not null default false,
+  completed_at timestamptz,
+  updated_at timestamptz not null default now(),
+  unique (client_id, lesson_id)
+);
+create index if not exists academy_progress_client_idx on public.academy_progress (client_id);
+
+alter table public.academy_modules enable row level security;
+alter table public.academy_lessons enable row level security;
+alter table public.academy_module_clients enable row level security;
+alter table public.academy_progress enable row level security;
+
+drop policy if exists "trainer manages academy modules" on public.academy_modules;
+create policy "trainer manages academy modules" on public.academy_modules
+  for all using (public.my_role() = 'trainer') with check (public.my_role() = 'trainer');
+drop policy if exists "client reads academy modules" on public.academy_modules;
+create policy "client reads academy modules" on public.academy_modules
+  for select using (published and (visible_to_all or exists (
+    select 1 from public.academy_module_clients c where c.module_id = academy_modules.id and c.client_id = auth.uid())));
+
+drop policy if exists "trainer manages academy lessons" on public.academy_lessons;
+create policy "trainer manages academy lessons" on public.academy_lessons
+  for all using (public.my_role() = 'trainer') with check (public.my_role() = 'trainer');
+drop policy if exists "client reads academy lessons" on public.academy_lessons;
+create policy "client reads academy lessons" on public.academy_lessons
+  for select using (published and exists (
+    select 1 from public.academy_modules m where m.id = academy_lessons.module_id and m.published
+      and (m.visible_to_all or exists (select 1 from public.academy_module_clients c where c.module_id = m.id and c.client_id = auth.uid()))));
+
+drop policy if exists "trainer manages academy module clients" on public.academy_module_clients;
+create policy "trainer manages academy module clients" on public.academy_module_clients
+  for all using (public.my_role() = 'trainer') with check (public.my_role() = 'trainer');
+drop policy if exists "client reads own module access" on public.academy_module_clients;
+create policy "client reads own module access" on public.academy_module_clients
+  for select using (client_id = auth.uid());
+
+drop policy if exists "client manages own academy progress" on public.academy_progress;
+create policy "client manages own academy progress" on public.academy_progress
+  for all using (client_id = auth.uid()) with check (client_id = auth.uid());
+drop policy if exists "trainer reads academy progress" on public.academy_progress;
+create policy "trainer reads academy progress" on public.academy_progress
+  for select using (public.my_role() = 'trainer');

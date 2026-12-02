@@ -1,28 +1,33 @@
 import { useEffect, useState } from 'react'
+import { hasFeature } from '../../lib/features'
 import { colors, mut } from '../../theme'
 import { getMyTrainer, whatsappLink, type Profile } from '../../lib/db'
 import type { FormLink } from '../../lib/events'
 import { useAuth } from '../../lib/auth'
 import { listNotifications, type NotificationItem } from '../../lib/messages'
-import { Bell, User, Pulse, BarChart, Calendar, FileIcon, Clipboard, Gear } from '../icons'
+import { Bell, User, Pulse, BarChart, Calendar, FileIcon, Clipboard, Gear, Dumbbell, GraduationCap } from '../icons'
 import Settings from '../Settings'
 import Perfil from './Perfil'
 import Metricas from './Metricas'
 import Analisis from './Analisis'
 import Agenda from './Agenda'
 import Documentos from './Documentos'
+import Entreno from './Entreno'
+import Academia from './Academia'
 import Formularios from './Formularios'
 import Notificaciones from './Notificaciones'
 import InstallPrompt from './InstallPrompt'
 import NotifPrompt from './NotifPrompt'
 
-export type ClientTab = 'perfil' | 'metricas' | 'analisis' | 'calendario' | 'formularios' | 'documentos'
+export type ClientTab = 'perfil' | 'entreno' | 'metricas' | 'analisis' | 'calendario' | 'academia' | 'formularios' | 'documentos'
 
 const titles: Record<ClientTab, string> = {
   perfil: 'Perfil',
+  entreno: 'Entreno',
   metricas: 'Métricas',
   analisis: 'Análisis',
   calendario: 'Agenda',
+  academia: 'Academia',
   formularios: 'Formularios',
   documentos: 'Documentos',
 }
@@ -37,6 +42,7 @@ export default function ClientApp({ profile, onSignOut }: Props) {
   const [cTab, setCTab] = useState<ClientTab>('perfil')
   const [openFormType, setOpenFormType] = useState<FormLink | null>(null)
   const [openMetricAction, setOpenMetricAction] = useState<'weight' | 'perim' | 'photo' | 'steps' | null>(null)
+  const [openDayId, setOpenDayId] = useState<string | null>(null)
   const [messages, setMessages] = useState<NotificationItem[]>([])
   const [showNotif, setShowNotif] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
@@ -76,12 +82,16 @@ export default function ClientApp({ profile, onSignOut }: Props) {
     if (link) window.open(link, '_blank')
   }
 
+  const showEntreno = hasFeature(profile, 'rutinas')
+  const showAcademia = hasFeature(profile, 'academia')
   const tabColor = (k: ClientTab) => (cTab === k ? colors.accent : mut(0.45))
   const tabs: { key: ClientTab; label: string; icon: React.ReactNode }[] = [
     { key: 'perfil', label: 'Perfil', icon: <User /> },
+    ...(showEntreno ? [{ key: 'entreno' as const, label: 'Entreno', icon: <Dumbbell /> }] : []),
     { key: 'metricas', label: 'Métricas', icon: <Pulse /> },
     { key: 'analisis', label: 'Análisis', icon: <BarChart /> },
     { key: 'calendario', label: 'Agenda', icon: <Calendar /> },
+    ...(showAcademia ? [{ key: 'academia' as const, label: 'Academia', icon: <GraduationCap /> }] : []),
     { key: 'formularios', label: 'Forms', icon: <Clipboard /> },
     { key: 'documentos', label: 'Docs', icon: <FileIcon size={22} stroke="currentColor" /> },
   ]
@@ -151,7 +161,9 @@ export default function ClientApp({ profile, onSignOut }: Props) {
         <div className="om-scroll" style={{ flex: 1, overflowY: 'auto', padding: '4px 18px 26px' }}>
           <InstallPrompt />
           <NotifPrompt clientId={profile.id} />
-          {cTab === 'perfil' && <Perfil profile={profile} onOpenForm={openForm} onOpenMetric={openMetric} onOpenWhatsApp={openWhatsApp} onAdherenceChange={refreshProfile} />}
+          {cTab === 'perfil' && <Perfil profile={profile} onOpenForm={openForm} onOpenMetric={openMetric} onOpenWhatsApp={openWhatsApp} onAdherenceChange={refreshProfile} onOpenWorkout={showEntreno ? (dayId) => { setOpenDayId(dayId); setCTab('entreno') } : undefined} />}
+          {cTab === 'entreno' && showEntreno && <Entreno profile={profile} openDayId={openDayId} onConsumed={() => setOpenDayId(null)} />}
+          {cTab === 'academia' && showAcademia && <Academia clientId={profile.id} />}
           {cTab === 'metricas' && <Metricas profile={profile} initialAction={openMetricAction} onConsumed={() => setOpenMetricAction(null)} />}
           {cTab === 'analisis' && <Analisis clientId={profile.id} />}
           {cTab === 'calendario' && <Agenda clientId={profile.id} onOpenForm={openForm} onOpenMetric={openMetric} onOpenWhatsApp={openWhatsApp} onAdherenceChange={refreshProfile} />}
@@ -166,7 +178,7 @@ export default function ClientApp({ profile, onSignOut }: Props) {
           style={{
             flex: 'none',
             display: 'grid',
-            gridTemplateColumns: 'repeat(6,1fr)',
+            gridTemplateColumns: `repeat(${tabs.length},1fr)`,
             padding: '10px 4px calc(14px + env(safe-area-inset-bottom))',
             background: 'rgba(13,13,13,0.92)',
             backdropFilter: 'blur(12px)',
@@ -180,7 +192,7 @@ export default function ClientApp({ profile, onSignOut }: Props) {
               style={{ background: 'none', border: 'none', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, color: tabColor(t.key) }}
             >
               {t.icon}
-              <span style={{ fontSize: 9.5, fontWeight: 600 }}>{t.label}</span>
+              <span style={{ fontSize: tabs.length > 6 ? 8.5 : 9.5, fontWeight: 600 }}>{t.label}</span>
             </button>
           ))}
         </div>

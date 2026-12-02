@@ -32,12 +32,13 @@ workout_logs                   una sesión real del cliente (cuelga de la agenda
 { "drops": [ { "reps": 8, "target_weight": 22 }, { "reps": 8, "target_weight": 15 } ] }   // drop set
 { "myoreps": { "mini_sets": 4, "reps_per_mini": 4, "pause_s": 15 } }                      // myo-reps
 { "rest_pause": { "pauses": 2, "pause_s": 15 } }                                          // rest-pause
+{ "cluster": { "blocks": 4, "reps_per_block": 3, "pause_s": 20 } }                        // cluster
 ```
 
 ### Técnicas (`routine_items.technique`)
 
 `normal` · `superserie` · `biserie` · `triserie` · `circuito` · `dropset` · `rest_pause` ·
-`myoreps` · `amrap` · `tiempo` · `isometrico`
+`myoreps` · `cluster` · `parciales` · `fallo` · `tempo` · `amrap` · `tiempo` · `isometrico`
 
 Los ejercicios encadenados (superserie, biserie, triserie, circuito) comparten `group_id`
 y se ordenan con `group_position`.
@@ -72,7 +73,7 @@ Lector y validación: `src/lib/routineContract.ts`.
 | serie | `reps` o `reps_min`+`reps_max` | en normal y aproximación | |
 | serie | `duracion` (segundos) | en `tiempo` e `iso` | |
 | serie | `peso_objetivo`, `rir`, `rpe`, `tempo`, `descanso` (s), `notas` | no | |
-| serie | `drops[]`, `myoreps{}`, `rest_pause{}` | según técnica | |
+| serie | `drops[]`, `myoreps{}`, `rest_pause{}`, `cluster{}` | según técnica | `cluster: { "bloques": 4, "reps_por_bloque": 3, "pausa": 20 }` |
 
 Reglas: los errores **impiden** importar y dicen dónde están
 (`Día 1 (Día A · Empuje) · Press banca · serie 2: …`); los avisos no bloquean.

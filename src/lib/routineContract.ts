@@ -14,12 +14,33 @@ const ACCEPTED_VERSIONS = [CONTRACT_VERSION]
 
 export type Technique =
   | 'normal' | 'superserie' | 'biserie' | 'triserie' | 'circuito'
-  | 'dropset' | 'rest_pause' | 'myoreps' | 'amrap' | 'tiempo' | 'isometrico'
+  | 'dropset' | 'rest_pause' | 'myoreps' | 'cluster' | 'parciales' | 'fallo'
+  | 'tempo' | 'amrap' | 'tiempo' | 'isometrico'
 
 export const TECHNIQUES: Technique[] = [
   'normal', 'superserie', 'biserie', 'triserie', 'circuito',
-  'dropset', 'rest_pause', 'myoreps', 'amrap', 'tiempo', 'isometrico',
+  'dropset', 'rest_pause', 'myoreps', 'cluster', 'parciales', 'fallo',
+  'tempo', 'amrap', 'tiempo', 'isometrico',
 ]
+
+/** Nombre, color y explicación corta de cada técnica (para el cliente). */
+export const TECHNIQUE_INFO: Record<Technique, { label: string; color: string; desc: string }> = {
+  normal: { label: 'Normal', color: '#a3a3a3', desc: '' },
+  superserie: { label: 'Superserie', color: '#a78bfa', desc: 'Haz una serie de cada ejercicio seguidas, sin descanso. Descansa al terminar cada ronda.' },
+  biserie: { label: 'Biserie', color: '#a78bfa', desc: 'Dos ejercicios del mismo músculo encadenados sin descanso entre ellos.' },
+  triserie: { label: 'Triserie', color: '#a78bfa', desc: 'Tres ejercicios encadenados sin descanso. Descansa al acabar los tres.' },
+  circuito: { label: 'Circuito', color: '#a78bfa', desc: 'Recorre todos los ejercicios seguidos y descansa al terminar la ronda.' },
+  dropset: { label: 'Drop set', color: '#f5a623', desc: 'Al acabar la serie, baja el peso sin descansar y sigue hasta completar las caídas indicadas.' },
+  rest_pause: { label: 'Rest-pause', color: '#f5a623', desc: 'Llega cerca del fallo, descansa 10-20 s y continúa con el mismo peso. Repite las pausas indicadas.' },
+  myoreps: { label: 'Myo-reps', color: '#f5a623', desc: 'Serie de activación y después mini-series cortas con 10-15 s de pausa, mismo peso.' },
+  cluster: { label: 'Cluster', color: '#f5a623', desc: 'Divide la serie en bloques de pocas repeticiones con 15-30 s de pausa entre ellos.' },
+  parciales: { label: 'Parciales', color: '#f5a623', desc: 'Al no poder completar el recorrido, sigue con repeticiones de rango parcial.' },
+  fallo: { label: 'Al fallo', color: '#f87171', desc: 'Repite hasta no poder completar otra repetición con buena técnica.' },
+  tempo: { label: 'Tempo', color: '#2dd4bf', desc: 'Controla la velocidad: bajada, pausa abajo, subida y pausa arriba, en segundos.' },
+  amrap: { label: 'AMRAP', color: '#f87171', desc: 'Tantas repeticiones como puedas con buena técnica.' },
+  tiempo: { label: 'Por tiempo', color: '#2dd4bf', desc: 'Trabaja durante el tiempo indicado en vez de contar repeticiones.' },
+  isometrico: { label: 'Isométrico', color: '#2dd4bf', desc: 'Mantén la posición sin moverte el tiempo indicado.' },
+}
 
 /** Técnicas que agrupan varios ejercicios encadenados. */
 export const GROUP_TECHNIQUES: Technique[] = ['superserie', 'biserie', 'triserie', 'circuito']
@@ -41,6 +62,7 @@ export interface SetDetail {
   drops?: { reps: number | null; target_weight: number | null }[]
   myoreps?: { mini_sets: number; reps_per_mini: number; pause_s: number }
   rest_pause?: { pauses: number; pause_s: number }
+  cluster?: { blocks: number; reps_per_block: number; pause_s: number }
 }
 
 export interface ParsedSet {
@@ -274,6 +296,14 @@ export function parseRoutineDoc(text: string): ParseResult {
           }
           if (detail.myoreps.mini_sets <= 0) errors.push(`${sp}: myoreps necesita "mini_series" mayor que 0.`)
         }
+        if (isObj(s.cluster)) {
+          detail.cluster = {
+            blocks: num(s.cluster.bloques, `${sp} · cluster.bloques`, errors) ?? 0,
+            reps_per_block: num(s.cluster.reps_por_bloque, `${sp} · cluster.reps_por_bloque`, errors) ?? 0,
+            pause_s: num(s.cluster.pausa, `${sp} · cluster.pausa`, errors) ?? 20,
+          }
+          if (detail.cluster.blocks <= 0) errors.push(`${sp}: cluster necesita "bloques" mayor que 0.`)
+        }
         if (isObj(s.rest_pause)) {
           detail.rest_pause = {
             pauses: num(s.rest_pause.pausas, `${sp} · rest_pause.pausas`, errors) ?? 0,
@@ -286,6 +316,8 @@ export function parseRoutineDoc(text: string): ParseResult {
         if (technique === 'dropset' && !detail.drops?.length) warnings.push(`${sp}: el ejercicio es dropset pero esta serie no trae "drops".`)
         if (technique === 'myoreps' && !detail.myoreps) warnings.push(`${sp}: el ejercicio es myoreps pero esta serie no trae "myoreps".`)
         if (technique === 'rest_pause' && !detail.rest_pause) warnings.push(`${sp}: el ejercicio es rest_pause pero esta serie no trae "rest_pause".`)
+        if (technique === 'cluster' && !detail.cluster) warnings.push(`${sp}: el ejercicio es cluster pero esta serie no trae "cluster".`)
+        if (technique === 'tempo' && !str(s.tempo)) warnings.push(`${sp}: el ejercicio es tempo pero esta serie no trae "tempo" (p. ej. "3-1-1-0").`)
 
         const rir = num(s.rir, `${sp} · rir`, errors)
         const rpe = num(s.rpe, `${sp} · rpe`, errors)

@@ -87,9 +87,30 @@
           ]
         },
         {
+          "nombre": "Sentadilla con barra",
+          "grupo_muscular": "cuadriceps",
+          "orden": 7,
+          "tecnica": "cluster",
+          "series": [
+            {
+              "tipo": "normal", "reps": 12, "peso_objetivo": 100, "rir": 1, "descanso": 180,
+              "cluster": { "bloques": 4, "reps_por_bloque": 3, "pausa": 20 }
+            }
+          ]
+        },
+        {
+          "nombre": "Curl con barra",
+          "grupo_muscular": "biceps",
+          "orden": 8,
+          "tecnica": "fallo",
+          "series": [
+            { "tipo": "normal", "reps": 10, "peso_objetivo": 30, "rir": 0, "descanso": 90, "notas": "Última serie al fallo, con parciales si hace falta." }
+          ]
+        },
+        {
           "nombre": "Plancha frontal",
           "grupo_muscular": "abdomen",
-          "orden": 7,
+          "orden": 9,
           "tecnica": "isometrico",
           "series": [
             { "tipo": "iso", "duracion": 45, "descanso": 45 },

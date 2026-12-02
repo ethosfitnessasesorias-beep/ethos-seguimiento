@@ -1,0 +1,328 @@
+import { useEffect, useMemo, useState } from 'react'
+import { colors, mut } from '../../theme'
+import { listClients, type Profile } from '../../lib/db'
+import { todayStr } from '../../lib/events'
+import { parseRoutineDoc, TECHNIQUE_INFO, type ParsedRoutine, type Technique } from '../../lib/routineContract'
+import { addAlias, listExercises, resolveExercise, seedCatalog, type Exercise } from '../../lib/exercises'
+import { importRoutine, itemKey, type ImportOptions } from '../../lib/routines'
+import ExerciseMedia from '../ExerciseMedia'
+import ExercisePicker from './ExercisePicker'
+
+// ============================================================
+//  CREADOR DE RUTINAS (entrenador)
+//  Pega el documento con el bloque JSON → previsualiza, resuelve los
+//  ejercicios y asigna. Determinista: no interpreta texto libre.
+// ============================================================
+
+const card: React.CSSProperties = { background: colors.surface1, border: '1px solid rgba(255,255,255,0.06)', borderRadius: 16 }
+
+type Step = 'input' | 'review' | 'done'
+
+interface Resolved {
+  key: string // día.item
+  dayIdx: number
+  itemIdx: number
+  rawName: string
+  muscleGroup: string | null
+  exerciseId: string | null
+  level: 'exacto' | 'seguro' | 'sugerencia' | 'ninguno'
+  options: { id: string; name: string; score: number }[]
+}
+
+export default function CreadorRutinas({ initialClientId, onAssigned }: { initialClientId?: string | null; onAssigned?: (clientId: string) => void }) {
+  const [step, setStep] = useState<Step>('input')
+  const [text, setText] = useState('')
+  const [clients, setClients] = useState<Profile[]>([])
+  const [clientId, setClientId] = useState<string | null>(initialClientId ?? null)
+  const [catalog, setCatalog] = useState<Exercise[]>([])
+  const [startsOn, setStartsOn] = useState(todayStr())
+  const [weeks, setWeeks] = useState('')
+  const [addToAgenda, setAddToAgenda] = useState(true)
+  const [parsed, setParsed] = useState<ParsedRoutine | null>(null)
+  const [errors, setErrors] = useState<string[]>([])
+  const [warnings, setWarnings] = useState<string[]>([])
+  const [resolved, setResolved] = useState<Resolved[]>([])
+  const [dayIdx, setDayIdx] = useState(0)
+  const [picker, setPicker] = useState<string | null>(null) // key del item
+  const [seeding, setSeeding] = useState(false)
+  const [assigning, setAssigning] = useState(false)
+  const [assignErr, setAssignErr] = useState<string | null>(null)
+
+  useEffect(() => {
+    listClients('active').then(setClients).catch(() => {})
+    listExercises().then(async (ex) => {
+      // Primera vez: sembrar el catálogo curado.
+      if (ex.length === 0) {
+        setSeeding(true)
+        try { await seedCatalog(); setCatalog(await listExercises()) } catch { setCatalog([]) } finally { setSeeding(false) }
+      } else setCatalog(ex)
+    }).catch(() => {})
+  }, [])
+
+  const selClient = clients.find((c) => c.id === clientId) ?? null
+
+  const generate = () => {
+    const res = parseRoutineDoc(text)
+    setErrors(res.errors)
+    setWarnings(res.warnings)
+    if (!res.routine) { setParsed(null); return }
+    setParsed(res.routine)
+    if (res.routine.weeks) setWeeks(String(res.routine.weeks))
+    if (res.routine.starts_on) setStartsOn(res.routine.starts_on)
+    // Resolver cada ejercicio contra el catálogo.
+    const r: Resolved[] = []
+    res.routine.days.forEach((d, di) => {
+      d.items.forEach((it, ii) => {
+        const m = resolveExercise(it.raw_name, catalog, it.muscle_group)
+        const preset = it.exercise_slug ? catalog.find((e) => e.slug === it.exercise_slug) : null
+        r.push({
+          key: itemKey(di, ii), dayIdx: di, itemIdx: ii, rawName: it.raw_name, muscleGroup: it.muscle_group,
+          exerciseId: preset?.id ?? (m.level === 'exacto' || m.level === 'seguro' ? m.best?.id ?? null : null),
+          level: m.level,
+          options: m.options.map((o) => ({ id: o.candidate.id, name: o.candidate.name, score: o.score })),
+        })
+      })
+    })
+    setResolved(r)
+    setDayIdx(0)
+    setStep('review')
+  }
+
+  const exById = useMemo(() => new Map(catalog.map((e) => [e.id, e])), [catalog])
+  const assign = (key: string, exId: string | null) => {
+    setResolved((rs) => rs.map((r) => (r.key === key ? { ...r, exerciseId: exId, level: exId ? 'seguro' : 'ninguno' } : r)))
+    // Aprender el alias: la próxima vez será exacto.
+    const r = resolved.find((x) => x.key === key)
+    const ex = exId ? exById.get(exId) : null
+    if (r && ex) addAlias(ex, r.rawName).catch(() => {})
+    setPicker(null)
+  }
+
+  const unassignedCount = resolved.filter((r) => !r.exerciseId).length
+  const canAssign = !!clientId && !!parsed && !assigning
+
+  const doAssign = async () => {
+    if (!parsed || !clientId) return
+    setAssigning(true)
+    setAssignErr(null)
+    try {
+      const exerciseIds = new Map(resolved.map((r) => [r.key, r.exerciseId]))
+      const opts: ImportOptions = {
+        clientId, exerciseIds, startsOn: addToAgenda ? startsOn : (startsOn || null),
+        weeks: weeks ? Number(weeks) : parsed.weeks, addToAgenda, archivePrevious: true,
+      }
+      await importRoutine(parsed, opts)
+      setStep('done')
+    } catch (e) {
+      setAssignErr(e instanceof Error ? e.message : 'No se pudo asignar la rutina.')
+    } finally {
+      setAssigning(false)
+    }
+  }
+
+  const reset = () => { setStep('input'); setText(''); setParsed(null); setErrors([]); setWarnings([]); setResolved([]) }
+
+  // ---------------- PASO 3: asignada ----------------
+  if (step === 'done' && parsed) {
+    return (
+      <div style={{ maxWidth: 640, margin: '30px auto', ...card, borderRadius: 20, padding: 34, textAlign: 'center' }} className="anim-fade">
+        <div className="anim-pop" style={{ width: 64, height: 64, margin: '0 auto', borderRadius: '50%', background: colors.accent, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 10px 30px rgba(219,24,9,0.4)' }}>
+          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+        </div>
+        <div style={{ fontSize: 22, fontWeight: 800, marginTop: 16 }}>Rutina asignada a {selClient?.full_name?.split(' ')[0]}</div>
+        <div style={{ fontSize: 13, color: mut(0.55), marginTop: 6, lineHeight: 1.5 }}>{parsed.name} · {parsed.days.length} días{addToAgenda ? ` · añadida a su agenda desde ${startsOn}` : ''}. Ya la ve en su app.</div>
+        <div style={{ display: 'grid', gridTemplateColumns: `repeat(${Math.min(4, parsed.days.length)},1fr)`, gap: 10, marginTop: 22 }}>
+          {parsed.days.slice(0, 4).map((d, i) => (
+            <div key={i} style={{ background: colors.surface2, borderRadius: 13, padding: '14px 8px' }}><div style={{ fontSize: 20, fontWeight: 800, color: colors.accent }}>{String.fromCharCode(65 + i)}</div><div style={{ fontSize: 12.5, fontWeight: 600, marginTop: 4 }}>{d.name.split('·').pop()?.trim()}</div><div style={{ fontSize: 11, color: mut(0.45), marginTop: 2 }}>{d.items.length} ej.</div></div>
+          ))}
+        </div>
+        <div style={{ display: 'flex', justifyContent: 'center', gap: 10, marginTop: 24, flexWrap: 'wrap' }}>
+          {onAssigned && clientId && <button onClick={() => onAssigned(clientId)} style={{ background: colors.accent, color: '#fff', border: 'none', borderRadius: 12, padding: '13px 20px', fontFamily: 'inherit', fontSize: 13.5, fontWeight: 700, cursor: 'pointer' }}>Ver en la ficha del cliente</button>}
+          <button onClick={reset} style={{ background: colors.surface2, color: colors.text, border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, padding: '13px 20px', fontFamily: 'inherit', fontSize: 13.5, fontWeight: 600, cursor: 'pointer' }}>Crear otra rutina</button>
+        </div>
+      </div>
+    )
+  }
+
+  // ---------------- PASO 2: revisión ----------------
+  if (step === 'review' && parsed) {
+    const dayResolved = resolved.filter((r) => r.dayIdx === dayIdx)
+    const day = parsed.days[dayIdx]
+    const techCount = new Map<string, number>()
+    parsed.days.forEach((d) => d.items.forEach((it) => { if (it.technique !== 'normal') techCount.set(it.technique, (techCount.get(it.technique) ?? 0) + 1) }))
+    return (
+      <div className="anim-fade">
+        <Header step={2} />
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start' }}>
+          <div style={{ flex: '1 1 640px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
+            {warnings.length > 0 && (
+              <div style={{ ...card, border: '1px solid rgba(245,166,35,0.3)', padding: '16px 18px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={colors.amber} strokeWidth="2"><path d="M10.3 3.9L1.8 18a2 2 0 001.7 3h17a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z" /><path d="M12 9v4M12 17h.01" /></svg>
+                  <span style={{ fontSize: 14, fontWeight: 700 }}>Avisos</span>
+                  <span style={{ fontSize: 11, fontWeight: 700, color: colors.amber, background: 'rgba(245,166,35,0.14)', padding: '3px 9px', borderRadius: 999 }}>{warnings.length}</span>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  {warnings.map((w, i) => <div key={i} style={{ fontSize: 12, color: mut(0.7), lineHeight: 1.45, paddingLeft: 10, borderLeft: '2px solid rgba(245,166,35,0.4)' }}>{w}</div>)}
+                </div>
+              </div>
+            )}
+            {unassignedCount > 0 && (
+              <div style={{ ...card, border: '1px solid rgba(219,24,9,0.3)', padding: '13px 16px', fontSize: 12.5, color: mut(0.75), lineHeight: 1.5 }}>
+                Hay <b style={{ color: colors.text }}>{unassignedCount} ejercicio{unassignedCount > 1 ? 's' : ''} sin asignar</b>. Tócalos para elegir el correcto o crea uno nuevo. Sin asignar, el cliente no verá su demostración.
+              </div>
+            )}
+
+            <div style={{ ...card, padding: '6px 16px 18px' }}>
+              <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid rgba(255,255,255,0.07)', marginBottom: 10, overflowX: 'auto' }} className="om-scroll">
+                {parsed.days.map((d, i) => {
+                  const bad = resolved.some((r) => r.dayIdx === i && !r.exerciseId)
+                  return <button key={i} onClick={() => setDayIdx(i)} style={{ flex: 'none', whiteSpace: 'nowrap', background: 'none', border: 'none', borderBottom: `2px solid ${i === dayIdx ? colors.accent : 'transparent'}`, color: i === dayIdx ? colors.text : mut(0.5), fontFamily: 'inherit', fontSize: 13.5, fontWeight: 600, padding: '13px 10px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}>{d.name}{bad ? <span style={{ width: 7, height: 7, borderRadius: '50%', background: colors.amber }} /> : null}</button>
+                })}
+              </div>
+              {day.notes && <div style={{ fontSize: 12, color: mut(0.55), fontStyle: 'italic', padding: '0 0 10px' }}>{day.notes}</div>}
+              <div style={{ display: 'flex', flexDirection: 'column' }}>
+                {dayResolved.map((r) => {
+                  const it = day.items[r.itemIdx]
+                  const ex = r.exerciseId ? exById.get(r.exerciseId) : null
+                  const t = TECHNIQUE_INFO[it.technique as Technique]
+                  const ss = !!it.group_key
+                  return (
+                    <div key={r.key} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '11px 0', borderTop: '1px solid rgba(255,255,255,0.05)', borderLeft: ss ? '3px solid #a78bfa' : '3px solid transparent', paddingLeft: 8 }}>
+                      <div style={{ width: 64, flex: 'none' }}><ExerciseMedia exercise={ex ?? null} height={48} radius={8} /></div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: 13.5, fontWeight: 600 }}>{ex?.name ?? r.rawName}</span>
+                          {ss && <span style={{ fontSize: 10, fontWeight: 700, color: '#a78bfa', background: 'rgba(167,139,250,0.14)', padding: '2px 8px', borderRadius: 999 }}>Superserie {it.group_key}</span>}
+                          {!ss && it.technique !== 'normal' && <span style={{ fontSize: 10, fontWeight: 700, color: t.color, background: `${t.color}22`, padding: '2px 8px', borderRadius: 999 }}>{t.label}</span>}
+                        </div>
+                        <div style={{ fontSize: 11.5, color: mut(0.5), marginTop: 3 }}>
+                          {it.sets.length} series · {it.sets.map((s) => s.kind === 'approach' ? 'ap' : s.reps_min != null ? `${s.reps_min}-${s.reps_max}` : s.kind === 'amrap' ? 'AMRAP' : s.duration_s != null ? `${s.duration_s}s` : String(s.reps ?? '—')).join('/')}
+                          {!ex && <span style={{ color: colors.amber, fontWeight: 600 }}> · pautado como “{r.rawName}”</span>}
+                        </div>
+                      </div>
+                      <div style={{ flex: 'none', textAlign: 'right' }}>
+                        {ex ? (
+                          <button onClick={() => setPicker(r.key)} style={{ background: 'none', border: '1px solid rgba(255,255,255,0.12)', color: mut(0.7), borderRadius: 9, padding: '6px 11px', fontFamily: 'inherit', fontSize: 11.5, fontWeight: 600, cursor: 'pointer' }}>Cambiar</button>
+                        ) : r.options.length > 0 ? (
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-end' }}>
+                            {r.options.slice(0, 2).map((o) => <button key={o.id} onClick={() => assign(r.key, o.id)} style={{ background: 'rgba(219,24,9,0.14)', border: '1px solid rgba(219,24,9,0.4)', color: colors.text, borderRadius: 9, padding: '5px 10px', fontFamily: 'inherit', fontSize: 11.5, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap', maxWidth: 190, overflow: 'hidden', textOverflow: 'ellipsis' }}>{o.name}</button>)}
+                            <button onClick={() => setPicker(r.key)} style={{ background: 'none', border: 'none', color: mut(0.5), fontFamily: 'inherit', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>Buscar otro…</button>
+                          </div>
+                        ) : (
+                          <button onClick={() => setPicker(r.key)} style={{ background: colors.accent, border: 'none', color: '#fff', borderRadius: 9, padding: '6px 11px', fontFamily: 'inherit', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}>Asignar</button>
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+          </div>
+
+          {/* panel lateral */}
+          <div style={{ flex: '1 1 300px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <div style={{ ...card, padding: 20 }}>
+              <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 12 }}>Asignación</div>
+              {[['Cliente', selClient?.full_name ?? '—'], ['Rutina', parsed.name], ['Días', String(parsed.days.length)], ['Ejercicios', String(resolved.length)], ['Sin asignar', unassignedCount ? `${unassignedCount} ⚠` : 'ninguno'], ['Inicio', addToAgenda ? startsOn : '—'], ['Semanas', weeks || '—']].map(([l, v]) => (
+                <div key={l} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 12.5, padding: '5px 0' }}><span style={{ color: mut(0.5) }}>{l}</span><span style={{ fontWeight: 600, textAlign: 'right', color: l === 'Sin asignar' && unassignedCount ? colors.amber : colors.text }}>{v}</span></div>
+              ))}
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 10 }}>
+                <label style={{ fontSize: 11, color: mut(0.55) }}>Inicio<input type="date" value={startsOn} onChange={(e) => setStartsOn(e.target.value)} style={{ width: '100%', marginTop: 4, background: colors.surface2, border: '1px solid rgba(255,255,255,0.08)', borderRadius: 8, padding: '7px 8px', color: colors.text, fontFamily: 'inherit', fontSize: 12, outline: 'none' }} /></label>
+                <label style={{ fontSize: 11, color: mut(0.55) }}>Semanas<input value={weeks} onChange={(e) => setWeeks(e.target.value.replace(/\D/g, ''))} inputMode="numeric" placeholder="6" style={{ width: '100%', marginTop: 4, background: colors.surface2, border: '1px solid rgba(255,255,255,0.08)', borderRadius: 8, padding: '7px 8px', color: colors.text, fontFamily: 'inherit', fontSize: 12, outline: 'none' }} /></label>
+              </div>
+              <button onClick={() => setAddToAgenda((v) => !v)} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', background: 'none', border: 'none', padding: '14px 0 0', fontFamily: 'inherit', color: colors.text, cursor: 'pointer' }}>
+                <span style={{ fontSize: 12.5 }}>Añadir entrenos a su agenda</span>
+                <span style={{ width: 38, height: 22, borderRadius: 999, background: addToAgenda ? colors.accent : 'rgba(255,255,255,0.14)', display: 'flex', alignItems: 'center', padding: 2, justifyContent: addToAgenda ? 'flex-end' : 'flex-start', transition: 'background .2s' }}><span style={{ width: 18, height: 18, borderRadius: '50%', background: '#fff' }} /></span>
+              </button>
+            </div>
+            {techCount.size > 0 && (
+              <div style={{ ...card, padding: 20 }}>
+                <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 12 }}>Técnicas en la rutina</div>
+                {Array.from(techCount.entries()).map(([k, n]) => { const t = TECHNIQUE_INFO[k as Technique]; return <div key={k} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, padding: '4px 0' }}><span style={{ width: 9, height: 9, borderRadius: 3, background: t.color, flex: 'none' }} /><span style={{ flex: 1 }}>{t.label}</span><span style={{ fontWeight: 700, color: mut(0.7) }}>{n}</span></div> })}
+              </div>
+            )}
+            {assignErr && <div style={{ fontSize: 12, color: '#f5a99f' }}>{assignErr}</div>}
+            <button onClick={doAssign} disabled={!canAssign} style={{ background: canAssign ? colors.accent : colors.surface2, color: canAssign ? '#fff' : mut(0.4), border: 'none', borderRadius: 13, padding: 16, fontFamily: 'inherit', fontSize: 14, fontWeight: 700, cursor: canAssign ? 'pointer' : 'default' }}>{assigning ? 'Asignando…' : unassignedCount ? `Asignar igualmente (${unassignedCount} sin ejercicio)` : 'Asignar rutina al cliente'}</button>
+            <button onClick={() => setStep('input')} style={{ background: 'none', border: 'none', color: mut(0.5), fontFamily: 'inherit', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>‹ Volver a la pauta</button>
+          </div>
+        </div>
+        {picker && (() => {
+          const r = resolved.find((x) => x.key === picker)!
+          return <ExercisePicker catalog={catalog} rawName={r.rawName} muscleGroup={r.muscleGroup} onPick={(id) => assign(picker, id)} onCreated={(ex) => { setCatalog((c) => [...c, ex]); assign(picker, ex.id) }} onClose={() => setPicker(null)} />
+        })()}
+      </div>
+    )
+  }
+
+  // ---------------- PASO 1: pegar ----------------
+  return (
+    <div className="anim-fade">
+      <Header step={1} />
+      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1.55fr) minmax(0,1fr)', gap: 16 }} className="creador-grid">
+        <div style={{ ...card, padding: 20, display: 'flex', flexDirection: 'column' }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, flexWrap: 'wrap', gap: 10 }}>
+            <div>
+              <div style={{ fontSize: 15, fontWeight: 700 }}>Pauta de Claude</div>
+              <div style={{ fontSize: 11, color: mut(0.45), marginTop: 1 }}>Pega el documento con el bloque JSON al final</div>
+            </div>
+            <button onClick={async () => { try { setText(await navigator.clipboard.readText()) } catch { /* sin permiso */ } }} style={{ background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', color: colors.text, borderRadius: 10, padding: '8px 13px', fontFamily: 'inherit', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Pegar</button>
+          </div>
+          <textarea value={text} onChange={(e) => setText(e.target.value)} placeholder='Pega aquí la rutina. Debe incluir el bloque { "contrato": "ethos-rutina/v1", … }.' style={{ width: '100%', height: 420, resize: 'vertical', background: '#0b0b0b', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 12, padding: '16px 18px', color: mut(0.85), fontFamily: 'ui-monospace, Menlo, monospace', fontSize: 12.5, lineHeight: 1.7, outline: 'none', display: 'block' }} />
+          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, marginTop: 10, fontSize: 11, color: mut(0.4), flexWrap: 'wrap' }}><span>{text.length} caracteres</span><span>La app lee solo el bloque JSON</span></div>
+          {errors.length > 0 && (
+            <div style={{ marginTop: 12, background: 'rgba(219,24,9,0.08)', border: '1px solid rgba(219,24,9,0.3)', borderRadius: 12, padding: '12px 14px' }}>
+              <div style={{ fontSize: 12.5, fontWeight: 700, color: '#f5a99f', marginBottom: 6 }}>No se puede importar todavía:</div>
+              {errors.map((e, i) => <div key={i} style={{ fontSize: 12, color: mut(0.75), lineHeight: 1.5, padding: '2px 0' }}>· {e}</div>)}
+            </div>
+          )}
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+          <div style={{ ...card, padding: 20 }}>
+            <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 12 }}>Cliente</div>
+            {seeding && <div style={{ fontSize: 11.5, color: mut(0.5), marginBottom: 8 }}>Preparando el catálogo de ejercicios…</div>}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 300, overflowY: 'auto' }} className="om-scroll">
+              {clients.map((c) => {
+                const on = clientId === c.id
+                return (
+                  <button key={c.id} onClick={() => setClientId(c.id)} style={{ display: 'flex', alignItems: 'center', gap: 11, background: on ? 'rgba(219,24,9,0.1)' : colors.surface2, border: `1px solid ${on ? 'rgba(219,24,9,0.4)' : 'rgba(255,255,255,0.06)'}`, borderRadius: 11, padding: '8px 11px', cursor: 'pointer', fontFamily: 'inherit', color: colors.text, textAlign: 'left' }}>
+                    <span style={{ width: 30, height: 30, flex: 'none', borderRadius: '50%', background: colors.surface1, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700 }}>{(c.full_name ?? '?').split(' ').slice(0, 2).map((w) => w[0]).join('').toUpperCase()}</span>
+                    <span style={{ flex: 1, fontSize: 13, fontWeight: 600 }}>{c.full_name ?? 'Sin nombre'}</span>
+                    {c.plan && <span style={{ fontSize: 11, color: mut(0.45) }}>{c.plan}</span>}
+                    <span style={{ width: 16, height: 16, borderRadius: '50%', border: `${on ? 5 : 1.5}px solid ${on ? colors.accent : 'rgba(255,255,255,0.25)'}`, flex: 'none' }} />
+                  </button>
+                )
+              })}
+              {clients.length === 0 && <div style={{ fontSize: 12.5, color: mut(0.4) }}>No tienes clientes activos.</div>}
+            </div>
+          </div>
+          <button onClick={generate} disabled={!text.trim() || !clientId || seeding} style={{ background: text.trim() && clientId && !seeding ? colors.accent : colors.surface2, color: text.trim() && clientId && !seeding ? '#fff' : mut(0.4), border: 'none', borderRadius: 13, padding: 16, fontFamily: 'inherit', fontSize: 14.5, fontWeight: 700, cursor: text.trim() && clientId ? 'pointer' : 'default', boxShadow: text.trim() && clientId ? '0 10px 26px rgba(219,24,9,0.3)' : 'none' }}>Interpretar pauta y revisar →</button>
+          {!clientId && <div style={{ fontSize: 11.5, color: mut(0.45), textAlign: 'center' }}>Elige primero el cliente.</div>}
+        </div>
+      </div>
+      <style>{`@media (max-width: 760px){ .creador-grid{ grid-template-columns: 1fr !important; } }`}</style>
+    </div>
+  )
+}
+
+function Header({ step }: { step: number }) {
+  const steps = [[1, 'Pegar pauta'], [2, 'Revisar'], [3, 'Asignar']] as const
+  return (
+    <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between', gap: 20, marginBottom: 20, flexWrap: 'wrap' }}>
+      <div>
+        <div style={{ fontSize: 26, fontWeight: 700 }}>Creador de rutinas</div>
+        <div style={{ fontSize: 13.5, color: mut(0.5), marginTop: 4, maxWidth: 560, lineHeight: 1.5 }}>Pega la pauta que ha preparado Claude. ETHOS la monta, resuelve los ejercicios y tú revisas y asignas.</div>
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        {steps.map(([n, l], i) => (
+          <div key={n} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span style={{ width: 26, height: 26, borderRadius: '50%', background: step >= n ? colors.accent : colors.surface2, color: step >= n ? '#fff' : mut(0.5), display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 800 }}>{n}</span>
+            <span style={{ fontSize: 13, fontWeight: 600, color: step >= n ? colors.text : mut(0.45) }}>{l}</span>
+            {i < 2 && <span style={{ width: 28, height: 1, background: 'rgba(255,255,255,0.14)' }} />}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}

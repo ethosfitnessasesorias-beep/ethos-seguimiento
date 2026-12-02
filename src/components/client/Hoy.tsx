@@ -20,6 +20,7 @@ interface Props {
   onOpenMetric: (m: MetricAction) => void
   onOpenWhatsApp: (msg: string) => void
   onDone?: () => void
+  onOpenWorkout?: (dayId: string | null) => void
 }
 
 const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
@@ -32,7 +33,7 @@ const isAction = (e: CalEvent) => {
   return !!(c?.form || c?.metric || c?.wa)
 }
 
-export default function Hoy({ clientId, onOpenForm, onOpenMetric, onOpenWhatsApp, onDone }: Props) {
+export default function Hoy({ clientId, onOpenForm, onOpenMetric, onOpenWhatsApp, onDone, onOpenWorkout }: Props) {
   const [events, setEvents] = useState<CalEvent[]>([])
   const [loaded, setLoaded] = useState(false)
   const today = todayStr()
@@ -58,6 +59,7 @@ export default function Hoy({ clientId, onOpenForm, onOpenMetric, onOpenWhatsApp
     }
   }
   const act = (e: CalEvent) => {
+    if (e.type === 'entreno' && onOpenWorkout) return onOpenWorkout(e.detail)
     const c = EVENT_TYPES[e.type as EventType]
     if (c.form) onOpenForm(c.form)
     else if (c.metric) onOpenMetric(c.metric)
@@ -82,14 +84,14 @@ export default function Hoy({ clientId, onOpenForm, onOpenMetric, onOpenWhatsApp
           {todayEvents.length === 0 && <div style={{ fontSize: 12.5, color: mut(0.5) }}>Nada programado para hoy.</div>}
           {allDone && <div style={{ fontSize: 12.5, color: colors.green, fontWeight: 600 }}>¡Todo lo de hoy completado! 🎉</div>}
           {todayEvents.map((e) => (
-            <TaskRow key={e.id} e={e} onAct={() => act(e)} onDone={() => markDone(e)} />
+            <TaskRow key={e.id} e={e} onAct={() => act(e)} onDone={() => markDone(e)} canWorkout={!!onOpenWorkout} />
           ))}
 
           {pending.length > 0 && (
             <>
               <div style={{ fontSize: 10.5, letterSpacing: 1, color: colors.amber, fontWeight: 700, marginTop: 8 }}>PENDIENTE DE DÍAS ANTERIORES</div>
               {pending.map((e) => (
-                <TaskRow key={e.id} e={e} overdue onAct={() => act(e)} onDone={() => markDone(e)} />
+                <TaskRow key={e.id} e={e} overdue onAct={() => act(e)} onDone={() => markDone(e)} canWorkout={!!onOpenWorkout} />
               ))}
             </>
           )}
@@ -99,9 +101,9 @@ export default function Hoy({ clientId, onOpenForm, onOpenMetric, onOpenWhatsApp
   )
 }
 
-function TaskRow({ e, overdue, onAct, onDone }: { e: CalEvent; overdue?: boolean; onAct: () => void; onDone: () => void }) {
+function TaskRow({ e, overdue, onAct, onDone, canWorkout }: { e: CalEvent; overdue?: boolean; onAct: () => void; onDone: () => void; canWorkout?: boolean }) {
   const cfg = EVENT_TYPES[e.type as EventType]
-  const action = !!(cfg?.form || cfg?.metric || cfg?.wa)
+  const action = !!(cfg?.form || cfg?.metric || cfg?.wa || (e.type === 'entreno' && canWorkout))
   const label = e.title || cfg?.label || 'Tarea'
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 11, background: overdue ? 'rgba(245,166,35,0.06)' : colors.surface2, border: `1px solid ${overdue ? 'rgba(245,166,35,0.25)' : 'rgba(255,255,255,0.05)'}`, borderRadius: 11, padding: '10px 12px' }}>
@@ -122,7 +124,7 @@ function TaskRow({ e, overdue, onAct, onDone }: { e: CalEvent; overdue?: boolean
       </div>
       {action && !e.completed && (
         <button onClick={onAct} style={{ flex: 'none', background: cfg.color, color: '#0a0a0a', border: 'none', borderRadius: 8, padding: '7px 12px', fontFamily: 'inherit', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
-          {cfg.wa ? 'Enviar ›' : cfg.form ? 'Rellenar ›' : 'Registrar ›'}
+          {e.type === 'entreno' ? 'Entrenar ›' : cfg.wa ? 'Enviar ›' : cfg.form ? 'Rellenar ›' : 'Registrar ›'}
         </button>
       )}
     </div>

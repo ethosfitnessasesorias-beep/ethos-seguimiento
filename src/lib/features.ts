@@ -11,14 +11,15 @@ import type { Profile } from './db'
 // (una sola línea) y pasa a verla todo el mundo. Para esconderla otra vez,
 // se vuelve a añadir.
 
-export type Feature = 'rutinas'
+export type Feature = 'rutinas' | 'academia'
 
 export const FEATURE_LABELS: Record<Feature, string> = {
   rutinas: 'Rutinas de entrenamiento con ejercicios',
+  academia: 'Academia (vídeos formativos por módulos)',
 }
 
 /** Funciones que todavía NO ven los clientes normales. */
-export const IN_DEVELOPMENT: Feature[] = ['rutinas']
+export const IN_DEVELOPMENT: Feature[] = ['rutinas', 'academia']
 
 /**
  * ¿Esta cuenta puede ver esta función?

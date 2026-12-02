@@ -1,0 +1,192 @@
+import { useEffect, useState } from 'react'
+import { colors, mut } from '../../theme'
+import { fullDate } from '../../lib/metrics'
+import { TECHNIQUE_INFO, type Technique } from '../../lib/routineContract'
+import { deleteRoutine, getRoutine, listRoutines, listSetLogs, listWorkouts, setRoutineStatus, type FullRoutine, type Routine, type SetLog, type WorkoutLog } from '../../lib/routines'
+import ExerciseMedia from '../ExerciseMedia'
+
+// Pestaña "Entrenamientos" de la ficha del cliente (entrenador): rutina
+// activa con sus días, histórico de rutinas y sesiones registradas.
+
+const card: React.CSSProperties = { background: colors.surface1, border: '1px solid rgba(255,255,255,0.06)', borderRadius: 16 }
+
+export default function ClienteEntrenos({ clientId, onCreate }: { clientId: string; onCreate: () => void }) {
+  const [routines, setRoutines] = useState<Routine[]>([])
+  const [full, setFull] = useState<FullRoutine | null>(null)
+  const [workouts, setWorkouts] = useState<WorkoutLog[]>([])
+  const [openW, setOpenW] = useState<string | null>(null)
+  const [logs, setLogs] = useState<Map<string, SetLog[]>>(new Map())
+  const [dayIdx, setDayIdx] = useState(0)
+  const [loading, setLoading] = useState(true)
+
+  const load = async () => {
+    setLoading(true)
+    try {
+      const [rs, ws] = await Promise.all([listRoutines(clientId), listWorkouts(clientId)])
+      setRoutines(rs)
+      setWorkouts(ws)
+      const active = rs.find((r) => r.status === 'active')
+      setFull(active ? await getRoutine(active.id) : null)
+      setDayIdx(0)
+    } finally {
+      setLoading(false)
+    }
+  }
+  useEffect(() => { load() }, [clientId]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const toggleW = async (w: WorkoutLog) => {
+    if (openW === w.id) return setOpenW(null)
+    setOpenW(w.id)
+    if (!logs.has(w.id)) setLogs((m) => new Map(m).set(w.id, []))
+    const ls = await listSetLogs(w.id)
+    setLogs((m) => new Map(m).set(w.id, ls))
+  }
+
+  const archive = async (r: Routine) => {
+    if (!confirm(`¿Archivar "${r.name}"? El cliente dejará de verla; el historial de marcas se conserva.`)) return
+    await setRoutineStatus(r.id, 'archived')
+    load()
+  }
+  const activate = async (r: Routine) => {
+    for (const o of routines.filter((x) => x.status === 'active')) await setRoutineStatus(o.id, 'archived')
+    await setRoutineStatus(r.id, 'active')
+    load()
+  }
+  const remove = async (r: Routine) => {
+    if (!confirm(`¿Eliminar "${r.name}" y sus eventos de agenda? Las marcas registradas se conservan.`)) return
+    await deleteRoutine(r.id)
+    load()
+  }
+
+  if (loading) return <div style={{ fontSize: 13, color: mut(0.4), padding: 20 }}>Cargando entrenamientos…</div>
+
+  const day = full?.days[dayIdx]
+  const exNames = new Map<string, string>()
+  full?.days.forEach((d) => d.items.forEach((i) => { if (i.exercise_id) exNames.set(i.exercise_id, i.exercise?.name ?? i.raw_name) }))
+
+  return (
+    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start' }}>
+      <div style={{ flex: '1 1 560px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {/* rutina activa */}
+        <div style={{ ...card, padding: 20 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+            <div>
+              <div style={{ fontSize: 15, fontWeight: 700 }}>{full ? full.name : 'Sin rutina activa'}</div>
+              <div style={{ fontSize: 12, color: mut(0.5), marginTop: 2 }}>
+                {full ? `${full.days.length} días · ${full.days.reduce((s, d) => s + d.items.length, 0)} ejercicios${full.weeks ? ` · ${full.weeks} semanas` : ''}${full.starts_on ? ` · desde ${fullDate(full.starts_on)}` : ''}` : 'Crea una desde el Creador de rutinas.'}
+              </div>
+            </div>
+            <button onClick={onCreate} style={{ background: colors.accent, color: '#fff', border: 'none', borderRadius: 10, padding: '9px 14px', fontFamily: 'inherit', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}>+ Nueva rutina</button>
+          </div>
+          {full && (
+            <>
+              <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid rgba(255,255,255,0.07)', margin: '14px 0 4px', overflowX: 'auto' }} className="om-scroll">
+                {full.days.map((d, i) => (
+                  <button key={d.id} onClick={() => setDayIdx(i)} style={{ flex: 'none', whiteSpace: 'nowrap', background: 'none', border: 'none', borderBottom: `2px solid ${i === dayIdx ? colors.accent : 'transparent'}`, color: i === dayIdx ? colors.text : mut(0.5), fontFamily: 'inherit', fontSize: 13, fontWeight: 600, padding: '11px 10px', cursor: 'pointer' }}>{d.name}</button>
+                ))}
+              </div>
+              {day && (
+                <div style={{ display: 'flex', flexDirection: 'column' }}>
+                  {day.items.map((it, i) => {
+                    const t = TECHNIQUE_INFO[it.technique as Technique]
+                    const ss = !!it.group_id
+                    return (
+                      <div key={it.id} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '10px 0', borderTop: i ? '1px solid rgba(255,255,255,0.05)' : 'none', borderLeft: ss ? '3px solid #a78bfa' : '3px solid transparent', paddingLeft: 8 }}>
+                        <div style={{ width: 64, flex: 'none' }}><ExerciseMedia exercise={it.exercise} height={48} radius={8} /></div>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <span style={{ fontSize: 13.5, fontWeight: 600 }}>{it.exercise?.name ?? it.raw_name}</span>
+                            {!it.exercise && <span style={{ fontSize: 10, fontWeight: 700, color: colors.amber, background: 'rgba(245,166,35,0.14)', padding: '2px 8px', borderRadius: 999 }}>Sin asignar</span>}
+                            {ss && <span style={{ fontSize: 10, fontWeight: 700, color: '#a78bfa', background: 'rgba(167,139,250,0.14)', padding: '2px 8px', borderRadius: 999 }}>{TECHNIQUE_INFO[it.technique as Technique]?.label ?? 'Superserie'}</span>}
+                            {!ss && it.technique !== 'normal' && <span style={{ fontSize: 10, fontWeight: 700, color: t.color, background: `${t.color}22`, padding: '2px 8px', borderRadius: 999 }}>{t.label}</span>}
+                          </div>
+                          <div style={{ fontSize: 11.5, color: mut(0.5), marginTop: 3 }}>
+                            {it.sets.map((s) => s.kind === 'approach' ? 'AP' : s.kind === 'amrap' ? 'AMRAP' : s.kind === 'time' || s.kind === 'iso' ? `${s.duration_s}s` : s.reps_min != null ? `${s.reps_min}-${s.reps_max}` : String(s.reps ?? '—')).join(' / ')}
+                            {it.sets[0]?.target_weight != null ? ` · ${it.sets.filter((s) => s.counts_for_progress)[0]?.target_weight ?? it.sets[0].target_weight} kg` : ''}
+                            {it.sets.find((s) => s.rir != null) ? ` · RIR ${it.sets.find((s) => s.rir != null)!.rir}` : it.sets.find((s) => s.rpe != null) ? ` · RPE ${it.sets.find((s) => s.rpe != null)!.rpe}` : ''}
+                            {it.sets[0]?.rest_s ? ` · ${it.sets[0].rest_s}s` : ''}
+                            {it.notes ? ` · “${it.notes}”` : ''}
+                          </div>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+
+        {/* sesiones */}
+        <div style={{ ...card, padding: 20 }}>
+          <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 4 }}>Sesiones registradas</div>
+          <div style={{ fontSize: 12, color: mut(0.5), marginBottom: 12 }}>Lo que el cliente ha anotado en cada entreno. Toca una para ver las series.</div>
+          {workouts.length === 0 && <div style={{ fontSize: 12.5, color: mut(0.4), padding: '14px 0' }}>Todavía no ha registrado ningún entreno.</div>}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {workouts.map((w) => {
+              const dayName = full?.days.find((d) => d.id === w.day_id)?.name ?? 'Entreno'
+              const open = openW === w.id
+              const ls = logs.get(w.id) ?? []
+              const done = ls.filter((l) => l.done)
+              const vol = done.reduce((s, l) => s + Number(l.weight ?? 0) * Number(l.reps ?? 0), 0)
+              const byEx = new Map<string, SetLog[]>()
+              for (const l of done) { const k = l.exercise_id ?? l.item_id ?? '?'; if (!byEx.has(k)) byEx.set(k, []); byEx.get(k)!.push(l) }
+              const dur = w.started_at && w.finished_at ? Math.round((new Date(w.finished_at).getTime() - new Date(w.started_at).getTime()) / 60000) : null
+              return (
+                <div key={w.id} style={{ background: colors.surface2, borderRadius: 12, overflow: 'hidden' }}>
+                  <button onClick={() => toggleW(w)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 12, padding: '11px 14px', background: 'none', border: 'none', color: colors.text, fontFamily: 'inherit', cursor: 'pointer', textAlign: 'left' }}>
+                    <span style={{ width: 9, height: 9, borderRadius: '50%', background: w.finished_at ? colors.green : colors.amber, flex: 'none' }} />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: 13, fontWeight: 700 }}>{dayName} <span style={{ color: mut(0.45), fontWeight: 500 }}>· {fullDate(w.log_date)}</span></div>
+                      <div style={{ fontSize: 11, color: mut(0.45), marginTop: 2 }}>{w.finished_at ? `Completado${dur ? ` · ${dur} min` : ''}` : 'Sin terminar'}{w.notes ? ` · “${w.notes.split('\n')[0]}”` : ''}</div>
+                    </div>
+                    <span style={{ color: mut(0.4), fontSize: 12 }}>{open ? '▴' : '▾'}</span>
+                  </button>
+                  {open && (
+                    <div style={{ padding: '0 14px 12px' }}>
+                      {ls.length === 0 ? <div style={{ fontSize: 12, color: mut(0.4) }}>Cargando…</div> : (
+                        <>
+                          <div style={{ fontSize: 11.5, color: mut(0.55), marginBottom: 8 }}>{done.length} series · {vol >= 1000 ? `${(vol / 1000).toFixed(1)} t` : `${Math.round(vol)} kg`} de volumen</div>
+                          {Array.from(byEx.entries()).map(([k, sets]) => (
+                            <div key={k} style={{ fontSize: 12, padding: '6px 0', borderTop: '1px solid rgba(255,255,255,0.05)' }}>
+                              <span style={{ fontWeight: 600 }}>{exNames.get(k) ?? 'Ejercicio'}</span>
+                              <span style={{ color: mut(0.6) }}> · {sets.sort((a, b) => a.position - b.position).map((s) => `${s.weight ?? '—'}×${s.reps ?? (s.duration_s ? `${s.duration_s}s` : '—')}${s.rir != null ? ` @${s.rir}` : s.rpe != null ? ` RPE${s.rpe}` : ''}`).join(' · ')}</span>
+                              {sets.find((s) => s.detail?.note) && <div style={{ fontSize: 11, color: mut(0.5), fontStyle: 'italic', marginTop: 2 }}>“{sets.find((s) => s.detail?.note)!.detail.note}”</div>}
+                            </div>
+                          ))}
+                          {w.notes && <div style={{ fontSize: 12, color: mut(0.6), marginTop: 8, whiteSpace: 'pre-wrap' }}>{w.notes}</div>}
+                        </>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* historial de rutinas */}
+      <div style={{ flex: '1 1 280px', ...card, padding: 20 }}>
+        <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 12 }}>Rutinas</div>
+        {routines.length === 0 && <div style={{ fontSize: 12.5, color: mut(0.4) }}>Ninguna todavía.</div>}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {routines.map((r) => (
+            <div key={r.id} style={{ background: colors.surface2, borderRadius: 12, padding: '11px 13px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 999, color: r.status === 'active' ? colors.green : mut(0.5), background: r.status === 'active' ? 'rgba(74,222,128,0.14)' : 'rgba(255,255,255,0.06)' }}>{r.status === 'active' ? 'Activa' : r.status === 'archived' ? 'Archivada' : 'Borrador'}</span>
+                <span style={{ fontSize: 13, fontWeight: 600, flex: 1 }}>{r.name}</span>
+              </div>
+              <div style={{ fontSize: 11, color: mut(0.45), marginTop: 4 }}>{fullDate(r.created_at.slice(0, 10))}{r.weeks ? ` · ${r.weeks} sem.` : ''}</div>
+              <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+                {r.status !== 'active' && <button onClick={() => activate(r)} style={{ background: 'none', border: '1px solid rgba(255,255,255,0.14)', color: colors.text, borderRadius: 8, padding: '5px 10px', fontFamily: 'inherit', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>Activar</button>}
+                {r.status === 'active' && <button onClick={() => archive(r)} style={{ background: 'none', border: '1px solid rgba(255,255,255,0.14)', color: colors.text, borderRadius: 8, padding: '5px 10px', fontFamily: 'inherit', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>Archivar</button>}
+                <button onClick={() => remove(r)} style={{ background: 'none', border: 'none', color: mut(0.4), fontFamily: 'inherit', fontSize: 11, fontWeight: 600, cursor: 'pointer', marginLeft: 'auto' }}>Eliminar</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  )
+}

@@ -9,10 +9,12 @@ import ClienteDetalle from './ClienteDetalle'
 import Biblioteca from './Biblioteca'
 import FormulariosTrainer from './FormulariosTrainer'
 import Equipo from './Equipo'
+import CreadorRutinas from './CreadorRutinas'
+import AcademiaTrainer from './AcademiaTrainer'
 import ClientSearch from './ClientSearch'
 
-export type TrainerView = 'resumen' | 'clientes' | 'cliente' | 'biblioteca' | 'formularios' | 'equipo'
-export type TrainerTab = 'evolucion' | 'fotos' | 'formularios' | 'agenda' | 'documentos' | 'checklist'
+export type TrainerView = 'resumen' | 'clientes' | 'cliente' | 'biblioteca' | 'rutinas' | 'academia' | 'formularios' | 'equipo'
+export type TrainerTab = 'evolucion' | 'entrenos' | 'fotos' | 'formularios' | 'agenda' | 'documentos' | 'checklist'
 
 interface Props {
   profile: Profile
@@ -29,6 +31,7 @@ export default function TrainerApp({ profile, onSignOut }: Props) {
   const [tView, setTView] = useState<TrainerView>('clientes')
   const [tTab, setTTab] = useState<TrainerTab>('evolucion')
   const [selClientId, setSelClientId] = useState<string | null>(null)
+  const [rutinaClientId, setRutinaClientId] = useState<string | null>(null)
 
   const resumenA = tView === 'resumen'
   const clientesA = tView === 'clientes' || tView === 'cliente'
@@ -78,6 +81,12 @@ export default function TrainerApp({ profile, onSignOut }: Props) {
             <button onClick={() => setTView('biblioteca')} style={navBtn(tView === 'biblioteca')}>
               Biblioteca
             </button>
+            <button onClick={() => { setRutinaClientId(null); setTView('rutinas') }} style={navBtn(tView === 'rutinas')}>
+              Rutinas
+            </button>
+            <button onClick={() => setTView('academia')} style={navBtn(tView === 'academia')}>
+              Academia
+            </button>
             <button onClick={() => setTView('formularios')} style={navBtn(tView === 'formularios')}>
               Formularios
             </button>
@@ -108,10 +117,12 @@ export default function TrainerApp({ profile, onSignOut }: Props) {
       {tView === 'resumen' && <Resumen trainerName={profile.full_name} onOpenClient={openClient} />}
       {tView === 'clientes' && <Clientes onOpen={openClient} />}
       {tView === 'biblioteca' && <Biblioteca />}
+      {tView === 'rutinas' && <CreadorRutinas initialClientId={rutinaClientId} onAssigned={(id) => openClient(id, 'entrenos')} />}
+      {tView === 'academia' && <AcademiaTrainer />}
       {tView === 'formularios' && <FormulariosTrainer />}
       {tView === 'equipo' && <Equipo myId={profile.id} />}
       {tView === 'cliente' && selClientId && (
-        <ClienteDetalle clientId={selClientId} tTab={tTab} setTTab={setTTab} goClientes={() => setTView('clientes')} />
+        <ClienteDetalle clientId={selClientId} tTab={tTab} setTTab={setTTab} goClientes={() => setTView('clientes')} goCreador={(id) => { setRutinaClientId(id); setTView('rutinas') }} />
       )}
 
       {showSettings && <Settings profile={profile} onSignOut={onSignOut} onClose={() => setShowSettings(false)} />}

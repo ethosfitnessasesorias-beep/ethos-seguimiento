@@ -1,0 +1,814 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { colors, mut } from '../../theme'
+import type { Profile } from '../../lib/db'
+import { isoAddDays, listEvents, todayStr, weekdayOfISO, type CalEvent } from '../../lib/events'
+import { TECHNIQUE_INFO, type Technique } from '../../lib/routineContract'
+import {
+  e1rm, exerciseHistory, finishWorkout, getActiveRoutine, lastSetsForExercise, liftSummaries, listSetLogs,
+  previousBests, startWorkout, upsertSetLog, deleteSetLog,
+  type ExerciseSession, type FullDay, type FullItem, type FullRoutine, type LiftSummary, type SetLog, type WorkoutLog,
+} from '../../lib/routines'
+import { fullDate } from '../../lib/metrics'
+import ExerciseMedia from '../ExerciseMedia'
+import YouTubePlayer from '../YouTubePlayer'
+import MetricChart from '../MetricChart'
+import Modal from '../Modal'
+
+// ============================================================
+//  ENTRENO (cliente) · home → live → done, e historial por ejercicio
+// ============================================================
+
+const DOW = ['L', 'M', 'X', 'J', 'V', 'S', 'D']
+const card: React.CSSProperties = { background: colors.surface1, border: '1px solid rgba(255,255,255,0.06)', borderRadius: 16 }
+const label: React.CSSProperties = { fontSize: 11, letterSpacing: 1.5, color: mut(0.4), fontWeight: 600, margin: '20px 4px 9px' }
+const inputStyle = (done: boolean): React.CSSProperties => ({ width: '100%', minWidth: 0, background: done ? 'rgba(74,222,128,0.08)' : colors.surface2, border: `1px solid ${done ? 'rgba(74,222,128,0.3)' : 'rgba(255,255,255,0.08)'}`, borderRadius: 9, padding: '9px 2px', color: colors.text, fontFamily: 'inherit', fontSize: 14, fontWeight: 700, textAlign: 'center', outline: 'none' })
+
+type View = 'home' | 'live' | 'done' | 'history'
+type IntMode = 'RIR' | 'RPE'
+
+interface SetRow {
+  setId: string | null
+  logId: string | null
+  kind: SetLog['kind']
+  counts: boolean
+  kg: string
+  reps: string
+  int: string // RIR o RPE según modo
+  secs: string
+  done: boolean
+  drops: { kg: string; reps: string }[]
+  minis: string[] // reps de mini-series (myo-reps / rest-pause / cluster)
+}
+
+interface Block { items: FullItem[]; groupId: string | null }
+
+function blocksOf(day: FullDay): Block[] {
+  const out: Block[] = []
+  for (const it of day.items) {
+    const last = out[out.length - 1]
+    if (it.group_id && last && last.groupId === it.group_id) last.items.push(it)
+    else out.push({ items: [it], groupId: it.group_id })
+  }
+  return out
+}
+
+function repsLabel(it: FullItem): string {
+  const work = it.sets.filter((s) => s.counts_for_progress)
+  const s = work[0] ?? it.sets[0]
+  if (!s) return '—'
+  if (s.kind === 'amrap') return 'AMRAP'
+  if (s.kind === 'time' || s.kind === 'iso') return `${s.duration_s ?? '—'}s`
+  if (s.reps_min != null && s.reps_max != null) return `${s.reps_min}-${s.reps_max}`
+  return s.reps != null ? String(s.reps) : '—'
+}
+
+function restLabel(s: number | null): string {
+  if (!s) return '—'
+  return s >= 60 ? `${Math.floor(s / 60)}'${s % 60 ? String(s % 60).padStart(2, '0') : ''}` : `${s}s`
+}
+
+function fmtMin(ms: number): string {
+  const m = Math.round(ms / 60000)
+  return `${m} min`
+}
+
+export default function Entreno({ profile, openDayId, onConsumed }: { profile: Profile; openDayId: string | null; onConsumed: () => void }) {
+  const clientId = profile.id
+  const [routine, setRoutine] = useState<FullRoutine | null | undefined>(undefined)
+  const [view, setView] = useState<View>('home')
+  const [day, setDay] = useState<FullDay | null>(null)
+  const [workout, setWorkout] = useState<WorkoutLog | null>(null)
+  const [event, setEvent] = useState<CalEvent | null>(null)
+  const [lifts, setLifts] = useState<LiftSummary[]>([])
+  const [histEx, setHistEx] = useState<FullItem['exercise'] | null>(null)
+  const [video, setVideo] = useState<string | null>(null)
+  const [err, setErr] = useState<string | null>(null)
+
+  const load = async () => {
+    try {
+      const r = await getActiveRoutine(clientId)
+      setRoutine(r)
+      if (r) {
+        const exIds = Array.from(new Set(r.days.flatMap((d) => d.items.map((i) => i.exercise_id)).filter(Boolean))) as string[]
+        setLifts(await liftSummaries(clientId, exIds))
+      }
+    } catch {
+      setRoutine(null)
+    }
+  }
+  useEffect(() => { load() }, [clientId]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Abierto desde "Hoy": arranca directamente ese día.
+  useEffect(() => {
+    if (!openDayId || !routine) return
+    const d = routine.days.find((x) => x.id === openDayId)
+    onConsumed()
+    if (d) begin(d)
+  }, [openDayId, routine]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const today = todayStr()
+  const todayWd = weekdayOfISO(today)
+  const exById = useMemo(() => {
+    const m = new Map<string, FullItem['exercise']>()
+    routine?.days.forEach((d) => d.items.forEach((i) => { if (i.exercise_id) m.set(i.exercise_id, i.exercise) }))
+    return m
+  }, [routine])
+
+  const begin = async (d: FullDay) => {
+    setErr(null)
+    try {
+      const evs = await listEvents(clientId, today, today)
+      const ev = evs.find((e) => e.type === 'entreno' && e.detail === d.id) ?? evs.find((e) => e.type === 'entreno' && e.program_id === routine?.id) ?? null
+      const w = await startWorkout(clientId, routine?.id ?? null, d.id, ev?.id ?? null)
+      setDay(d)
+      setEvent(ev)
+      setWorkout(w)
+      setView('live')
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'No se pudo empezar el entreno.')
+    }
+  }
+
+  if (routine === undefined) return <div style={{ fontSize: 12.5, color: mut(0.4), padding: 20 }}>Cargando tu rutina…</div>
+
+  if (routine === null) {
+    return (
+      <div style={{ ...card, border: '1px dashed rgba(255,255,255,0.12)', padding: '36px 20px', textAlign: 'center' }}>
+        <div style={{ fontSize: 30, marginBottom: 8 }}>🏋️</div>
+        <div style={{ fontSize: 15, fontWeight: 700 }}>Aún no tienes rutina asignada</div>
+        <div style={{ fontSize: 12.5, color: mut(0.5), marginTop: 6, lineHeight: 1.5 }}>Cuando tu entrenador te la asigne, aparecerá aquí con todos los ejercicios.</div>
+      </div>
+    )
+  }
+
+  if (view === 'history' && histEx) {
+    return <ExerciseHistory clientId={clientId} exercise={histEx} onBack={() => setView(day && workout ? 'live' : 'home')} />
+  }
+
+  if (view === 'live' && day && workout) {
+    return (
+      <>
+        <LiveWorkout
+          clientId={clientId}
+          routine={routine}
+          day={day}
+          workout={workout}
+          onHistory={(ex) => { setHistEx(ex); setView('history') }}
+          onVideo={setVideo}
+          onFinish={() => setView('done')}
+          onExit={() => { setView('home'); load() }}
+        />
+        {video && <VideoModal id={video} onClose={() => setVideo(null)} />}
+      </>
+    )
+  }
+
+  if (view === 'done' && day && workout) {
+    return <DoneScreen clientId={clientId} day={day} workout={workout} event={event} onClose={() => { setView('home'); setWorkout(null); setDay(null); load() }} />
+  }
+
+  // ---------------- HOME ----------------
+  const todayDay = routine.days.find((d) => d.weekday === todayWd) ?? null
+  const nextDay = todayDay ?? routine.days[0]
+  const monday = isoAddDays(today, -todayWd)
+  const weekN = routine.starts_on ? Math.max(1, Math.floor((new Date(today).getTime() - new Date(routine.starts_on).getTime()) / (7 * 86400000)) + 1) : null
+  const groups = Array.from(new Set(nextDay?.items.map((i) => i.exercise?.muscle_group).filter(Boolean))) as string[]
+  const ssCount = nextDay ? new Set(nextDay.items.filter((i) => i.group_id).map((i) => i.group_id)).size : 0
+  const topLifts = lifts.filter((l) => l.sessions.length > 0).sort((a, b) => b.sessions.length - a.sessions.length).slice(0, 6)
+
+  return (
+    <div className="anim-fade">
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+        <div style={{ fontSize: 11, letterSpacing: 1.5, color: mut(0.4), fontWeight: 600, textTransform: 'uppercase' }}>{routine.name}</div>
+        {weekN && routine.weeks && <span style={{ fontSize: 11, fontWeight: 600, color: mut(0.65), background: colors.surface2, border: '1px solid rgba(255,255,255,0.08)', padding: '4px 10px', borderRadius: 999 }}>Semana {Math.min(weekN, routine.weeks)} de {routine.weeks}</span>}
+      </div>
+
+      {nextDay && (
+        <div style={{ background: 'linear-gradient(160deg,#1f0603 0%,#111111 62%)', border: '1px solid rgba(219,24,9,0.35)', borderRadius: 20, padding: 18 }}>
+          <div style={{ fontSize: 10.5, letterSpacing: 1.8, color: colors.accent, fontWeight: 700 }}>{todayDay ? 'HOY' : 'PRÓXIMO'} · {fullDate(today).toUpperCase()}</div>
+          <div style={{ fontSize: 24, fontWeight: 800, marginTop: 6, letterSpacing: -0.3 }}>{nextDay.name}</div>
+          <div style={{ fontSize: 12, color: mut(0.6), marginTop: 4 }}>{nextDay.items.length} ejercicios{ssCount ? ` · ${ssCount} superserie${ssCount > 1 ? 's' : ''}` : ''}</div>
+          {groups.length > 0 && (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 12 }}>
+              {groups.map((g) => <span key={g} style={{ fontSize: 11, fontWeight: 600, background: 'rgba(255,255,255,0.06)', padding: '4px 10px', borderRadius: 999, textTransform: 'capitalize' }}>{g}</span>)}
+            </div>
+          )}
+          <button onClick={() => begin(nextDay)} className="tap" style={{ width: '100%', marginTop: 14, background: colors.accent, color: '#fff', border: 'none', borderRadius: 14, padding: 15, fontFamily: 'inherit', fontSize: 14.5, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 9, boxShadow: '0 10px 26px rgba(219,24,9,0.35)' }}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="#fff"><path d="M7 4.5v15l13-7.5z" /></svg>
+            Empezar entreno
+          </button>
+          {err && <div style={{ fontSize: 12, color: '#f5a99f', marginTop: 8 }}>{err}</div>}
+        </div>
+      )}
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 5, marginTop: 14 }}>
+        {DOW.map((dw, i) => {
+          const date = isoAddDays(monday, i)
+          const d = routine.days.find((x) => x.weekday === i)
+          const isToday = i === todayWd
+          return (
+            <div key={i} style={{ background: isToday ? 'rgba(219,24,9,0.12)' : colors.surface1, border: `1px solid ${isToday ? 'rgba(219,24,9,0.4)' : 'rgba(255,255,255,0.06)'}`, borderRadius: 12, padding: '8px 0', textAlign: 'center' }}>
+              <div style={{ fontSize: 9.5, fontWeight: 600, color: mut(0.45) }}>{dw}</div>
+              <div style={{ fontSize: 14, fontWeight: 700, marginTop: 2 }}>{Number(date.slice(8))}</div>
+              <div style={{ fontSize: 9.5, fontWeight: 800, marginTop: 3, color: d ? colors.accent : mut(0.25) }}>{d ? d.name.split('·')[0].trim().slice(0, 5) : '—'}</div>
+            </div>
+          )
+        })}
+      </div>
+
+      <div style={label}>TU RUTINA</div>
+      <div style={{ ...card, overflow: 'hidden' }}>
+        {routine.days.map((d, i) => (
+          <button key={d.id} onClick={() => begin(d)} className="tap" style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 13, padding: '12px 15px', borderBottom: i < routine.days.length - 1 ? '1px solid rgba(255,255,255,0.05)' : 'none', background: 'none', border: 'none', color: colors.text, fontFamily: 'inherit', cursor: 'pointer', textAlign: 'left' }}>
+            <div style={{ width: 38, height: 38, flex: 'none', borderRadius: 11, background: d.id === nextDay?.id ? colors.accent : colors.surface2, color: d.id === nextDay?.id ? '#fff' : mut(0.7), display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, fontWeight: 800 }}>{String.fromCharCode(65 + i)}</div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 13.5, fontWeight: 600 }}>{d.name}</div>
+              <div style={{ fontSize: 11, color: mut(0.45), marginTop: 2 }}>{d.items.length} ejercicios{d.weekday != null ? ` · ${['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'][d.weekday]}` : ''}</div>
+            </div>
+            <span style={{ fontSize: 11, fontWeight: 600, color: d.weekday === todayWd ? colors.accent : mut(0.4) }}>{d.weekday === todayWd ? 'Hoy' : '›'}</span>
+          </button>
+        ))}
+      </div>
+
+      {topLifts.length > 0 && (
+        <>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '20px 4px 9px' }}>
+            <div style={{ fontSize: 11, letterSpacing: 1.5, color: mut(0.4), fontWeight: 600 }}>PROGRESO DE EJERCICIOS</div>
+            <span style={{ fontSize: 10.5, color: mut(0.4) }}>1RM estimado</span>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {topLifts.map((l) => {
+              const ex = exById.get(l.exercise_id)
+              return (
+                <button key={l.exercise_id} onClick={() => { setHistEx(ex ?? null); setView('history') }} className="tap" style={{ ...card, display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', cursor: 'pointer', color: colors.text, fontFamily: 'inherit', textAlign: 'left', borderRadius: 14 }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{ex?.name ?? 'Ejercicio'}</div>
+                    <div style={{ fontSize: 11, color: mut(0.45), marginTop: 2 }}>{l.sessions.length} sesiones</div>
+                  </div>
+                  <Sparkline values={l.sessions.map((s) => s.e1rm)} />
+                  <div style={{ textAlign: 'right', flex: 'none', width: 58 }}>
+                    <div style={{ fontSize: 14, fontWeight: 700 }}>{l.current} kg</div>
+                    <div style={{ fontSize: 10.5, fontWeight: 700, color: l.delta >= 0 ? colors.green : '#f5a99f' }}>{l.delta >= 0 ? '+' : ''}{Math.round(l.delta * 10) / 10}</div>
+                  </div>
+                </button>
+              )
+            })}
+          </div>
+        </>
+      )}
+      {video && <VideoModal id={video} onClose={() => setVideo(null)} />}
+    </div>
+  )
+}
+
+function Sparkline({ values }: { values: number[] }) {
+  if (values.length < 2) return <div style={{ width: 66 }} />
+  const min = Math.min(...values)
+  const max = Math.max(...values)
+  const pts = values.map((v, i) => `${(i / (values.length - 1)) * 86 + 2},${30 - ((v - min) / (max - min || 1)) * 26 - 2}`)
+  return (
+    <svg viewBox="0 0 90 32" style={{ width: 66, height: 26, flex: 'none' }}>
+      <polyline points={pts.join(' ')} fill="none" stroke={colors.accent} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+function VideoModal({ id, onClose }: { id: string; onClose: () => void }) {
+  return (
+    <Modal title="Técnica del ejercicio" onClose={onClose}>
+      <YouTubePlayer videoId={id} autoplay />
+    </Modal>
+  )
+}
+
+// ============================================================
+//  LIVE
+// ============================================================
+function LiveWorkout({ clientId, routine, day, workout, onHistory, onVideo, onFinish, onExit }: {
+  clientId: string; routine: FullRoutine; day: FullDay; workout: WorkoutLog
+  onHistory: (ex: FullItem['exercise']) => void; onVideo: (id: string) => void; onFinish: () => void; onExit: () => void
+}) {
+  const blocks = useMemo(() => blocksOf(day), [day])
+  const [bi, setBi] = useState(0)
+  const [mode, setMode] = useState<IntMode>('RIR')
+  const [rows, setRows] = useState<Map<string, SetRow[]>>(new Map())
+  const [notes, setNotes] = useState<Map<string, string>>(new Map())
+  const [last, setLast] = useState<Map<string, { date: string; sets: SetLog[]; note: string | null } | null>>(new Map())
+  const [rest, setRest] = useState<{ total: number; left: number } | null>(null)
+  const [ready, setReady] = useState(false)
+  const timerRef = useRef<number | null>(null)
+  void routine
+
+  // Filas iniciales: lo pautado + lo que ya estuviera registrado (si se retoma).
+  useEffect(() => {
+    (async () => {
+      const logs = await listSetLogs(workout.id)
+      const m = new Map<string, SetRow[]>()
+      const n = new Map<string, string>()
+      for (const it of day.items) {
+        const planned: SetRow[] = it.sets.map((s) => ({
+          setId: s.id, logId: null, kind: s.kind, counts: s.counts_for_progress,
+          kg: s.target_weight != null ? String(s.target_weight) : '', reps: s.reps != null ? String(s.reps) : s.reps_max != null ? String(s.reps_max) : '',
+          int: s.rir != null ? String(s.rir) : s.rpe != null ? String(s.rpe) : '', secs: s.duration_s != null ? String(s.duration_s) : '',
+          done: false, drops: (s.detail.drops ?? []).map((d) => ({ kg: d.target_weight != null ? String(d.target_weight) : '', reps: d.reps != null ? String(d.reps) : '' })),
+          minis: s.detail.myoreps ? Array(s.detail.myoreps.mini_sets).fill('') : s.detail.rest_pause ? Array(s.detail.rest_pause.pauses).fill('') : s.detail.cluster ? Array(s.detail.cluster.blocks).fill('') : [],
+        }))
+        const mine = logs.filter((l) => l.item_id === it.id).sort((a, b) => a.position - b.position)
+        for (const l of mine) {
+          const row: SetRow = {
+            setId: l.set_id, logId: l.id, kind: l.kind, counts: l.counts_for_progress,
+            kg: l.weight != null ? String(l.weight) : '', reps: l.reps != null ? String(l.reps) : '', int: l.rir != null ? String(l.rir) : l.rpe != null ? String(l.rpe) : '',
+            secs: l.duration_s != null ? String(l.duration_s) : '', done: l.done,
+            drops: (l.detail.drops ?? []).map((d) => ({ kg: d.target_weight != null ? String(d.target_weight) : '', reps: d.reps != null ? String(d.reps) : '' })),
+            minis: ((l.detail as { minis?: number[] }).minis ?? []).map(String),
+          }
+          if (l.position < planned.length) planned[l.position] = row
+          else planned.push(row)
+          if (l.detail.note) n.set(it.id, l.detail.note)
+          if (l.rpe != null && l.rir == null) setMode('RPE')
+        }
+        m.set(it.id, planned)
+      }
+      setRows(m)
+      setNotes(n)
+      // Última vez, por ejercicio.
+      const lm = new Map<string, { date: string; sets: SetLog[]; note: string | null } | null>()
+      await Promise.all(day.items.filter((i) => i.exercise_id).map(async (i) => {
+        lm.set(i.id, await lastSetsForExercise(clientId, i.exercise_id!, workout.id).catch(() => null))
+      }))
+      setLast(lm)
+      setReady(true)
+    })()
+  }, [day, workout.id, clientId])
+
+  // Temporizador de descanso.
+  useEffect(() => {
+    if (!rest || rest.left <= 0) { if (timerRef.current) window.clearInterval(timerRef.current); timerRef.current = null; return }
+    if (timerRef.current) return
+    timerRef.current = window.setInterval(() => setRest((r) => (r ? { ...r, left: Math.max(0, r.left - 1) } : r)), 1000)
+    return () => { if (timerRef.current) { window.clearInterval(timerRef.current); timerRef.current = null } }
+  }, [rest?.left === 0, !!rest]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (rest && rest.left === 0) { try { navigator.vibrate?.(200) } catch { /* sin vibración */ } } }, [rest?.left]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const totalSets = day.items.reduce((s, it) => s + (rows.get(it.id)?.length ?? it.sets.length), 0)
+  const doneSets = Array.from(rows.values()).reduce((s, rs) => s + rs.filter((r) => r.done).length, 0)
+  const pct = totalSets ? doneSets / totalSets : 0
+
+  const update = (itemId: string, idx: number, patch: Partial<SetRow>) => {
+    setRows((m) => {
+      const n = new Map(m)
+      const list = [...(n.get(itemId) ?? [])]
+      list[idx] = { ...list[idx], ...patch }
+      n.set(itemId, list)
+      return n
+    })
+  }
+
+  const persist = async (it: FullItem, idx: number, row: SetRow) => {
+    const planned = it.sets[idx]
+    const num = (v: string) => (v.trim() === '' ? null : Number(v.replace(',', '.')))
+    const detail: SetRow extends never ? never : Record<string, unknown> = {}
+    if (row.drops.length) detail.drops = row.drops.map((d) => ({ reps: num(d.reps), target_weight: num(d.kg) }))
+    if (row.minis.length) detail.minis = row.minis.map((m) => num(m) ?? 0)
+    const note = notes.get(it.id)
+    if (note) detail.note = note
+    const saved = await upsertSetLog({
+      workout_log_id: workout.id, client_id: clientId, exercise_id: it.exercise_id, item_id: it.id, set_id: row.setId,
+      position: idx, kind: row.kind, counts_for_progress: row.counts,
+      weight: num(row.kg), reps: num(row.reps), rir: mode === 'RIR' ? num(row.int) : null, rpe: mode === 'RPE' ? num(row.int) : null,
+      duration_s: num(row.secs), done: row.done, detail,
+    }, row.logId)
+    update(it.id, idx, { logId: saved.id })
+    if (row.done && planned?.rest_s) setRest({ total: planned.rest_s, left: planned.rest_s })
+  }
+
+  const toggle = (it: FullItem, idx: number) => {
+    const row = rows.get(it.id)![idx]
+    const next = { ...row, done: !row.done }
+    update(it.id, idx, next)
+    persist(it, idx, next).catch(() => update(it.id, idx, row))
+  }
+
+  const blur = (it: FullItem, idx: number) => {
+    const row = rows.get(it.id)![idx]
+    if (row.logId || row.done) persist(it, idx, row).catch(() => {})
+  }
+
+  const addSet = (it: FullItem) => {
+    const list = rows.get(it.id) ?? []
+    const prev = list[list.length - 1]
+    update(it.id, list.length, { setId: null, logId: null, kind: 'normal', counts: true, kg: prev?.kg ?? '', reps: prev?.reps ?? '', int: prev?.int ?? '', secs: '', done: false, drops: [], minis: [] })
+  }
+
+  const removeSet = async (it: FullItem, idx: number) => {
+    const row = rows.get(it.id)![idx]
+    if (row.setId) return // las pautadas no se quitan
+    if (row.logId) await deleteSetLog(row.logId).catch(() => {})
+    setRows((m) => { const n = new Map(m); n.set(it.id, (n.get(it.id) ?? []).filter((_, i) => i !== idx)); return n })
+  }
+
+  const block = blocks[bi]
+  const isSS = block.items.length > 1
+  const ssTech = TECHNIQUE_INFO[block.items[0].technique as Technique] ?? TECHNIQUE_INFO.superserie
+  const ssRest = block.items[0].sets.find((s) => s.rest_s)?.rest_s ?? null
+
+  if (!ready) return <div style={{ fontSize: 12.5, color: mut(0.4), padding: 20 }}>Preparando la sesión…</div>
+
+  return (
+    <div className="anim-fade" style={{ paddingBottom: rest ? 90 : 0 }}>
+      {/* cabecera */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+        <button onClick={onExit} style={{ background: 'none', border: 'none', color: mut(0.6), fontFamily: 'inherit', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', padding: 0 }}>‹ Salir</button>
+        <div style={{ fontSize: 10.5, letterSpacing: 1.8, color: colors.accent, fontWeight: 700, whiteSpace: 'nowrap' }}>BLOQUE {bi + 1} DE {blocks.length}</div>
+        <div style={{ display: 'flex', gap: 3, background: colors.surface1, border: '1px solid rgba(255,255,255,0.07)', borderRadius: 999, padding: 3 }}>
+          {(['RIR', 'RPE'] as IntMode[]).map((m) => (
+            <button key={m} onClick={() => setMode(m)} style={{ background: mode === m ? colors.accent : 'transparent', color: mode === m ? '#fff' : mut(0.55), border: 'none', borderRadius: 999, padding: '5px 11px', fontFamily: 'inherit', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>{m}</button>
+          ))}
+        </div>
+      </div>
+      <ProgressRing pct={pct} done={doneSets} total={totalSets} name={day.name} />
+
+      {isSS && (
+        <div className="anim-up" style={{ display: 'flex', gap: 11, alignItems: 'flex-start', marginTop: 12, background: 'rgba(167,139,250,0.08)', border: '1px solid rgba(167,139,250,0.35)', borderRadius: 14, padding: '12px 13px' }}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#a78bfa" strokeWidth="2" strokeLinecap="round" style={{ flex: 'none', marginTop: 1 }}><path d="M10 13a5 5 0 007.5.5l3-3a5 5 0 00-7-7l-1.7 1.7" /><path d="M14 11a5 5 0 00-7.5-.5l-3 3a5 5 0 007 7l1.7-1.7" /></svg>
+          <div>
+            <div style={{ fontSize: 13, fontWeight: 700, color: '#c4b5fd' }}>{ssTech.label} · {block.items.map((i) => (i.exercise?.name ?? i.raw_name).split(' ').slice(0, 2).join(' ')).join(' + ')}</div>
+            <div style={{ fontSize: 11.5, color: mut(0.72), marginTop: 3, lineHeight: 1.45 }}>{ssTech.desc}{ssRest ? ` Descansa ${restLabel(ssRest)} al terminar cada ronda.` : ''}</div>
+          </div>
+        </div>
+      )}
+
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 26, marginTop: 14 }}>
+        {block.items.map((it, k) => {
+          const tech = TECHNIQUE_INFO[it.technique as Technique]
+          const showTech = it.technique !== 'normal' && !['superserie', 'biserie', 'triserie', 'circuito'].includes(it.technique)
+          const list = rows.get(it.id) ?? []
+          const lst = last.get(it.id)
+          const workSets = it.sets.filter((s) => s.counts_for_progress)
+          const target = workSets[0]
+          const planned = it.sets[0]
+          const hasDrops = list.some((r) => r.drops.length)
+          const hasMinis = list.some((r) => r.minis.length)
+          const videoId = it.exercise?.media_source === 'youtube' && it.exercise.media_path ? it.exercise.media_path : null
+          return (
+            <div key={it.id} className="anim-up">
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+                {isSS && <span style={{ flex: 'none', marginTop: 2, fontSize: 12, fontWeight: 800, color: '#080808', background: '#a78bfa', borderRadius: 8, padding: '4px 8px' }}>{String.fromCharCode(65 + k)}</span>}
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 21, fontWeight: 800, lineHeight: 1.2, letterSpacing: -0.2 }}>{it.exercise?.name ?? it.raw_name}</div>
+                  <div style={{ fontSize: 11.5, color: mut(0.45), marginTop: 3, textTransform: 'capitalize' }}>{it.exercise?.muscle_group ?? ''}{it.exercise?.equipment ? ` · ${it.exercise.equipment}` : ''}</div>
+                </div>
+              </div>
+
+              <div style={{ marginTop: 12 }}>
+                <ExerciseMedia exercise={it.exercise} height={200} onOpenVideo={onVideo} />
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 6, marginTop: 12 }}>
+                {[['SERIES', String(workSets.length || it.sets.length)], ['REPS', repsLabel(it)], [mode, target?.rir != null && mode === 'RIR' ? String(target.rir) : target?.rpe != null && mode === 'RPE' ? String(target.rpe) : '—'], ['DESCANSO', restLabel(planned?.rest_s ?? null)]].map(([l, v]) => (
+                  <div key={l} style={{ ...card, borderRadius: 11, padding: '8px 4px', textAlign: 'center' }}><div style={{ fontSize: 9.5, color: mut(0.45), fontWeight: 600 }}>{l}</div><div style={{ fontSize: 15, fontWeight: 700, marginTop: 2 }}>{v}</div></div>
+                ))}
+              </div>
+
+              {showTech && (
+                <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', marginTop: 10, background: `${tech.color}14`, border: `1px solid ${tech.color}55`, borderRadius: 12, padding: '11px 12px' }}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill={tech.color} style={{ flex: 'none', marginTop: 1 }}><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z" /></svg>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ fontSize: 12.5, fontWeight: 700, color: tech.color }}>{tech.label}{planned?.tempo ? <span style={{ color: mut(0.55), fontWeight: 600 }}> · {planned.tempo}</span> : null}</div>
+                    <div style={{ fontSize: 11.5, color: mut(0.72), marginTop: 3, lineHeight: 1.45 }}>{tech.desc}</div>
+                  </div>
+                </div>
+              )}
+
+              {(it.notes || videoId) && (
+                <div style={{ marginTop: 10, ...card, borderRadius: 12, padding: '11px 12px' }}>
+                  {it.notes && (
+                    <div style={{ display: 'flex', gap: 10 }}>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={colors.accent} strokeWidth="2" style={{ flex: 'none', marginTop: 1 }}><circle cx="12" cy="12" r="10" /><path d="M12 16v-4M12 8h.01" /></svg>
+                      <div style={{ fontSize: 12, lineHeight: 1.45, color: mut(0.75) }}><span style={{ fontWeight: 700, color: colors.text }}>Tu entrenador: </span>{it.notes}</div>
+                    </div>
+                  )}
+                  {videoId && (
+                    <button onClick={() => onVideo(videoId)} style={{ display: 'flex', alignItems: 'center', gap: 9, marginTop: it.notes ? 10 : 0, width: '100%', background: colors.surface2, border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10, padding: '8px 10px', color: colors.text, fontFamily: 'inherit', fontSize: 12, fontWeight: 600, cursor: 'pointer', textAlign: 'left' }}>
+                      <span style={{ width: 24, height: 24, flex: 'none', borderRadius: '50%', background: colors.accent, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><svg width="10" height="10" viewBox="0 0 24 24" fill="#fff"><path d="M7 4.5v15l13-7.5z" /></svg></span>
+                      <span style={{ flex: 1 }}>Ver técnica en vídeo</span>
+                    </button>
+                  )}
+                </div>
+              )}
+
+              <div style={{ marginTop: 12, background: colors.surface2, borderRadius: 14, padding: '12px 13px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span style={{ fontSize: 10.5, letterSpacing: 1.3, fontWeight: 700, color: mut(0.5) }}>ÚLTIMA VEZ{lst ? ` · ${fullDate(lst.date)}` : ''}</span>
+                  {it.exercise && <button onClick={() => onHistory(it.exercise)} style={{ background: 'none', border: 'none', color: colors.accent, fontFamily: 'inherit', fontSize: 11, fontWeight: 700, cursor: 'pointer', padding: 0 }}>Ver evolución ›</button>}
+                </div>
+                {lst ? (
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 9 }}>
+                    {lst.sets.map((s) => <span key={s.id} style={{ fontSize: 12, fontWeight: 600, background: colors.surface1, border: '1px solid rgba(255,255,255,0.07)', padding: '5px 9px', borderRadius: 8 }}>{s.weight ?? '—'}×{s.reps ?? (s.duration_s ? `${s.duration_s}s` : '—')}</span>)}
+                  </div>
+                ) : (
+                  <div style={{ fontSize: 12, color: mut(0.4), marginTop: 8 }}>Primera vez con este ejercicio. Hoy marcas la referencia.</div>
+                )}
+                {target && (target.target_weight != null || target.reps != null || target.reps_min != null) && (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, fontSize: 12 }}>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={colors.accent} strokeWidth="2.2" style={{ flex: 'none' }}><circle cx="12" cy="12" r="9" /><circle cx="12" cy="12" r="4.5" /></svg>
+                    <span style={{ color: mut(0.55), flex: 'none' }}>Objetivo hoy:</span>
+                    <span style={{ fontWeight: 700 }}>{target.target_weight != null ? `${target.target_weight} kg × ` : ''}{repsLabel(it)}{target.rir != null ? ` · RIR ${target.rir}` : target.rpe != null ? ` · RPE ${target.rpe}` : ''}</span>
+                  </div>
+                )}
+              </div>
+
+              {/* series */}
+              <div style={{ marginTop: 12, ...card, padding: '12px 8px 10px' }}>
+                <div style={{ padding: '0 6px 10px', fontSize: 14, fontWeight: 700 }}>Series <span style={{ color: mut(0.45), fontWeight: 600, fontSize: 12 }}>{list.filter((r) => r.done).length}/{list.length}</span></div>
+                <div style={{ display: 'grid', gridTemplateColumns: '26px 56px 1fr 1fr 1fr 38px', gap: 6, padding: '0 6px 6px 8px', fontSize: 9.5, fontWeight: 700, letterSpacing: 0.6, color: mut(0.38) }}>
+                  <span style={{ textAlign: 'center' }}>#</span><span>ANTERIOR</span><span style={{ textAlign: 'center' }}>KG</span><span style={{ textAlign: 'center' }}>{target?.kind === 'time' || target?.kind === 'iso' ? 'SEG' : 'REPS'}</span><span style={{ textAlign: 'center' }}>{mode}</span><span />
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  {list.map((r, idx) => {
+                    const prev = lst?.sets[idx]
+                    const isTime = r.kind === 'time' || r.kind === 'iso'
+                    const prevVal = prev ? (prev.weight ?? 0) * (prev.reps ?? 0) : null
+                    const curVal = r.kg && r.reps ? Number(r.kg) * Number(r.reps) : null
+                    const cmp = prevVal != null && curVal != null && r.done ? (curVal > prevVal ? '▲ mejor' : curVal < prevVal ? '▼ menos' : '= igual') : ''
+                    return (
+                      <div key={idx} style={{ borderRadius: 11, background: r.done ? 'rgba(74,222,128,0.05)' : 'transparent', borderLeft: r.kind === 'approach' ? `3px solid ${mut(0.2)}` : '3px solid transparent' }}>
+                        <div style={{ display: 'grid', gridTemplateColumns: '26px 56px 1fr 1fr 1fr 38px', gap: 6, alignItems: 'center', padding: 6 }}>
+                          <span onClick={() => removeSet(it, idx)} title={r.setId ? '' : 'Quitar serie'} style={{ fontSize: r.kind === 'approach' ? 10 : 13, fontWeight: 800, textAlign: 'center', color: r.kind === 'approach' ? mut(0.4) : r.done ? colors.green : mut(0.6), cursor: r.setId ? 'default' : 'pointer' }}>{r.kind === 'approach' ? 'AP' : r.kind === 'amrap' ? 'AM' : idx + 1 - it.sets.filter((s, j) => j < idx && s.kind === 'approach').length}</span>
+                          <div style={{ minWidth: 0 }}>
+                            <div style={{ fontSize: 11.5, fontWeight: 600, color: mut(0.5), whiteSpace: 'nowrap' }}>{prev ? `${prev.weight ?? '—'}×${prev.reps ?? (prev.duration_s ? `${prev.duration_s}s` : '—')}` : '—'}</div>
+                            {cmp && <div style={{ fontSize: 9.5, fontWeight: 700, color: cmp.startsWith('▲') ? colors.green : cmp.startsWith('▼') ? '#f5a99f' : mut(0.45), marginTop: 1 }}>{cmp}</div>}
+                          </div>
+                          <input value={r.kg} onChange={(e) => update(it.id, idx, { kg: e.target.value })} onBlur={() => blur(it, idx)} inputMode="decimal" placeholder="kg" style={inputStyle(r.done)} />
+                          <input value={isTime ? r.secs : r.reps} onChange={(e) => update(it.id, idx, isTime ? { secs: e.target.value } : { reps: e.target.value })} onBlur={() => blur(it, idx)} inputMode="numeric" placeholder={isTime ? 's' : r.kind === 'amrap' ? 'máx' : 'reps'} style={inputStyle(r.done)} />
+                          <input value={r.int} onChange={(e) => update(it.id, idx, { int: e.target.value })} onBlur={() => blur(it, idx)} inputMode="decimal" placeholder={mode} style={inputStyle(r.done)} />
+                          <button onClick={() => toggle(it, idx)} className="tap" style={{ width: 38, height: 38, borderRadius: 10, border: `1.5px solid ${r.done ? colors.green : 'rgba(255,255,255,0.15)'}`, background: r.done ? colors.green : 'transparent', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}>
+                            {r.done && <svg key={String(r.done)} className="anim-pop" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#062" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>}
+                          </button>
+                        </div>
+                        {/* sub-series de la técnica */}
+                        {r.drops.length > 0 && (
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', padding: '0 6px 8px 40px', alignItems: 'center' }}>
+                            <span style={{ fontSize: 10, fontWeight: 700, color: '#f5a623' }}>DROPS</span>
+                            {r.drops.map((d, di) => (
+                              <span key={di} style={{ display: 'flex', gap: 3, alignItems: 'center' }}>
+                                <input value={d.kg} onChange={(e) => update(it.id, idx, { drops: r.drops.map((x, j) => (j === di ? { ...x, kg: e.target.value } : x)) })} onBlur={() => blur(it, idx)} inputMode="decimal" placeholder="kg" style={{ ...inputStyle(r.done), width: 52, padding: '6px 2px', fontSize: 12 }} />
+                                <span style={{ fontSize: 11, color: mut(0.4) }}>×</span>
+                                <input value={d.reps} onChange={(e) => update(it.id, idx, { drops: r.drops.map((x, j) => (j === di ? { ...x, reps: e.target.value } : x)) })} onBlur={() => blur(it, idx)} inputMode="numeric" placeholder="reps" style={{ ...inputStyle(r.done), width: 48, padding: '6px 2px', fontSize: 12 }} />
+                              </span>
+                            ))}
+                            <button onClick={() => update(it.id, idx, { drops: [...r.drops, { kg: '', reps: '' }] })} style={{ background: 'none', border: '1px dashed rgba(255,255,255,0.2)', color: mut(0.5), borderRadius: 7, padding: '4px 8px', fontFamily: 'inherit', fontSize: 11, cursor: 'pointer' }}>+</button>
+                          </div>
+                        )}
+                        {r.minis.length > 0 && (
+                          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', padding: '0 6px 8px 40px', alignItems: 'center' }}>
+                            <span style={{ fontSize: 10, fontWeight: 700, color: '#f5a623' }}>{it.technique === 'cluster' ? 'BLOQUES' : 'MINI-SERIES'}</span>
+                            {r.minis.map((m, mi) => (
+                              <input key={mi} value={m} onChange={(e) => update(it.id, idx, { minis: r.minis.map((x, j) => (j === mi ? e.target.value : x)) })} onBlur={() => blur(it, idx)} inputMode="numeric" placeholder="reps" style={{ ...inputStyle(r.done), width: 48, padding: '6px 2px', fontSize: 12 }} />
+                            ))}
+                            <button onClick={() => update(it.id, idx, { minis: [...r.minis, ''] })} style={{ background: 'none', border: '1px dashed rgba(255,255,255,0.2)', color: mut(0.5), borderRadius: 7, padding: '4px 8px', fontFamily: 'inherit', fontSize: 11, cursor: 'pointer' }}>+</button>
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+                <div style={{ display: 'flex', gap: 6, margin: '8px 6px 0' }}>
+                  <button onClick={() => addSet(it)} style={{ flex: 1, background: 'none', border: '1px dashed rgba(255,255,255,0.14)', borderRadius: 11, padding: 10, color: mut(0.6), fontFamily: 'inherit', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>+ Añadir serie</button>
+                  {!hasDrops && it.technique === 'dropset' && <button onClick={() => { const l = list.length - 1; if (l >= 0) update(it.id, l, { drops: [{ kg: '', reps: '' }] }) }} style={{ background: 'none', border: '1px dashed rgba(245,166,35,0.4)', borderRadius: 11, padding: '10px 12px', color: '#f5a623', fontFamily: 'inherit', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>+ Drop</button>}
+                  {!hasMinis && ['myoreps', 'rest_pause', 'cluster'].includes(it.technique) && <button onClick={() => { const l = list.length - 1; if (l >= 0) update(it.id, l, { minis: [''] }) }} style={{ background: 'none', border: '1px dashed rgba(245,166,35,0.4)', borderRadius: 11, padding: '10px 12px', color: '#f5a623', fontFamily: 'inherit', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>+ Mini</button>}
+                </div>
+              </div>
+
+              <div style={{ ...label, margin: '16px 4px 7px' }}>NOTAS DEL EJERCICIO</div>
+              <textarea
+                value={notes.get(it.id) ?? ''}
+                onChange={(e) => setNotes((m) => new Map(m).set(it.id, e.target.value))}
+                onBlur={() => { const l = list.findIndex((r) => r.logId || r.done); if (l >= 0) persist(it, l, list[l]).catch(() => {}) }}
+                placeholder="Sensaciones, molestias, ajustes de máquina…"
+                style={{ width: '100%', minHeight: 64, resize: 'none', ...card, borderRadius: 13, padding: '11px 13px', color: colors.text, fontFamily: 'inherit', fontSize: 13, lineHeight: 1.45, outline: 'none', display: 'block' }}
+              />
+              {lst?.note && <div style={{ fontSize: 11, color: mut(0.45), margin: '7px 4px 0', lineHeight: 1.4 }}>Nota de la última vez: <span style={{ fontStyle: 'italic', color: mut(0.65) }}>“{lst.note}”</span></div>}
+            </div>
+          )
+        })}
+      </div>
+
+      {/* navegación */}
+      <div style={{ display: 'flex', gap: 8, marginTop: 22 }}>
+        <button onClick={() => setBi((b) => Math.max(0, b - 1))} disabled={bi === 0} style={{ flex: 1, background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', borderRadius: 13, padding: 14, color: bi === 0 ? mut(0.3) : colors.text, fontFamily: 'inherit', fontSize: 13.5, fontWeight: 700, cursor: bi === 0 ? 'default' : 'pointer' }}>‹ Anterior</button>
+        {bi < blocks.length - 1 ? (
+          <button onClick={() => { setBi((b) => b + 1); window.scrollTo({ top: 0, behavior: 'smooth' }) }} className="tap" style={{ flex: 2, background: colors.accent, border: 'none', borderRadius: 13, padding: 14, color: '#fff', fontFamily: 'inherit', fontSize: 13.5, fontWeight: 700, cursor: 'pointer' }}>Siguiente ›</button>
+        ) : (
+          <button onClick={onFinish} className="tap" style={{ flex: 2, background: colors.green, border: 'none', borderRadius: 13, padding: 14, color: '#062', fontFamily: 'inherit', fontSize: 13.5, fontWeight: 800, cursor: 'pointer' }}>Terminar entreno ✓</button>
+        )}
+      </div>
+      <div style={{ display: 'flex', justifyContent: 'center', gap: 5, marginTop: 12 }}>
+        {blocks.map((_, i) => <span key={i} onClick={() => setBi(i)} style={{ width: i === bi ? 18 : 6, height: 6, borderRadius: 999, background: i === bi ? colors.accent : mut(0.2), cursor: 'pointer', transition: 'width .2s' }} />)}
+      </div>
+
+      {rest && <RestTimer total={rest.total} left={rest.left} onSkip={() => setRest(null)} onAdd={() => setRest((r) => (r ? { ...r, left: r.left + 30, total: r.total + 30 } : r))} />}
+    </div>
+  )
+}
+
+function ProgressRing({ pct, done, total, name }: { pct: number; done: number; total: number; name: string }) {
+  const R = 20
+  const C = 2 * Math.PI * R
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 12 }}>
+      <svg width="50" height="50" viewBox="0 0 50 50" style={{ flex: 'none', transform: 'rotate(-90deg)' }}>
+        <circle cx="25" cy="25" r={R} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="5" />
+        <circle className="ring-fill" cx="25" cy="25" r={R} fill="none" stroke={pct >= 1 ? colors.green : colors.accent} strokeWidth="5" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - pct)} />
+      </svg>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontSize: 15, fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{name}</div>
+        <div style={{ fontSize: 11.5, color: mut(0.5), marginTop: 2 }}>{done} de {total} series · {Math.round(pct * 100)} %</div>
+      </div>
+    </div>
+  )
+}
+
+function RestTimer({ total, left, onSkip, onAdd }: { total: number; left: number; onSkip: () => void; onAdd: () => void }) {
+  const R = 22
+  const C = 2 * Math.PI * R
+  const pct = total ? left / total : 0
+  const finished = left === 0
+  return (
+    <div className="anim-up" style={{ position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 'calc(84px + env(safe-area-inset-bottom))', width: 'min(440px, calc(100% - 28px))', background: finished ? 'rgba(74,222,128,0.14)' : 'rgba(26,26,26,0.96)', backdropFilter: 'blur(10px)', border: `1px solid ${finished ? 'rgba(74,222,128,0.5)' : 'rgba(255,255,255,0.12)'}`, borderRadius: 18, padding: '10px 12px', display: 'flex', alignItems: 'center', gap: 12, zIndex: 50, boxShadow: '0 10px 30px rgba(0,0,0,0.5)' }}>
+      <svg width="54" height="54" viewBox="0 0 54 54" style={{ flex: 'none', transform: 'rotate(-90deg)' }}>
+        <circle cx="27" cy="27" r={R} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="5" />
+        <circle cx="27" cy="27" r={R} fill="none" stroke={finished ? colors.green : colors.accent} strokeWidth="5" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - pct)} style={{ transition: 'stroke-dashoffset 1s linear' }} />
+      </svg>
+      <div style={{ flex: 1 }}>
+        <div style={{ fontSize: 10.5, letterSpacing: 1.3, fontWeight: 700, color: finished ? colors.green : mut(0.5) }}>{finished ? '¡A POR LA SIGUIENTE!' : 'DESCANSO'}</div>
+        <div style={{ fontSize: 24, fontWeight: 800, marginTop: 1, fontVariantNumeric: 'tabular-nums' }}>{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</div>
+      </div>
+      {!finished && <button onClick={onAdd} style={{ background: colors.surface1, border: '1px solid rgba(255,255,255,0.1)', color: colors.text, borderRadius: 10, padding: '9px 11px', fontFamily: 'inherit', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>+30s</button>}
+      <button onClick={onSkip} style={{ background: finished ? colors.green : colors.surface1, border: '1px solid rgba(255,255,255,0.1)', color: finished ? '#062' : colors.text, borderRadius: 10, padding: '9px 12px', fontFamily: 'inherit', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>{finished ? 'OK' : 'Saltar'}</button>
+    </div>
+  )
+}
+
+// ============================================================
+//  DONE
+// ============================================================
+function DoneScreen({ clientId, day, workout, event, onClose }: { clientId: string; day: FullDay; workout: WorkoutLog; event: CalEvent | null; onClose: () => void }) {
+  const [logs, setLogs] = useState<SetLog[]>([])
+  const [prs, setPrs] = useState<{ name: string; val: string; delta: string }[]>([])
+  const [rpe, setRpe] = useState<number | null>(null)
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [saved, setSaved] = useState(false)
+
+  useEffect(() => {
+    (async () => {
+      const ls = await listSetLogs(workout.id)
+      setLogs(ls)
+      const exIds = Array.from(new Set(ls.map((l) => l.exercise_id).filter(Boolean))) as string[]
+      const prev = await previousBests(clientId, exIds, workout.id)
+      const found: { name: string; val: string; delta: string }[] = []
+      for (const exId of exIds) {
+        const mine = ls.filter((l) => l.exercise_id === exId && l.done && l.counts_for_progress)
+        const best = Math.max(0, ...mine.map((l) => e1rm(Number(l.weight ?? 0), Number(l.reps ?? 0))))
+        const topW = Math.max(0, ...mine.map((l) => Number(l.weight ?? 0)))
+        const p = prev.get(exId)
+        const name = day.items.find((i) => i.exercise_id === exId)?.exercise?.name ?? 'Ejercicio'
+        if (p && best > p.e1rm && p.e1rm > 0) found.push({ name, val: `1RM est. ${best} kg`, delta: `+${Math.round((best - p.e1rm) * 10) / 10} kg` })
+        else if (p && topW > p.weight && p.weight > 0) found.push({ name, val: `Peso máximo ${topW} kg`, delta: `+${Math.round((topW - p.weight) * 10) / 10} kg` })
+      }
+      setPrs(found)
+    })()
+  }, [workout.id, clientId, day])
+
+  const done = logs.filter((l) => l.done)
+  const volume = done.reduce((s, l) => s + Number(l.weight ?? 0) * Number(l.reps ?? 0), 0)
+  const dur = workout.started_at ? Date.now() - new Date(workout.started_at).getTime() : 0
+
+  const save = async () => {
+    setBusy(true)
+    try {
+      await finishWorkout(workout.id, note.trim() || null, rpe, event?.id ?? null)
+      setSaved(true)
+      setTimeout(onClose, 1400)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="anim-fade" style={{ position: 'relative' }}>
+      {prs.length > 0 && <Confetti />}
+      <div style={{ textAlign: 'center', padding: '8px 0 18px' }}>
+        <div className={`anim-pop${prs.length ? ' anim-pr' : ''}`} style={{ width: 64, height: 64, margin: '0 auto', borderRadius: '50%', background: colors.accent, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 10px 30px rgba(219,24,9,0.4)' }}>
+          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+        </div>
+        <div style={{ fontSize: 21, fontWeight: 800, marginTop: 14 }}>Entreno completado</div>
+        <div style={{ fontSize: 12, color: mut(0.5), marginTop: 4 }}>{day.name} · {fullDate(workout.log_date)}</div>
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8 }}>
+        {[[String(done.length), 'series hechas'], [volume >= 1000 ? `${(volume / 1000).toFixed(1)} t` : `${Math.round(volume)} kg`, 'volumen'], [dur ? fmtMin(dur) : '—', 'duración']].map(([v, l]) => (
+          <div key={l} style={{ ...card, borderRadius: 14, padding: '12px 6px', textAlign: 'center' }}><CountUp text={v} /><div style={{ fontSize: 10, color: mut(0.45), marginTop: 3 }}>{l}</div></div>
+        ))}
+      </div>
+
+      <div style={label}>RÉCORDS DE HOY</div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {prs.map((p) => (
+          <div key={p.name} className="anim-up" style={{ display: 'flex', alignItems: 'center', gap: 12, background: 'rgba(219,24,9,0.08)', border: '1px solid rgba(219,24,9,0.3)', borderRadius: 13, padding: '12px 14px' }}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={colors.accent} strokeWidth="2" style={{ flex: 'none' }}><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0V4z" /><path d="M17 5h3v2a3 3 0 01-3 3M7 5H4v2a3 3 0 003 3" /></svg>
+            <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 13, fontWeight: 700 }}>{p.name}</div><div style={{ fontSize: 11, color: mut(0.55), marginTop: 2 }}>{p.val}</div></div>
+            <span style={{ fontSize: 12, fontWeight: 700, color: colors.green }}>{p.delta}</span>
+          </div>
+        ))}
+        {prs.length === 0 && <div style={{ fontSize: 12, color: mut(0.45), background: colors.surface1, borderRadius: 13, padding: 14, textAlign: 'center' }}>Sin récords hoy. Sube carga en las series que completes con margen.</div>}
+      </div>
+
+      <div style={label}>ESFUERZO DE LA SESIÓN (RPE)</div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(10,1fr)', gap: 4 }}>
+        {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+          <button key={n} onClick={() => setRpe(n)} style={{ height: 32, background: rpe === n ? colors.accent : colors.surface1, color: rpe === n ? '#fff' : mut(0.7), border: `1px solid ${rpe === n ? colors.accent : 'rgba(255,255,255,0.08)'}`, borderRadius: 8, fontFamily: 'inherit', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', padding: 0 }}>{n}</button>
+        ))}
+      </div>
+      <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Mensaje para tu entrenador (opcional)" style={{ width: '100%', minHeight: 64, resize: 'none', marginTop: 12, ...card, borderRadius: 13, padding: '11px 13px', color: colors.text, fontFamily: 'inherit', fontSize: 13, lineHeight: 1.45, outline: 'none', display: 'block' }} />
+      <button onClick={save} disabled={busy || saved} className="tap" style={{ width: '100%', marginTop: 14, background: saved ? colors.green : colors.accent, color: saved ? '#062' : '#fff', border: 'none', borderRadius: 14, padding: 15, fontFamily: 'inherit', fontSize: 14, fontWeight: 700, cursor: 'pointer', opacity: busy ? 0.6 : 1 }}>
+        {saved ? '✓ Enviado a tu entrenador' : 'Guardar y enviar a mi entrenador'}
+      </button>
+    </div>
+  )
+}
+
+function CountUp({ text }: { text: string }) {
+  const m = text.match(/^([\d.,]+)(.*)$/)
+  const target = m ? Number(m[1].replace(',', '.')) : null
+  const [v, setV] = useState(0)
+  useEffect(() => {
+    if (target == null) return
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return void setV(target)
+    const t0 = performance.now()
+    let raf = 0
+    const step = (t: number) => { const p = Math.min(1, (t - t0) / 800); setV(target * (1 - Math.pow(1 - p, 3))); if (p < 1) raf = requestAnimationFrame(step) }
+    raf = requestAnimationFrame(step)
+    return () => cancelAnimationFrame(raf)
+  }, [target])
+  const dec = m && m[1].includes('.') ? 1 : 0
+  return <div style={{ fontSize: 16, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{target == null ? text : `${v.toFixed(dec)}${m![2]}`}</div>
+}
+
+function Confetti() {
+  const pieces = useMemo(() => Array.from({ length: 22 }, (_, i) => ({ left: `${(i * 37) % 100}%`, delay: `${(i % 7) * 0.08}s`, color: [colors.accent, colors.green, '#f5a623', '#a78bfa', '#fff'][i % 5] })), [])
+  return <div style={{ position: 'absolute', inset: '0 0 auto 0', height: 120, overflow: 'hidden', pointerEvents: 'none' }}>{pieces.map((p, i) => <span key={i} className="confetti" style={{ left: p.left, animationDelay: p.delay, background: p.color }} />)}</div>
+}
+
+// ============================================================
+//  HISTORIAL POR EJERCICIO
+// ============================================================
+function ExerciseHistory({ clientId, exercise, onBack }: { clientId: string; exercise: NonNullable<FullItem['exercise']>; onBack: () => void }) {
+  const [sessions, setSessions] = useState<ExerciseSession[] | null>(null)
+  const [metric, setMetric] = useState<'e1rm' | 'weight' | 'volume'>('e1rm')
+  useEffect(() => { exerciseHistory(clientId, exercise.id).then(setSessions).catch(() => setSessions([])) }, [clientId, exercise.id])
+
+  const asc = [...(sessions ?? [])].sort((a, b) => a.date.localeCompare(b.date))
+  const pick = (s: ExerciseSession) => (metric === 'e1rm' ? s.bestE1rm : metric === 'weight' ? s.topWeight : s.volume)
+  const points = asc.map((s) => ({ date: s.date, value: Math.round(pick(s) * 10) / 10 }))
+  const cur = points[points.length - 1]?.value ?? 0
+  const prev = points[points.length - 2]?.value ?? cur
+  const best = Math.max(0, ...points.map((p) => p.value))
+  const unit = metric === 'volume' ? 'kg' : 'kg'
+  const labelOf = { e1rm: '1RM estimado', weight: 'Peso máximo', volume: 'Volumen' }[metric]
+
+  return (
+    <div className="anim-fade">
+      <button onClick={onBack} style={{ display: 'flex', alignItems: 'center', gap: 5, background: 'none', border: 'none', color: mut(0.6), fontFamily: 'inherit', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', padding: 0, marginBottom: 12 }}>‹ Volver</button>
+      <div style={{ fontSize: 21, fontWeight: 800, lineHeight: 1.2 }}>{exercise.name}</div>
+      <div style={{ fontSize: 11.5, color: mut(0.45), marginTop: 3, textTransform: 'capitalize' }}>{exercise.muscle_group ?? ''}</div>
+      <div style={{ marginTop: 12 }}><ExerciseMedia exercise={exercise} height={150} /></div>
+      <div style={{ display: 'flex', gap: 6, marginTop: 14 }}>
+        {(['e1rm', 'weight', 'volume'] as const).map((k) => (
+          <button key={k} onClick={() => setMetric(k)} style={{ flex: 1, background: metric === k ? colors.accent : colors.surface1, color: metric === k ? '#fff' : mut(0.6), border: `1px solid ${metric === k ? colors.accent : 'rgba(255,255,255,0.08)'}`, borderRadius: 999, padding: '8px 0', fontFamily: 'inherit', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}>{{ e1rm: '1RM est.', weight: 'Peso máx.', volume: 'Volumen' }[k]}</button>
+        ))}
+      </div>
+      <div style={{ ...card, borderRadius: 18, padding: 16, marginTop: 12 }}>
+        <div style={{ display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between' }}>
+          <div><div style={{ fontSize: 11.5, color: mut(0.5) }}>{labelOf}</div><div style={{ fontSize: 28, fontWeight: 800, marginTop: 2 }}>{cur}<span style={{ fontSize: 13, fontWeight: 500, color: mut(0.5) }}> {unit}</span></div></div>
+          {points.length > 1 && <span style={{ fontSize: 12, fontWeight: 700, color: cur >= prev ? colors.green : '#f5a99f', background: cur >= prev ? 'rgba(74,222,128,0.12)' : 'rgba(219,24,9,0.12)', padding: '4px 9px', borderRadius: 999, marginBottom: 6 }}>{cur >= prev ? '+' : ''}{Math.round((cur - prev) * 10) / 10} vs anterior</span>}
+        </div>
+        {sessions === null ? <div style={{ fontSize: 12, color: mut(0.4), padding: 20 }}>Cargando…</div> : points.length === 0 ? <div style={{ fontSize: 12, color: mut(0.4), padding: 20, textAlign: 'center' }}>Todavía no hay sesiones registradas con este ejercicio.</div> : <MetricChart points={points} unit={unit} height={180} />}
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 10 }}>
+        {[['Mejor marca', `${best} ${unit}`], ['Sesiones', String(points.length)], ['Primera', asc[0] ? fullDate(asc[0].date) : '—'], ['Última', asc[asc.length - 1] ? fullDate(asc[asc.length - 1].date) : '—']].map(([l, v]) => (
+          <div key={l} style={{ ...card, borderRadius: 14, padding: '12px 13px' }}><div style={{ fontSize: 10.5, color: mut(0.45) }}>{l}</div><div style={{ fontSize: 16, fontWeight: 700, marginTop: 3 }}>{v}</div></div>
+        ))}
+      </div>
+      <div style={label}>HISTORIAL</div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {(sessions ?? []).map((s) => (
+          <div key={s.workout_id} style={{ ...card, borderRadius: 13, padding: '12px 14px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}><span style={{ fontSize: 12.5, fontWeight: 700 }}>{fullDate(s.date)}</span><span style={{ fontSize: 11, color: mut(0.45) }}>1RM est. {s.bestE1rm} kg</span></div>
+            <div style={{ fontSize: 12, color: mut(0.7), marginTop: 5 }}>{s.sets.map((x) => `${x.weight ?? '—'}×${x.reps ?? (x.duration_s ? `${x.duration_s}s` : '—')}`).join(' · ')}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}

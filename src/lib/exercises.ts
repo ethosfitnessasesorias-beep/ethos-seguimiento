@@ -1,0 +1,186 @@
+import { supabase } from './supabase'
+import { EXERCISE_SEED } from '../data/exerciseSeed'
+import { matchExercise, type MatchResult } from './exerciseMatch'
+
+// ============================================================
+//  Catálogo de ejercicios
+// ============================================================
+// Cada ejercicio tiene un nombre canónico, alias (las formas en las que el
+// entrenador lo ha escrito) y un medio visual. La FUENTE del medio es
+// intercambiable: hoy los GIFs vienen de ExerciseGymGifsDB vía jsDelivr;
+// mañana pueden ser vídeos propios en YouTube cambiando solo `media_source`
+// y `media_path`, sin tocar ninguna pantalla.
+
+export type MediaSource = 'repo' | 'youtube' | 'own' | 'none'
+
+export interface Exercise {
+  id: string
+  name: string
+  aliases: string[]
+  muscle_group: string | null
+  equipment: string | null
+  slug: string | null
+  media_source: MediaSource
+  media_path: string | null
+  created_by: string | null
+  created_at: string
+}
+
+/** Versión fija del catálogo de GIFs: los archivos no se mueven. */
+const GIF_BASE = 'https://cdn.jsdelivr.net/gh/JahelCuadrado/ExerciseGymGifsDB@v1.1.0/'
+
+/** Saca el id de un enlace de YouTube (youtu.be, watch?v=, shorts/, embed/). */
+export function youtubeId(url: string): string | null {
+  const s = url.trim()
+  if (/^[\w-]{11}$/.test(s)) return s
+  const m = s.match(/(?:youtu\.be\/|v=|shorts\/|embed\/|live\/)([\w-]{11})/)
+  return m ? m[1] : null
+}
+
+export function youtubeThumb(id: string): string {
+  return `https://i.ytimg.com/vi/${id}/hqdefault.jpg`
+}
+
+export function youtubeEmbed(id: string, autoplay = false): string {
+  const p = new URLSearchParams({ modestbranding: '1', rel: '0', playsinline: '1', enablejsapi: '1' })
+  if (autoplay) p.set('autoplay', '1')
+  return `https://www.youtube-nocookie.com/embed/${id}?${p.toString()}`
+}
+
+/** Imagen/animación del ejercicio (GIF o miniatura del vídeo), o null. */
+export function exerciseImageUrl(ex: Pick<Exercise, 'media_source' | 'media_path'>): string | null {
+  if (!ex.media_path) return null
+  switch (ex.media_source) {
+    case 'repo': return GIF_BASE + ex.media_path
+    case 'youtube': { const id = youtubeId(ex.media_path); return id ? youtubeThumb(id) : null }
+    case 'own': return ex.media_path
+    default: return null
+  }
+}
+
+/** Si el medio es un vídeo, su id de YouTube. */
+export function exerciseVideoId(ex: Pick<Exercise, 'media_source' | 'media_path'>): string | null {
+  if (ex.media_source !== 'youtube' || !ex.media_path) return null
+  return youtubeId(ex.media_path)
+}
+
+export async function listExercises(): Promise<Exercise[]> {
+  const { data, error } = await supabase.from('exercises').select('*').order('name', { ascending: true })
+  if (error) throw error
+  return (data ?? []) as Exercise[]
+}
+
+/**
+ * Siembra el catálogo con la lista curada. Es idempotente: usa el slug
+ * "seed:<nombre>" para no duplicar y respeta los alias que el entrenador
+ * haya añadido después (solo suma los nuevos).
+ */
+export async function seedCatalog(): Promise<{ added: number; updated: number }> {
+  const { data: u } = await supabase.auth.getUser()
+  const existing = await listExercises()
+  const bySlug = new Map(existing.filter((e) => e.slug).map((e) => [e.slug as string, e]))
+  let added = 0
+  let updated = 0
+  const inserts: Record<string, unknown>[] = []
+  for (const [name, group, gif, ...aliases] of EXERCISE_SEED) {
+    const slug = `seed:${name.toLowerCase()}`
+    const cur = bySlug.get(slug)
+    if (!cur) {
+      inserts.push({
+        name, slug, muscle_group: group, aliases,
+        media_source: gif ? 'repo' : 'none', media_path: gif,
+        created_by: u.user?.id ?? null,
+      })
+      added++
+    } else {
+      const merged = Array.from(new Set([...(cur.aliases ?? []), ...aliases]))
+      if (merged.length !== (cur.aliases ?? []).length) {
+        const { error } = await supabase.from('exercises').update({ aliases: merged }).eq('id', cur.id)
+        if (!error) updated++
+      }
+    }
+  }
+  for (let i = 0; i < inserts.length; i += 100) {
+    const { error } = await supabase.from('exercises').insert(inserts.slice(i, i + 100))
+    if (error) throw error
+  }
+  return { added, updated }
+}
+
+/** Guarda una forma nueva de escribir el ejercicio: la próxima vez es exacta. */
+export async function addAlias(ex: Exercise, alias: string): Promise<void> {
+  const a = alias.trim()
+  if (!a || ex.aliases.some((x) => x.toLowerCase() === a.toLowerCase()) || ex.name.toLowerCase() === a.toLowerCase()) return
+  const { error } = await supabase.from('exercises').update({ aliases: [...ex.aliases, a] }).eq('id', ex.id)
+  if (error) throw error
+}
+
+export async function setExerciseMedia(id: string, source: MediaSource, path: string | null): Promise<void> {
+  const { error } = await supabase.from('exercises').update({ media_source: source, media_path: path }).eq('id', id)
+  if (error) throw error
+}
+
+export async function createExercise(name: string, muscleGroup: string | null, media?: { source: MediaSource; path: string | null }, alias?: string): Promise<Exercise> {
+  const { data: u } = await supabase.auth.getUser()
+  const { data, error } = await supabase
+    .from('exercises')
+    .insert({
+      name: name.trim(),
+      muscle_group: muscleGroup,
+      aliases: alias && alias.trim().toLowerCase() !== name.trim().toLowerCase() ? [alias.trim()] : [],
+      media_source: media?.source ?? 'none',
+      media_path: media?.path ?? null,
+      created_by: u.user?.id ?? null,
+    })
+    .select('*')
+    .single()
+  if (error) throw error
+  return data as Exercise
+}
+
+export async function updateExerciseName(id: string, name: string): Promise<void> {
+  const { error } = await supabase.from('exercises').update({ name: name.trim() }).eq('id', id)
+  if (error) throw error
+}
+
+export async function deleteExercise(id: string): Promise<void> {
+  const { error } = await supabase.from('exercises').delete().eq('id', id)
+  if (error) throw error
+}
+
+/** Grupos musculares tal como se escriben en la pauta → grupo del catálogo. */
+const GROUP_ALIASES: Record<string, string> = {
+  pecho: 'pecho', pectoral: 'pecho', pectorales: 'pecho',
+  espalda: 'espalda', dorsal: 'espalda', dorsales: 'espalda', trapecio: 'trapecio',
+  hombro: 'hombro', hombros: 'hombro', deltoides: 'hombro',
+  biceps: 'biceps', triceps: 'triceps', antebrazo: 'antebrazo', brazos: 'biceps',
+  cuadriceps: 'cuadriceps', pierna: 'cuadriceps', piernas: 'cuadriceps',
+  femoral: 'femoral', isquios: 'femoral', isquiotibiales: 'femoral',
+  gluteo: 'gluteo', gluteos: 'gluteo', gemelo: 'gemelo', gemelos: 'gemelo',
+  abdomen: 'abdomen', abdominales: 'abdomen', core: 'abdomen', cardio: 'cardio',
+}
+
+export function normalizeGroup(g: string | null | undefined): string | null {
+  if (!g) return null
+  const k = g.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim()
+  return GROUP_ALIASES[k] ?? k
+}
+
+/** Reconoce un nombre pautado contra el catálogo cargado. */
+export function resolveExercise(rawName: string, catalog: Exercise[], muscleGroup?: string | null): MatchResult {
+  const g = normalizeGroup(muscleGroup)
+  const r = matchExercise(rawName, catalog, g)
+  // Si el grupo pautado no da nada decente, probar sin filtrar.
+  if (g && r.level !== 'exacto' && r.level !== 'seguro') {
+    const all = matchExercise(rawName, catalog, null)
+    if (all.score > r.score) return all
+  }
+  return r
+}
+
+export const MUSCLE_GROUPS = ['pecho', 'espalda', 'hombro', 'trapecio', 'biceps', 'triceps', 'antebrazo', 'cuadriceps', 'femoral', 'gluteo', 'gemelo', 'abdomen', 'cardio', 'otro']
+
+export function groupLabel(g: string | null): string {
+  const L: Record<string, string> = { pecho: 'Pecho', espalda: 'Espalda', hombro: 'Hombro', trapecio: 'Trapecio', biceps: 'Bíceps', triceps: 'Tríceps', antebrazo: 'Antebrazo', cuadriceps: 'Cuádriceps', femoral: 'Femoral', gluteo: 'Glúteo', gemelo: 'Gemelo', abdomen: 'Abdomen', cardio: 'Cardio', otro: 'Otro' }
+  return g ? L[g] ?? g : '—'
+}

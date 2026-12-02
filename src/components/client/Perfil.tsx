@@ -61,10 +61,10 @@ interface PerfilProps {
   onOpenForm: (f: FormLink) => void
   onOpenMetric: (m: MetricAction) => void
   onOpenWhatsApp: (msg: string) => void
-  onAdherenceChange?: () => void
+  onAdherenceChange?: () => void; onOpenWorkout?: (dayId: string | null) => void
 }
 
-export default function Perfil({ profile, onOpenForm, onOpenMetric, onOpenWhatsApp, onAdherenceChange }: PerfilProps) {
+export default function Perfil({ profile, onOpenForm, onOpenMetric, onOpenWhatsApp, onAdherenceChange, onOpenWorkout }: PerfilProps) {
   const p = profile
   const sub = [p.age ? `${p.age} años` : null, p.plan ? `Plan ${p.plan}` : null].filter(Boolean).join(' · ')
   const since = fmtDate(p.start_date)
@@ -77,7 +77,7 @@ export default function Perfil({ profile, onOpenForm, onOpenMetric, onOpenWhatsA
   return (
     <div>
       {/* vista de HOY + tareas pendientes */}
-      <Hoy clientId={p.id} onOpenForm={onOpenForm} onOpenMetric={onOpenMetric} onOpenWhatsApp={onOpenWhatsApp} onDone={onAdherenceChange} />
+      <Hoy clientId={p.id} onOpenForm={onOpenForm} onOpenMetric={onOpenMetric} onOpenWhatsApp={onOpenWhatsApp} onDone={onAdherenceChange} onOpenWorkout={onOpenWorkout} />
 
       {/* identity */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 15, marginBottom: 20 }}>
