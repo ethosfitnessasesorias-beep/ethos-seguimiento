@@ -5,31 +5,25 @@ import { getMyTrainer, whatsappLink, type Profile } from '../../lib/db'
 import type { FormLink } from '../../lib/events'
 import { useAuth } from '../../lib/auth'
 import { listNotifications, type NotificationItem } from '../../lib/messages'
-import { Bell, User, Pulse, BarChart, Calendar, FileIcon, Clipboard, Gear, Dumbbell, GraduationCap } from '../icons'
+import { Bell, User, Pulse, FileIcon, Gear, Dumbbell, GraduationCap } from '../icons'
 import Settings from '../Settings'
 import Perfil from './Perfil'
-import Metricas from './Metricas'
-import Analisis from './Analisis'
-import Agenda from './Agenda'
-import Documentos from './Documentos'
+import Seguimiento from './Seguimiento'
+import Material from './Material'
 import Entreno from './Entreno'
 import Academia from './Academia'
-import Formularios from './Formularios'
 import Notificaciones from './Notificaciones'
 import InstallPrompt from './InstallPrompt'
 import NotifPrompt from './NotifPrompt'
 
-export type ClientTab = 'perfil' | 'entreno' | 'metricas' | 'analisis' | 'calendario' | 'academia' | 'formularios' | 'documentos'
+export type ClientTab = 'perfil' | 'entreno' | 'seguimiento' | 'academia' | 'material'
 
 const titles: Record<ClientTab, string> = {
   perfil: 'Perfil',
   entreno: 'Entreno',
-  metricas: 'Métricas',
-  analisis: 'Análisis',
-  calendario: 'Agenda',
+  seguimiento: 'Seguimiento',
   academia: 'Academia',
-  formularios: 'Formularios',
-  documentos: 'Documentos',
+  material: 'Material',
 }
 
 interface Props {
@@ -70,12 +64,12 @@ export default function ClientApp({ profile, onSignOut }: Props) {
 
   const openForm = (formType: FormLink) => {
     setOpenFormType(formType)
-    setCTab('formularios')
+    setCTab('material')
   }
 
   const openMetric = (action: 'weight' | 'perim' | 'photo' | 'steps') => {
     setOpenMetricAction(action)
-    setCTab('metricas')
+    setCTab('seguimiento')
   }
 
   const openWhatsApp = (message: string) => {
@@ -89,12 +83,9 @@ export default function ClientApp({ profile, onSignOut }: Props) {
   const tabs: { key: ClientTab; label: string; icon: React.ReactNode }[] = [
     { key: 'perfil', label: 'Perfil', icon: <User /> },
     ...(showEntreno ? [{ key: 'entreno' as const, label: 'Entreno', icon: <Dumbbell /> }] : []),
-    { key: 'metricas', label: 'Métricas', icon: <Pulse /> },
-    { key: 'analisis', label: 'Análisis', icon: <BarChart /> },
-    { key: 'calendario', label: 'Agenda', icon: <Calendar /> },
+    { key: 'seguimiento', label: 'Seguimiento', icon: <Pulse /> },
     ...(showAcademia ? [{ key: 'academia' as const, label: 'Academia', icon: <GraduationCap /> }] : []),
-    { key: 'formularios', label: 'Forms', icon: <Clipboard /> },
-    { key: 'documentos', label: 'Docs', icon: <FileIcon size={22} stroke="currentColor" /> },
+    { key: 'material', label: 'Material', icon: <FileIcon size={22} stroke="currentColor" /> },
   ]
 
   return (
@@ -164,14 +155,9 @@ export default function ClientApp({ profile, onSignOut }: Props) {
           <NotifPrompt clientId={profile.id} />
           {cTab === 'perfil' && <Perfil profile={profile} onOpenForm={openForm} onOpenMetric={openMetric} onOpenWhatsApp={openWhatsApp} onAdherenceChange={refreshProfile} onOpenWorkout={showEntreno ? (dayId) => { setOpenDayId(dayId); setCTab('entreno') } : undefined} />}
           {cTab === 'entreno' && showEntreno && <Entreno profile={profile} openDayId={openDayId} onConsumed={() => setOpenDayId(null)} onImmersiveChange={setImmersive} />}
+          {cTab === 'seguimiento' && <Seguimiento profile={profile} initialAction={openMetricAction} onConsumed={() => setOpenMetricAction(null)} />}
           {cTab === 'academia' && showAcademia && <Academia clientId={profile.id} />}
-          {cTab === 'metricas' && <Metricas profile={profile} initialAction={openMetricAction} onConsumed={() => setOpenMetricAction(null)} />}
-          {cTab === 'analisis' && <Analisis clientId={profile.id} />}
-          {cTab === 'calendario' && <Agenda clientId={profile.id} onOpenForm={openForm} onOpenMetric={openMetric} onOpenWhatsApp={openWhatsApp} onAdherenceChange={refreshProfile} />}
-          {cTab === 'formularios' && (
-            <Formularios profile={profile} initialFormType={openFormType} onConsumed={() => setOpenFormType(null)} />
-          )}
-          {cTab === 'documentos' && <Documentos clientId={profile.id} />}
+          {cTab === 'material' && <Material profile={profile} initialFormType={openFormType} onConsumed={() => setOpenFormType(null)} />}
         </div>
 
         {/* bottom tab bar (se oculta durante el entreno para vista limpia) */}

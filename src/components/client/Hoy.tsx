@@ -36,6 +36,7 @@ const isAction = (e: CalEvent) => {
 export default function Hoy({ clientId, onOpenForm, onOpenMetric, onOpenWhatsApp, onDone, onOpenWorkout }: Props) {
   const [events, setEvents] = useState<CalEvent[]>([])
   const [loaded, setLoaded] = useState(false)
+  const [showPending, setShowPending] = useState(false)
   const today = todayStr()
 
   const load = useCallback(() => {
@@ -89,8 +90,12 @@ export default function Hoy({ clientId, onOpenForm, onOpenMetric, onOpenWhatsApp
 
           {pending.length > 0 && (
             <>
-              <div style={{ fontSize: 10.5, letterSpacing: 1, color: colors.amber, fontWeight: 700, marginTop: 8 }}>PENDIENTE DE DÍAS ANTERIORES</div>
-              {pending.map((e) => (
+              <button onClick={() => setShowPending((v) => !v)} style={{ display: 'flex', alignItems: 'center', gap: 7, background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'inherit', padding: '4px 0', marginTop: 4 }}>
+                <span style={{ color: colors.amber, fontSize: 11 }}>{showPending ? '▾' : '▸'}</span>
+                <span style={{ fontSize: 10.5, letterSpacing: 1, color: colors.amber, fontWeight: 700 }}>PENDIENTE DE DÍAS ANTERIORES</span>
+                <span style={{ fontSize: 10.5, fontWeight: 700, color: '#fff', background: colors.amber, borderRadius: 999, minWidth: 17, height: 17, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 5px' }}>{pending.length}</span>
+              </button>
+              {showPending && pending.map((e) => (
                 <TaskRow key={e.id} e={e} overdue onAct={() => act(e)} onDone={() => markDone(e)} canWorkout={!!onOpenWorkout} />
               ))}
             </>

@@ -5,6 +5,7 @@ import type { Profile } from '../../lib/db'
 import { getAdherenceStats, type AdherenceStats, type FormLink, type MetricAction } from '../../lib/events'
 import RegalosFidelidad from './RegalosFidelidad'
 import Hoy from './Hoy'
+import Agenda from './Agenda'
 
 const sectionLabel = (mt = 14): React.CSSProperties => ({
   fontSize: 11,
@@ -181,6 +182,11 @@ export default function Perfil({ profile, onOpenForm, onOpenMetric, onOpenWhatsA
         </div>
       </div>
 
+      <div style={{ marginTop: 24 }}>
+        <div style={{ fontSize: 11, letterSpacing: 1.5, color: mut(0.4), fontWeight: 600, margin: '0 2px 10px' }}>AGENDA</div>
+        <Agenda clientId={p.id} onOpenForm={onOpenForm} onOpenMetric={onOpenMetric} onOpenWhatsApp={onOpenWhatsApp} onAdherenceChange={onAdherenceChange} />
+      </div>
+
       <div style={{ textAlign: 'center', fontSize: 11, color: mut(0.3), margin: '18px 0 4px' }}>
         La edición del perfil llegará en la próxima actualización.
       </div>
@@ -207,7 +213,6 @@ function ContactRow({ icon, label, value, border }: { icon: React.ReactNode; lab
     </div>
   )
 }
-
 function Stat({ value, unit, label, accent }: { value: string; unit: string; label: string; accent?: boolean }) {
   return (
     <div
