@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { colors, mut } from '../../theme'
 import { listClients, markClientPaid, updateProfile, type Profile } from '../../lib/db'
 import { computeAtRisk, getLastWeightDates, getUnreviewedForms, getUpcomingEvents, type RiskClient, type UnreviewedForm, type UpcomingEvent } from '../../lib/dashboard'
+import { lastWorkoutDates } from '../../lib/routines'
 import { EVENT_TYPES, todayStr, type EventType } from '../../lib/events'
 import { listPendingClaims, markGiftDelivered, milestoneLabel, type PendingClaim } from '../../lib/gifts'
 import { listUpcomingReminders, type UpcomingReminder } from '../../lib/reminders'
@@ -22,6 +23,7 @@ export default function Resumen({ trainerName, onOpenClient }: Props) {
   const [gifts, setGifts] = useState<PendingClaim[]>([])
   const [risk, setRisk] = useState<RiskClient[]>([])
   const [reminders, setReminders] = useState<UpcomingReminder[]>([])
+  const [inactive, setInactive] = useState<{ id: string; name: string; days: number }[]>([])
   const [loading, setLoading] = useState(true)
 
   const load = useCallback(async () => {
@@ -30,18 +32,30 @@ export default function Resumen({ trainerName, onOpenClient }: Props) {
       const cs = await listClients()
       setClients(cs)
       const ids = cs.map((c) => c.id)
-      const [f, e, g, lw, rem] = await Promise.all([
+      const [f, e, g, lw, rem, workoutDates] = await Promise.all([
         getUnreviewedForms(ids),
         getUpcomingEvents(ids),
         listPendingClaims(),
         getLastWeightDates(ids),
         listUpcomingReminders().catch(() => []),
+        lastWorkoutDates(ids).catch(() => new Map<string, string>()),
       ])
       setForms(f)
       setEvents(e)
       setGifts(g.filter((x) => ids.includes(x.client_id)))
       setRisk(computeAtRisk(cs, lw))
       setReminders(rem)
+      const DAY = 86400000
+      const inact = cs
+        .map((c) => {
+          const last = workoutDates.get(c.id)
+          if (!last) return null // nunca ha entrenado: no es "dejó de entrenar"
+          const days = Math.floor((Date.now() - new Date(last).getTime()) / DAY)
+          return days >= 10 ? { id: c.id, name: c.full_name || 'Cliente', days } : null
+        })
+        .filter((x): x is { id: string; name: string; days: number } => x !== null)
+        .sort((a, b) => b.days - a.days)
+      setInactive(inact)
     } finally {
       setLoading(false)
     }
@@ -119,6 +133,24 @@ export default function Resumen({ trainerName, onOpenClient }: Props) {
                     </div>
                   </div>
                   <button onClick={() => onOpenClient(r.id, 'evolucion')} style={linkBtn}>Ver ›</button>
+                </div>
+              ))
+            )}
+          </Expandable>
+
+          {/* sin entrenar */}
+          <Expandable title="Sin entrenar" count={inactive.length}>
+            {inactive.length === 0 ? (
+              <Empty>Todos tus clientes han entrenado hace poco 🏋️</Empty>
+            ) : (
+              inactive.map((c) => (
+                <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                  <span style={{ width: 8, height: 8, borderRadius: '50%', background: colors.amber, flex: 'none' }} />
+                  <div style={{ flex: 1 }}>
+                    <div style={{ fontSize: 13, fontWeight: 600 }}>{c.name}</div>
+                    <div style={{ fontSize: 11, color: colors.amber, fontWeight: 600, marginTop: 2 }}>{c.days} días sin registrar entreno</div>
+                  </div>
+                  <button onClick={() => onOpenClient(c.id, 'entrenos')} style={linkBtn}>Ver ›</button>
                 </div>
               ))
             )}

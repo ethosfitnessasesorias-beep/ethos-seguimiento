@@ -16,9 +16,10 @@ interface Props {
   onOpenMetric: (action: MetricAction) => void
   onOpenWhatsApp: (message: string) => void
   onAdherenceChange?: () => void
+  onOpenWorkout?: (dayId: string | null) => void
 }
 
-export default function Agenda({ clientId, onOpenForm, onOpenMetric, onOpenWhatsApp, onAdherenceChange }: Props) {
+export default function Agenda({ clientId, onOpenForm, onOpenMetric, onOpenWhatsApp, onAdherenceChange, onOpenWorkout }: Props) {
   const now = useMemo(() => new Date(), [])
   const [year, setYear] = useState(now.getFullYear())
   const [month, setMonth] = useState(now.getMonth())
@@ -201,7 +202,16 @@ export default function Agenda({ clientId, onOpenForm, onOpenMetric, onOpenWhats
                 <div style={{ flex: 1 }}>
                   <div style={{ fontSize: 13.5, fontWeight: 600, textDecoration: e.completed ? 'line-through' : 'none', color: e.completed ? mut(0.5) : colors.text }}>{e.title || cfg.label}</div>
                   {e.title && <div style={{ fontSize: 10.5, color: mut(0.4), marginTop: 1 }}>{cfg.label}</div>}
-                  {e.detail && <div style={{ fontSize: 11, color: mut(0.45), marginTop: 2 }}>{e.detail}</div>}
+                  {e.type !== 'entreno' && e.detail && <div style={{ fontSize: 11, color: mut(0.45), marginTop: 2 }}>{e.detail}</div>}
+                  {e.type === 'entreno' && onOpenWorkout && (
+                    <button
+                      onClick={() => onOpenWorkout(e.detail)}
+                      style={{ marginTop: 8, background: cfg.color, color: '#fff', border: 'none', borderRadius: 8, padding: '6px 12px', fontFamily: 'inherit', fontSize: 12, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}
+                    >
+                      <svg width="11" height="11" viewBox="0 0 24 24" fill="#fff"><path d="M7 4.5v15l13-7.5z" /></svg>
+                      Entrenar ahora
+                    </button>
+                  )}
                   {cfg.form && e.event_date <= todayStr() && (
                     <button
                       onClick={() => onOpenForm(cfg.form!)}

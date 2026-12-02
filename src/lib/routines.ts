@@ -562,3 +562,20 @@ export async function updateItem(id: string, patch: Partial<Pick<RoutineItem, 't
   const { error } = await supabase.from('routine_items').update(patch).eq('id', id)
   if (error) throw error
 }
+
+/** Fecha del último entreno terminado de cada cliente (para avisar de inactivos). */
+export async function lastWorkoutDates(clientIds: string[]): Promise<Map<string, string>> {
+  if (clientIds.length === 0) return new Map()
+  const { data } = await supabase
+    .from('workout_logs')
+    .select('client_id, log_date')
+    .in('client_id', clientIds)
+    .not('finished_at', 'is', null)
+    .order('log_date', { ascending: false })
+  const m = new Map<string, string>()
+  for (const r of data ?? []) {
+    const id = r.client_id as string
+    if (!m.has(id)) m.set(id, r.log_date as string)
+  }
+  return m
+}

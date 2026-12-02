@@ -21,6 +21,7 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
   const [loading, setLoading] = useState(true)
   const [editItem, setEditItem] = useState<string | null>(null)
   const [openMonth, setOpenMonth] = useState<string | null>(null)
+  const [showOldRoutines, setShowOldRoutines] = useState(false)
   const [intMode, setIntMode] = useState<'rir' | 'rpe'>('rir')
   const [savingSet, setSavingSet] = useState(false)
 
@@ -253,26 +254,47 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
         </div>
       </div>
 
-      {/* historial de rutinas */}
+      {/* rutinas: activa destacada + historial plegado */}
       <div style={{ flex: '1 1 280px', ...card, padding: 20 }}>
         <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 12 }}>Rutinas</div>
         {routines.length === 0 && <div style={{ fontSize: 12.5, color: mut(0.4) }}>Ninguna todavía.</div>}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {routines.map((r) => (
-            <div key={r.id} style={{ background: colors.surface2, borderRadius: 12, padding: '11px 13px' }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 999, color: r.status === 'active' ? colors.green : mut(0.5), background: r.status === 'active' ? 'rgba(74,222,128,0.14)' : 'rgba(255,255,255,0.06)' }}>{r.status === 'active' ? 'Activa' : r.status === 'archived' ? 'Archivada' : 'Borrador'}</span>
-                <span style={{ fontSize: 13, fontWeight: 600, flex: 1 }}>{r.name}</span>
-              </div>
-              <div style={{ fontSize: 11, color: mut(0.45), marginTop: 4 }}>{fullDate(r.created_at.slice(0, 10))}{r.weeks ? ` · ${r.weeks} sem.` : ''}</div>
-              <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
-                {r.status !== 'active' && <button onClick={() => activate(r)} style={{ background: 'none', border: '1px solid rgba(255,255,255,0.14)', color: colors.text, borderRadius: 8, padding: '5px 10px', fontFamily: 'inherit', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>Activar</button>}
-                {r.status === 'active' && <button onClick={() => archive(r)} style={{ background: 'none', border: '1px solid rgba(255,255,255,0.14)', color: colors.text, borderRadius: 8, padding: '5px 10px', fontFamily: 'inherit', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>Archivar</button>}
-                <button onClick={() => remove(r)} style={{ background: 'none', border: 'none', color: mut(0.4), fontFamily: 'inherit', fontSize: 11, fontWeight: 600, cursor: 'pointer', marginLeft: 'auto' }}>Eliminar</button>
-              </div>
+        {(() => {
+          const active = routines.filter((r) => r.status === 'active')
+          const old = routines.filter((r) => r.status !== 'active')
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {active.map((r) => <RoutineRow key={r.id} r={r} highlight onActivate={activate} onArchive={archive} onRemove={remove} />)}
+              {active.length === 0 && <div style={{ fontSize: 12, color: mut(0.45), padding: '2px 0 6px' }}>No hay rutina activa.</div>}
+              {old.length > 0 && (
+                <>
+                  <button onClick={() => setShowOldRoutines((v) => !v)} style={{ display: 'flex', alignItems: 'center', gap: 7, background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'inherit', padding: '6px 2px', marginTop: 2 }}>
+                    <span style={{ color: mut(0.4), fontSize: 11 }}>{showOldRoutines ? '▾' : '▸'}</span>
+                    <span style={{ fontSize: 11.5, fontWeight: 700, color: mut(0.6) }}>Historial</span>
+                    <span style={{ fontSize: 10.5, fontWeight: 700, color: mut(0.5), background: colors.surface2, borderRadius: 999, padding: '2px 8px' }}>{old.length}</span>
+                  </button>
+                  {showOldRoutines && old.map((r) => <RoutineRow key={r.id} r={r} onActivate={activate} onArchive={archive} onRemove={remove} />)}
+                </>
+              )}
             </div>
-          ))}
-        </div>
+          )
+        })()}
+      </div>
+    </div>
+  )
+}
+
+function RoutineRow({ r, highlight, onActivate, onArchive, onRemove }: { r: Routine; highlight?: boolean; onActivate: (r: Routine) => void; onArchive: (r: Routine) => void; onRemove: (r: Routine) => void }) {
+  return (
+    <div style={{ background: highlight ? 'rgba(74,222,128,0.06)' : colors.surface2, border: highlight ? '1px solid rgba(74,222,128,0.3)' : '1px solid transparent', borderRadius: 12, padding: '11px 13px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <span style={{ fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 999, color: r.status === 'active' ? colors.green : mut(0.5), background: r.status === 'active' ? 'rgba(74,222,128,0.14)' : 'rgba(255,255,255,0.06)' }}>{r.status === 'active' ? 'Activa' : r.status === 'archived' ? 'Archivada' : 'Borrador'}</span>
+        <span style={{ fontSize: 13, fontWeight: 600, flex: 1 }}>{r.name}</span>
+      </div>
+      <div style={{ fontSize: 11, color: mut(0.45), marginTop: 4 }}>{fullDate(r.created_at.slice(0, 10))}{r.weeks ? ` · ${r.weeks} sem.` : ''}</div>
+      <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+        {r.status !== 'active' && <button onClick={() => onActivate(r)} style={{ background: 'none', border: '1px solid rgba(255,255,255,0.14)', color: colors.text, borderRadius: 8, padding: '5px 10px', fontFamily: 'inherit', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>Activar</button>}
+        {r.status === 'active' && <button onClick={() => onArchive(r)} style={{ background: 'none', border: '1px solid rgba(255,255,255,0.14)', color: colors.text, borderRadius: 8, padding: '5px 10px', fontFamily: 'inherit', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>Archivar</button>}
+        <button onClick={() => onRemove(r)} style={{ background: 'none', border: 'none', color: mut(0.4), fontFamily: 'inherit', fontSize: 11, fontWeight: 600, cursor: 'pointer', marginLeft: 'auto' }}>Eliminar</button>
       </div>
     </div>
   )

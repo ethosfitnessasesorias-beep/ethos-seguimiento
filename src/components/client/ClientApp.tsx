@@ -162,7 +162,7 @@ export default function ClientApp({ profile, onSignOut }: Props) {
           {cTab === 'perfil' && <Perfil profile={profile} onOpenForm={openForm} onOpenMetric={openMetric} onOpenWhatsApp={openWhatsApp} onAdherenceChange={refreshProfile} onOpenWorkout={showEntreno ? (dayId) => { setOpenDayId(dayId); setCTab('entreno') } : undefined} />}
           {cTab === 'entreno' && showEntreno && <Entreno profile={profile} openDayId={openDayId} onConsumed={() => setOpenDayId(null)} onImmersiveChange={setImmersive} />}
           {cTab === 'seguimiento' && <Seguimiento profile={profile} initialAction={openMetricAction} onConsumed={() => setOpenMetricAction(null)} />}
-          {cTab === 'agenda' && <Agenda clientId={profile.id} onOpenForm={openForm} onOpenMetric={openMetric} onOpenWhatsApp={openWhatsApp} onAdherenceChange={refreshProfile} />}
+          {cTab === 'agenda' && <Agenda clientId={profile.id} onOpenForm={openForm} onOpenMetric={openMetric} onOpenWhatsApp={openWhatsApp} onAdherenceChange={refreshProfile} onOpenWorkout={showEntreno ? (dayId) => { setOpenDayId(dayId); setCTab('entreno') } : undefined} />}
           {cTab === 'academia' && showAcademia && <Academia clientId={profile.id} />}
           {cTab === 'material' && <Material profile={profile} initialFormType={openFormType} onConsumed={() => setOpenFormType(null)} />}
         </div>
