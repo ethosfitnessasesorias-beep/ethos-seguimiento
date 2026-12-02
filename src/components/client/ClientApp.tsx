@@ -5,23 +5,25 @@ import { getMyTrainer, whatsappLink, type Profile } from '../../lib/db'
 import type { FormLink } from '../../lib/events'
 import { useAuth } from '../../lib/auth'
 import { listNotifications, type NotificationItem } from '../../lib/messages'
-import { Bell, User, Pulse, FileIcon, Gear, Dumbbell, GraduationCap } from '../icons'
+import { Bell, User, Pulse, Calendar, FileIcon, Gear, Dumbbell, GraduationCap } from '../icons'
 import Settings from '../Settings'
 import Perfil from './Perfil'
 import Seguimiento from './Seguimiento'
 import Material from './Material'
+import Agenda from './Agenda'
 import Entreno from './Entreno'
 import Academia from './Academia'
 import Notificaciones from './Notificaciones'
 import InstallPrompt from './InstallPrompt'
 import NotifPrompt from './NotifPrompt'
 
-export type ClientTab = 'perfil' | 'entreno' | 'seguimiento' | 'academia' | 'material'
+export type ClientTab = 'perfil' | 'entreno' | 'seguimiento' | 'agenda' | 'academia' | 'material'
 
 const titles: Record<ClientTab, string> = {
   perfil: 'Perfil',
   entreno: 'Entreno',
   seguimiento: 'Seguimiento',
+  agenda: 'Agenda',
   academia: 'Academia',
   material: 'Material',
 }
@@ -84,6 +86,7 @@ export default function ClientApp({ profile, onSignOut }: Props) {
     { key: 'perfil', label: 'Perfil', icon: <User /> },
     ...(showEntreno ? [{ key: 'entreno' as const, label: 'Entreno', icon: <Dumbbell /> }] : []),
     { key: 'seguimiento', label: 'Seguimiento', icon: <Pulse /> },
+    { key: 'agenda', label: 'Agenda', icon: <Calendar /> },
     ...(showAcademia ? [{ key: 'academia' as const, label: 'Academia', icon: <GraduationCap /> }] : []),
     { key: 'material', label: 'Material', icon: <FileIcon size={22} stroke="currentColor" /> },
   ]
@@ -156,6 +159,7 @@ export default function ClientApp({ profile, onSignOut }: Props) {
           {cTab === 'perfil' && <Perfil profile={profile} onOpenForm={openForm} onOpenMetric={openMetric} onOpenWhatsApp={openWhatsApp} onAdherenceChange={refreshProfile} onOpenWorkout={showEntreno ? (dayId) => { setOpenDayId(dayId); setCTab('entreno') } : undefined} />}
           {cTab === 'entreno' && showEntreno && <Entreno profile={profile} openDayId={openDayId} onConsumed={() => setOpenDayId(null)} onImmersiveChange={setImmersive} />}
           {cTab === 'seguimiento' && <Seguimiento profile={profile} initialAction={openMetricAction} onConsumed={() => setOpenMetricAction(null)} />}
+          {cTab === 'agenda' && <Agenda clientId={profile.id} onOpenForm={openForm} onOpenMetric={openMetric} onOpenWhatsApp={openWhatsApp} onAdherenceChange={refreshProfile} />}
           {cTab === 'academia' && showAcademia && <Academia clientId={profile.id} />}
           {cTab === 'material' && <Material profile={profile} initialFormType={openFormType} onConsumed={() => setOpenFormType(null)} />}
         </div>

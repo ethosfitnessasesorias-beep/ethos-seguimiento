@@ -503,7 +503,7 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
   if (!ready) return <div style={{ fontSize: 12.5, color: mut(0.4), padding: 20 }}>Preparando la sesión…</div>
 
   return (
-    <div className="anim-fade" style={{ paddingBottom: 150 }}>
+    <div className="anim-fade" style={{ paddingBottom: 4 }}>
       {/* cabecera fija: salir, bloque, RIR/RPE */}
       <div style={{ position: 'sticky', top: 0, zIndex: 20, margin: '0 -18px', padding: '6px 18px 8px', background: 'rgba(8,8,8,0.9)', backdropFilter: 'blur(10px)', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
@@ -685,7 +685,7 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
       </div>
 
       {/* navegación fija abajo: siempre visible */}
-      <div style={{ position: 'sticky', bottom: 0, zIndex: 20, margin: '22px -18px 0', padding: '10px 18px calc(8px + env(safe-area-inset-bottom))', background: 'rgba(8,8,8,0.92)', backdropFilter: 'blur(10px)', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+      <div style={{ position: 'sticky', bottom: 0, zIndex: 20, margin: '16px -18px 0', padding: '8px 18px calc(6px + env(safe-area-inset-bottom))', background: 'rgba(8,8,8,0.92)', backdropFilter: 'blur(10px)', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
         <div style={{ display: 'flex', justifyContent: 'center', gap: 5, marginBottom: 8 }}>
           {blocks.map((_, i) => <span key={i} onClick={() => setBi(() => i)} style={{ width: i === safeBi ? 18 : 6, height: 6, borderRadius: 999, background: i === safeBi ? colors.accent : mut(0.2), cursor: 'pointer', transition: 'width .2s' }} />)}
         </div>

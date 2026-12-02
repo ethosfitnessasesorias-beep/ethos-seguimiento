@@ -86,7 +86,68 @@ export default function AcademiaTrainer() {
         ))}
       </div>
 
+      {mods.length > 0 && <ClientProgress mods={mods} clients={clients} progress={progress} />}
+
       {editClients && <ClientsModal moduleId={editClients} clients={clients} onClose={() => setEditClients(null)} onSaved={load} />}
+    </div>
+  )
+}
+
+// Progreso por cliente: qué módulos ve cada uno y cuánto lleva.
+function ClientProgress({ mods, clients, progress }: { mods: ModuleWithLessons[]; clients: Profile[]; progress: LessonProgress[] }) {
+  const [openClient, setOpenClient] = useState<string | null>(null)
+  const doneByClient = new Map<string, Set<string>>()
+  for (const p of progress) {
+    if (!p.completed) continue
+    if (!doneByClient.has(p.client_id)) doneByClient.set(p.client_id, new Set())
+    doneByClient.get(p.client_id)!.add(p.lesson_id)
+  }
+  // Módulos visibles para un cliente (todos, o los asignados).
+  const modsFor = (clientId: string) => mods.filter((m) => m.published && (m.visible_to_all || m.clientIds?.includes(clientId)))
+  return (
+    <div style={{ marginTop: 22 }}>
+      <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 4 }}>Progreso por cliente</div>
+      <div style={{ fontSize: 12.5, color: mut(0.5), marginBottom: 14 }}>Qué módulos ve cada cliente y cuánto lleva completado.</div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {clients.map((c) => {
+          const done = doneByClient.get(c.id) ?? new Set()
+          const visibleMods = modsFor(c.id)
+          const totalLessons = visibleMods.reduce((s, m) => s + m.lessons.filter((l) => l.published).length, 0)
+          const doneLessons = visibleMods.reduce((s, m) => s + m.lessons.filter((l) => l.published && done.has(l.id)).length, 0)
+          const pct = totalLessons ? Math.round((doneLessons / totalLessons) * 100) : 0
+          const open = openClient === c.id
+          return (
+            <div key={c.id} style={{ ...card, padding: '12px 15px' }}>
+              <button onClick={() => setOpenClient(open ? null : c.id)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 12, background: 'none', border: 'none', color: colors.text, fontFamily: 'inherit', cursor: 'pointer', textAlign: 'left' }}>
+                <span style={{ width: 34, height: 34, flex: 'none', borderRadius: '50%', background: colors.surface2, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700 }}>{(c.full_name ?? '?').split(' ').slice(0, 2).map((w) => w[0]).join('').toUpperCase()}</span>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 13.5, fontWeight: 600 }}>{c.full_name ?? 'Sin nombre'}</div>
+                  <div style={{ height: 6, background: colors.surface2, borderRadius: 999, overflow: 'hidden', marginTop: 7 }}><div style={{ width: `${pct}%`, height: '100%', background: pct === 100 ? colors.green : colors.accent, borderRadius: 999 }} /></div>
+                </div>
+                <span style={{ fontSize: 12.5, fontWeight: 700, flex: 'none', color: pct === 100 ? colors.green : colors.text }}>{doneLessons}/{totalLessons}</span>
+                <span style={{ color: mut(0.4), fontSize: 12, flex: 'none' }}>{open ? '▴' : '▾'}</span>
+              </button>
+              {open && (
+                <div style={{ marginTop: 10, borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {visibleMods.length === 0 && <div style={{ fontSize: 12, color: mut(0.4) }}>No tiene módulos visibles.</div>}
+                  {visibleMods.map((m) => {
+                    const pub = m.lessons.filter((l) => l.published)
+                    const d = pub.filter((l) => done.has(l.id)).length
+                    return (
+                      <div key={m.id} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 12.5 }}>
+                        <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.title}</span>
+                        <div style={{ width: 70, height: 5, background: colors.surface2, borderRadius: 999, overflow: 'hidden', flex: 'none' }}><div style={{ width: `${pub.length ? (d / pub.length) * 100 : 0}%`, height: '100%', background: d === pub.length && pub.length ? colors.green : colors.accent }} /></div>
+                        <span style={{ fontSize: 11, color: mut(0.5), flex: 'none', width: 34, textAlign: 'right' }}>{d}/{pub.length}</span>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
+          )
+        })}
+        {clients.length === 0 && <div style={{ fontSize: 12.5, color: mut(0.4) }}>No tienes clientes activos.</div>}
+      </div>
     </div>
   )
 }
@@ -96,19 +157,28 @@ function ModuleCard({ module: m, viewers, onChange, onEditClients, draggable, on
   draggable?: boolean; onDragStart?: () => void; onDrop?: () => void
 }) {
   const [open, setOpen] = useState(false)
+  const [kind, setKind] = useState<'video' | 'link' | 'task'>('video')
   const [url, setUrl] = useState('')
   const [title, setTitle] = useState('')
   const [dur, setDur] = useState('')
+  const [desc, setDesc] = useState('')
   const [adding, setAdding] = useState(false)
   const [editTitle, setEditTitle] = useState<string | null>(null)
   const vid = youtubeId(url)
+  // ¿se puede añadir? vídeo: enlace YT válido. enlace: una URL. tarea: solo título.
+  const canAdd = !!title.trim() && (kind === 'task' || (kind === 'video' ? !!vid : /^https?:\/\//i.test(url.trim())))
 
   const add = async () => {
-    if (!vid || !title.trim()) return
+    if (!canAdd) return
     setAdding(true)
     try {
-      await createLesson(m.id, title, vid, dur ? toSecs(dur) : null, null)
-      setUrl(''); setTitle(''); setDur('')
+      await createLesson(m.id, title, {
+        kind,
+        videoId: kind === 'video' ? vid : kind === 'link' ? url.trim() : null,
+        durationS: dur ? toSecs(dur) : null,
+        description: desc.trim() || null,
+      })
+      setUrl(''); setTitle(''); setDur(''); setDesc('')
       onChange()
       setOpen(true)
     } finally {
@@ -144,16 +214,27 @@ function ModuleCard({ module: m, viewers, onChange, onEditClients, draggable, on
 
           {/* añadir lección */}
           <div style={{ background: colors.surface2, borderRadius: 12, padding: 14 }}>
-            <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>Añadir lección</div>
+            <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10 }}>Añadir contenido</div>
+            <div style={{ display: 'flex', gap: 5, marginBottom: 10 }}>
+              {([['video', '🎬 Vídeo'], ['link', '📄 Documento'], ['task', '✅ Tarea']] as [typeof kind, string][]).map(([k, l]) => (
+                <button key={k} onClick={() => setKind(k)} style={{ flex: 1, background: kind === k ? colors.accent : colors.surface1, color: kind === k ? '#fff' : mut(0.6), border: `1px solid ${kind === k ? colors.accent : 'rgba(255,255,255,0.08)'}`, borderRadius: 9, padding: '8px 0', fontFamily: 'inherit', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>{l}</button>
+              ))}
+            </div>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-start' }}>
-              {vid && <img src={youtubeThumb(vid)} alt="" style={{ width: 120, aspectRatio: '16/9', objectFit: 'cover', borderRadius: 9, flex: 'none' }} />}
+              {kind === 'video' && vid && <img src={youtubeThumb(vid)} alt="" style={{ width: 120, aspectRatio: '16/9', objectFit: 'cover', borderRadius: 9, flex: 'none' }} />}
               <div style={{ flex: 1, minWidth: 200, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Enlace de YouTube (youtu.be/… o youtube.com/watch…)" style={field} />
-                {url && !vid && <div style={{ fontSize: 11.5, color: colors.amber }}>No reconozco ese enlace. Usa uno de youtube.com o youtu.be.</div>}
-                <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Título de la lección" style={field} />
+                {kind === 'video' && <>
+                  <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Enlace de YouTube (youtu.be/… o youtube.com/watch…)" style={field} />
+                  {url && !vid && <div style={{ fontSize: 11.5, color: colors.amber }}>No reconozco ese enlace. Usa uno de youtube.com o youtu.be.</div>}
+                </>}
+                {kind === 'link' && <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Enlace al documento (Drive, PDF, web…)" style={field} />}
+                <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder={kind === 'task' ? 'Título de la tarea' : 'Título'} style={field} />
+                {kind !== 'task'
+                  ? <textarea value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Descripción (opcional)" rows={2} style={{ ...field, resize: 'vertical', lineHeight: 1.5 }} />
+                  : <textarea value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="¿Qué tiene que hacer el cliente?" rows={2} style={{ ...field, resize: 'vertical', lineHeight: 1.5 }} />}
                 <div style={{ display: 'flex', gap: 8 }}>
-                  <input value={dur} onChange={(e) => setDur(e.target.value)} placeholder="Duración (ej: 8:30)" style={{ ...field, flex: 1 }} />
-                  <button onClick={add} disabled={!vid || !title.trim() || adding} style={{ background: vid && title.trim() ? colors.accent : colors.surface1, color: vid && title.trim() ? '#fff' : mut(0.4), border: 'none', borderRadius: 10, padding: '0 18px', fontFamily: 'inherit', fontSize: 13, fontWeight: 700, cursor: vid && title.trim() ? 'pointer' : 'default' }}>{adding ? '…' : 'Añadir'}</button>
+                  {kind === 'video' && <input value={dur} onChange={(e) => setDur(e.target.value)} placeholder="Duración (ej: 8:30)" style={{ ...field, flex: 1 }} />}
+                  <button onClick={add} disabled={!canAdd || adding} style={{ marginLeft: 'auto', background: canAdd ? colors.accent : colors.surface1, color: canAdd ? '#fff' : mut(0.4), border: 'none', borderRadius: 10, padding: '10px 18px', fontFamily: 'inherit', fontSize: 13, fontWeight: 700, cursor: canAdd ? 'pointer' : 'default' }}>{adding ? '…' : 'Añadir'}</button>
                 </div>
               </div>
             </div>
@@ -174,18 +255,23 @@ function ModuleCard({ module: m, viewers, onChange, onEditClients, draggable, on
 
 function LessonRow({ lesson: l, viewers, onChange }: { lesson: AcademyLesson; viewers: number; onChange: () => void }) {
   const [edit, setEdit] = useState<string | null>(null)
+  const thumb = l.kind === 'video' && l.video_id ? youtubeThumb(l.video_id) : null
+  const kindLabel = l.kind === 'link' ? 'Documento' : l.kind === 'task' ? 'Tarea' : null
+  const openHref = l.kind === 'video' && l.video_id ? `https://youtu.be/${l.video_id}` : l.kind === 'link' && l.video_id ? l.video_id : null
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 11, background: colors.surface2, borderRadius: 11, padding: 8 }}>
-      <img src={youtubeThumb(l.video_id)} alt="" style={{ width: 92, aspectRatio: '16/9', objectFit: 'cover', borderRadius: 8, flex: 'none' }} />
+      <div style={{ width: 92, aspectRatio: '16/9', borderRadius: 8, flex: 'none', overflow: 'hidden', background: colors.surface1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        {thumb ? <img src={thumb} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <span style={{ fontSize: 20 }}>{l.kind === 'link' ? '📄' : '✅'}</span>}
+      </div>
       <div style={{ flex: 1, minWidth: 0 }}>
         {edit !== null ? (
           <input autoFocus value={edit} onChange={(e) => setEdit(e.target.value)} onBlur={async () => { if (edit.trim()) await updateLesson(l.id, { title: edit.trim() }); setEdit(null); onChange() }} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} style={{ ...field, fontSize: 13, fontWeight: 600 }} />
         ) : (
           <div onClick={() => setEdit(l.title)} style={{ fontSize: 13, fontWeight: 600, cursor: 'text', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{l.title}</div>
         )}
-        <div style={{ fontSize: 10.5, color: mut(0.45), marginTop: 3 }}>{l.duration_s ? fmtDuration(l.duration_s) + ' · ' : ''}visto por {viewers} cliente{viewers === 1 ? '' : 's'}{l.published ? '' : ' · oculta'}</div>
+        <div style={{ fontSize: 10.5, color: mut(0.45), marginTop: 3 }}>{kindLabel ? kindLabel + ' · ' : ''}{l.duration_s ? fmtDuration(l.duration_s) + ' · ' : ''}{l.kind === 'task' ? 'completada por' : 'visto por'} {viewers} cliente{viewers === 1 ? '' : 's'}{l.published ? '' : ' · oculta'}</div>
       </div>
-      <a href={`https://youtu.be/${l.video_id}`} target="_blank" rel="noopener" style={{ fontSize: 11, color: mut(0.5), flex: 'none' }}>↗</a>
+      {openHref && <a href={openHref} target="_blank" rel="noopener" style={{ fontSize: 11, color: mut(0.5), flex: 'none' }}>↗</a>}
       <button onClick={async () => { await updateLesson(l.id, { published: !l.published }); onChange() }} title={l.published ? 'Ocultar' : 'Publicar'} style={{ background: 'none', border: 'none', color: l.published ? colors.green : mut(0.4), cursor: 'pointer', fontSize: 15, flex: 'none' }}>{l.published ? '👁' : '🚫'}</button>
       <button onClick={async () => { if (confirm(`¿Eliminar la lección "${l.title}"?`)) { await deleteLesson(l.id); onChange() } }} style={{ background: 'none', border: 'none', color: mut(0.35), cursor: 'pointer', fontSize: 13, flex: 'none' }}>✕</button>
     </div>

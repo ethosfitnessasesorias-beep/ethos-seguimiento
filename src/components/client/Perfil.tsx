@@ -5,7 +5,6 @@ import type { Profile } from '../../lib/db'
 import { getAdherenceStats, type AdherenceStats, type FormLink, type MetricAction } from '../../lib/events'
 import RegalosFidelidad from './RegalosFidelidad'
 import Hoy from './Hoy'
-import Agenda from './Agenda'
 
 const sectionLabel = (mt = 14): React.CSSProperties => ({
   fontSize: 11,
@@ -180,11 +179,6 @@ export default function Perfil({ profile, onOpenForm, onOpenMetric, onOpenWhatsA
         <div style={{ fontSize: 14, fontWeight: 600, lineHeight: 1.45, color: p.main_goal ? colors.text : mut(0.45) }}>
           {p.main_goal || 'Aún no has definido tu objetivo principal.'}
         </div>
-      </div>
-
-      <div style={{ marginTop: 24 }}>
-        <div style={{ fontSize: 11, letterSpacing: 1.5, color: mut(0.4), fontWeight: 600, margin: '0 2px 10px' }}>AGENDA</div>
-        <Agenda clientId={p.id} onOpenForm={onOpenForm} onOpenMetric={onOpenMetric} onOpenWhatsApp={onOpenWhatsApp} onAdherenceChange={onAdherenceChange} />
       </div>
 
       <div style={{ textAlign: 'center', fontSize: 11, color: mut(0.3), margin: '18px 0 4px' }}>

@@ -1108,3 +1108,12 @@ create policy "trainer reads academy progress" on public.academy_progress
 --  columna el guardado fallaba y el tick no se quedaba fijo.
 -- ============================================================
 alter table public.set_logs add column if not exists done boolean not null default false;
+
+-- ============================================================
+--  v39 · Lecciones de academia: tipo (vídeo / enlace / tarea)
+--  kind = 'video' (YouTube) · 'link' (documento, Drive…) · 'task' (tarea
+--  con descripción). En 'link' video_id guarda la URL; en 'task' puede ir
+--  vacío y la consigna va en description.
+-- ============================================================
+alter table public.academy_lessons add column if not exists kind text not null default 'video';
+alter table public.academy_lessons alter column video_id drop not null;

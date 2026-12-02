@@ -17,13 +17,16 @@ export interface AcademyModule {
   created_at: string
 }
 
+export type LessonKind = 'video' | 'link' | 'task'
+
 export interface AcademyLesson {
   id: string
   module_id: string
   title: string
   description: string | null
+  kind: LessonKind
   video_source: 'youtube' | 'own'
-  video_id: string
+  video_id: string | null   // id de YouTube (video) o URL (link); vacío en task
   duration_s: number | null
   position: number
   published: boolean
@@ -44,15 +47,17 @@ export interface LessonProgress {
 
 export interface ModuleWithLessons extends AcademyModule {
   lessons: AcademyLesson[]
+  clientIds: string[] // clientes con acceso (si no es visible_to_all)
 }
 
 /** Umbral de visionado para dar la lección por completada. */
 export const COMPLETE_PCT = 90
 
 export async function listModules(): Promise<ModuleWithLessons[]> {
-  const [{ data: mods, error: e1 }, { data: les, error: e2 }] = await Promise.all([
+  const [{ data: mods, error: e1 }, { data: les, error: e2 }, { data: mc }] = await Promise.all([
     supabase.from('academy_modules').select('*').order('position').order('created_at'),
     supabase.from('academy_lessons').select('*').order('position').order('created_at'),
+    supabase.from('academy_module_clients').select('module_id, client_id'),
   ])
   if (e1) throw e1
   if (e2) throw e2
@@ -61,7 +66,12 @@ export async function listModules(): Promise<ModuleWithLessons[]> {
     if (!byMod.has(l.module_id)) byMod.set(l.module_id, [])
     byMod.get(l.module_id)!.push(l)
   }
-  return ((mods ?? []) as AcademyModule[]).map((m) => ({ ...m, lessons: byMod.get(m.id) ?? [] }))
+  const clientsByMod = new Map<string, string[]>()
+  for (const r of (mc ?? []) as { module_id: string; client_id: string }[]) {
+    if (!clientsByMod.has(r.module_id)) clientsByMod.set(r.module_id, [])
+    clientsByMod.get(r.module_id)!.push(r.client_id)
+  }
+  return ((mods ?? []) as AcademyModule[]).map((m) => ({ ...m, lessons: byMod.get(m.id) ?? [], clientIds: clientsByMod.get(m.id) ?? [] }))
 }
 
 // ---- Entrenador ----
@@ -87,19 +97,19 @@ export async function reorderModules(ids: string[]): Promise<void> {
   await Promise.all(ids.map((id, i) => supabase.from('academy_modules').update({ position: i }).eq('id', id)))
 }
 
-export async function createLesson(moduleId: string, title: string, videoId: string, durationS: number | null, description: string | null): Promise<AcademyLesson> {
+export async function createLesson(moduleId: string, title: string, opts: { kind: LessonKind; videoId?: string | null; durationS?: number | null; description?: string | null }): Promise<AcademyLesson> {
   const { data: all } = await supabase.from('academy_lessons').select('position').eq('module_id', moduleId).order('position', { ascending: false }).limit(1)
   const position = ((all?.[0]?.position as number | undefined) ?? -1) + 1
   const { data, error } = await supabase
     .from('academy_lessons')
-    .insert({ module_id: moduleId, title: title.trim(), video_source: 'youtube', video_id: videoId, duration_s: durationS, description, position })
+    .insert({ module_id: moduleId, title: title.trim(), kind: opts.kind, video_source: 'youtube', video_id: opts.videoId ?? null, duration_s: opts.durationS ?? null, description: opts.description ?? null, position })
     .select('*')
     .single()
   if (error) throw error
   return data as AcademyLesson
 }
 
-export async function updateLesson(id: string, patch: Partial<Pick<AcademyLesson, 'title' | 'description' | 'video_id' | 'duration_s' | 'published' | 'position' | 'module_id'>>): Promise<void> {
+export async function updateLesson(id: string, patch: Partial<Pick<AcademyLesson, 'title' | 'description' | 'video_id' | 'kind' | 'duration_s' | 'published' | 'position' | 'module_id'>>): Promise<void> {
   const { error } = await supabase.from('academy_lessons').update(patch).eq('id', id)
   if (error) throw error
 }

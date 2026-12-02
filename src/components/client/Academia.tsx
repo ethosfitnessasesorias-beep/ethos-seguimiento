@@ -140,12 +140,17 @@ export default function Academia({ clientId }: { clientId: string }) {
 }
 
 function Thumb({ lesson, progress, width }: { lesson: AcademyLesson; progress?: LessonProgress | null; width: number }) {
-  const src = lesson.video_source === 'youtube' ? youtubeThumb(lesson.video_id) : null
+  const src = lesson.kind === 'video' && lesson.video_id ? youtubeThumb(lesson.video_id) : null
+  const icon = lesson.kind === 'link'
+    ? <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#f5a99f" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" /><path d="M14 2v6h6" /></svg>
+    : lesson.kind === 'task'
+    ? <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#4ade80" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 11l3 3L22 4" /><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11" /></svg>
+    : <svg width="16" height="16" viewBox="0 0 24 24" fill="#fff"><path d="M7 4.5v15l13-7.5z" /></svg>
   return (
     <div style={{ position: 'relative', width, flex: 'none', aspectRatio: '16/9', borderRadius: 9, overflow: 'hidden', background: colors.surface1, border: '1px solid rgba(255,255,255,0.06)' }}>
       {src ? <img src={src} alt="" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} /> : <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(120% 100% at 90% 0%, #3a0904 0%, #150605 50%, #0d0d0d 100%)' }} />}
-      <span style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%,-50%)', width: 26, height: 26, borderRadius: '50%', background: progress?.completed ? 'rgba(74,222,128,0.9)' : 'rgba(219,24,9,0.9)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        {progress?.completed ? <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#062" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg> : <svg width="10" height="10" viewBox="0 0 24 24" fill="#fff"><path d="M7 4.5v15l13-7.5z" /></svg>}
+      <span style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%,-50%)', width: 28, height: 28, borderRadius: '50%', background: progress?.completed ? 'rgba(74,222,128,0.92)' : 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        {progress?.completed ? <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#062" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg> : icon}
       </span>
       {progress && progress.pct > 0 && !progress.completed && <div style={{ position: 'absolute', left: 0, bottom: 0, height: 3, width: `${progress.pct}%`, background: colors.accent }} />}
     </div>
@@ -188,7 +193,7 @@ function LessonView({ clientId, lesson, moduleTitle, progress, next, onProgress,
   return (
     <div className="anim-fade">
       <button onClick={onBack} style={{ display: 'flex', alignItems: 'center', gap: 5, background: 'none', border: 'none', color: mut(0.6), fontFamily: 'inherit', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', padding: 0, marginBottom: 12 }}>‹ {moduleTitle}</button>
-      {lesson.video_source === 'youtube' ? (
+      {lesson.kind === 'video' && lesson.video_id ? (
         <YouTubePlayer
           videoId={lesson.video_id}
           startAt={progress && !progress.completed ? progress.last_position_s : 0}
@@ -196,8 +201,17 @@ function LessonView({ clientId, lesson, moduleTitle, progress, next, onProgress,
           onProgress={(pos, dur) => save(pos, dur)}
           onEnded={(dur) => save(dur, dur, true)}
         />
+      ) : lesson.kind === 'link' && lesson.video_id ? (
+        <a href={lesson.video_id} target="_blank" rel="noopener" onClick={() => save(progress?.last_position_s ?? 0, lesson.duration_s, true)} style={{ display: 'flex', alignItems: 'center', gap: 14, background: 'linear-gradient(160deg,#1f0603 0%,#111111 62%)', border: '1px solid rgba(219,24,9,0.35)', borderRadius: 16, padding: 18, textDecoration: 'none', color: colors.text }}>
+          <span style={{ width: 44, height: 44, flex: 'none', borderRadius: 12, background: 'rgba(219,24,9,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={colors.accent} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" /><path d="M14 2v6h6M8 13h8M8 17h5" /></svg></span>
+          <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 14, fontWeight: 700 }}>Abrir documento</div><div style={{ fontSize: 11.5, color: mut(0.55), marginTop: 2 }}>Se abre en una pestaña nueva</div></div>
+          <span style={{ fontSize: 18, color: colors.accent }}>↗</span>
+        </a>
       ) : (
-        <video src={lesson.video_id} controls playsInline style={{ width: '100%', aspectRatio: '16/9', borderRadius: 16, background: '#000' }} onTimeUpdate={(e) => { const v = e.currentTarget; if (Math.floor(v.currentTime) % 5 === 0) save(v.currentTime, v.duration) }} onEnded={(e) => save(e.currentTarget.duration, e.currentTarget.duration, true)} />
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14, background: 'rgba(74,222,128,0.08)', border: '1px solid rgba(74,222,128,0.3)', borderRadius: 16, padding: 18 }}>
+          <span style={{ width: 44, height: 44, flex: 'none', borderRadius: 12, background: 'rgba(74,222,128,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={colors.green} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 11l3 3L22 4" /><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11" /></svg></span>
+          <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 14, fontWeight: 700 }}>Tarea para completar</div><div style={{ fontSize: 11.5, color: mut(0.55), marginTop: 2 }}>Márcala como hecha cuando la termines</div></div>
+        </div>
       )}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 14, flexWrap: 'wrap', fontSize: 11.5, color: mut(0.5) }}>
         <span style={{ fontSize: 10.5, fontWeight: 700, color: '#f5a99f', background: 'rgba(219,24,9,0.12)', border: '1px solid rgba(219,24,9,0.3)', padding: '3px 9px', borderRadius: 999 }}>{moduleTitle}</span>
@@ -211,7 +225,7 @@ function LessonView({ clientId, lesson, moduleTitle, progress, next, onProgress,
         {progress?.completed && <svg className={justDone ? 'anim-pop' : undefined} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={colors.green} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>}
         {progress?.completed ? 'Lección completada' : 'Marcar como vista'}
       </button>
-      <div style={{ fontSize: 11, color: mut(0.4), textAlign: 'center', marginTop: 8 }}>Se marca sola al ver el {COMPLETE_PCT} % del vídeo.</div>
+      {lesson.kind === 'video' && <div style={{ fontSize: 11, color: mut(0.4), textAlign: 'center', marginTop: 8 }}>Se marca sola al ver el {COMPLETE_PCT} % del vídeo.</div>}
 
       {next && (
         <>
