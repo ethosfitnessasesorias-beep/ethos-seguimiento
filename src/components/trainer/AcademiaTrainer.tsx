@@ -245,6 +245,7 @@ function ModuleCard({ module: m, viewers, onChange, onEditClients, draggable, on
             <Toggle on={m.visible_to_all} label="Visible para todos" onClick={async () => { await updateModule(m.id, { visible_to_all: !m.visible_to_all }); onChange() }} />
             {!m.visible_to_all && <button onClick={onEditClients} style={{ background: colors.surface2, border: '1px solid rgba(255,255,255,0.12)', color: colors.text, borderRadius: 9, padding: '7px 12px', fontFamily: 'inherit', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Elegir clientes</button>}
             <Toggle on={m.sequential} label="Desbloqueo en orden" onClick={async () => { await updateModule(m.id, { sequential: !m.sequential }); onChange() }} />
+            <span title="Con el desbloqueo en orden, el cliente solo puede abrir una lección cuando ha completado la anterior. Sin él, puede verlas en cualquier orden." style={{ fontSize: 10.5, color: mut(0.4), cursor: 'help', flexBasis: '100%' }}>{m.sequential ? 'El cliente debe completar cada lección para abrir la siguiente.' : 'El cliente puede ver las lecciones en cualquier orden.'}</span>
             <button onClick={async () => { if (confirm(`¿Eliminar el módulo "${m.title}" y sus ${m.lessons.length} lecciones? El progreso de los clientes se borra.`)) { await deleteModule(m.id); onChange() } }} style={{ marginLeft: 'auto', background: 'none', border: 'none', color: mut(0.4), fontFamily: 'inherit', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>Eliminar módulo</button>
           </div>
         </div>
@@ -254,26 +255,52 @@ function ModuleCard({ module: m, viewers, onChange, onEditClients, draggable, on
 }
 
 function LessonRow({ lesson: l, viewers, onChange }: { lesson: AcademyLesson; viewers: number; onChange: () => void }) {
-  const [edit, setEdit] = useState<string | null>(null)
+  const [editing, setEditing] = useState(false)
+  const [title, setTitle] = useState(l.title)
+  const [url, setUrl] = useState(l.video_id ?? '')
+  const [dur, setDur] = useState(l.duration_s ? fmtDuration(l.duration_s) : '')
+  const [desc, setDesc] = useState(l.description ?? '')
   const thumb = l.kind === 'video' && l.video_id ? youtubeThumb(l.video_id) : null
   const kindLabel = l.kind === 'link' ? 'Documento' : l.kind === 'task' ? 'Tarea' : null
   const openHref = l.kind === 'video' && l.video_id ? `https://youtu.be/${l.video_id}` : l.kind === 'link' && l.video_id ? l.video_id : null
+
+  const save = async () => {
+    const patch: Record<string, unknown> = { title: title.trim() || l.title, description: desc.trim() || null }
+    if (l.kind === 'video') { const v = youtubeId(url); if (v) patch.video_id = v; patch.duration_s = dur ? toSecs(dur) : null }
+    else if (l.kind === 'link') { if (url.trim()) patch.video_id = url.trim() }
+    await updateLesson(l.id, patch)
+    setEditing(false)
+    onChange()
+  }
+
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 11, background: colors.surface2, borderRadius: 11, padding: 8 }}>
-      <div style={{ width: 92, aspectRatio: '16/9', borderRadius: 8, flex: 'none', overflow: 'hidden', background: colors.surface1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        {thumb ? <img src={thumb} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <span style={{ fontSize: 20 }}>{l.kind === 'link' ? '📄' : '✅'}</span>}
+    <div style={{ background: colors.surface2, borderRadius: 11, padding: 8 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 11 }}>
+        <div style={{ width: 72, aspectRatio: '16/9', borderRadius: 8, flex: 'none', overflow: 'hidden', background: colors.surface1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+          {thumb ? <img src={thumb} alt="" style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : <span style={{ fontSize: 18 }}>{l.kind === 'link' ? '📄' : '✅'}</span>}
+        </div>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <div style={{ fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{l.title}</div>
+          <div style={{ fontSize: 10.5, color: mut(0.45), marginTop: 3 }}>{kindLabel ? kindLabel + ' · ' : ''}{l.duration_s ? fmtDuration(l.duration_s) + ' · ' : ''}{l.kind === 'task' ? 'completada por' : 'visto por'} {viewers} cliente{viewers === 1 ? '' : 's'}{l.published ? '' : ' · oculta'}</div>
+        </div>
+        {openHref && <a href={openHref} target="_blank" rel="noopener" title="Abrir" style={{ fontSize: 11, color: mut(0.5), flex: 'none' }}>↗</a>}
+        <button onClick={() => setEditing((v) => !v)} title="Editar" style={{ background: 'none', border: 'none', color: editing ? colors.accent : mut(0.5), cursor: 'pointer', fontSize: 13, flex: 'none' }}>✎</button>
+        <button onClick={async () => { await updateLesson(l.id, { published: !l.published }); onChange() }} title={l.published ? 'Ocultar' : 'Publicar'} style={{ background: 'none', border: 'none', color: l.published ? colors.green : mut(0.4), cursor: 'pointer', fontSize: 15, flex: 'none' }}>{l.published ? '👁' : '🚫'}</button>
+        <button onClick={async () => { if (confirm(`¿Eliminar "${l.title}"?`)) { await deleteLesson(l.id); onChange() } }} title="Eliminar" style={{ background: 'none', border: 'none', color: mut(0.35), cursor: 'pointer', fontSize: 13, flex: 'none' }}>✕</button>
       </div>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        {edit !== null ? (
-          <input autoFocus value={edit} onChange={(e) => setEdit(e.target.value)} onBlur={async () => { if (edit.trim()) await updateLesson(l.id, { title: edit.trim() }); setEdit(null); onChange() }} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} style={{ ...field, fontSize: 13, fontWeight: 600 }} />
-        ) : (
-          <div onClick={() => setEdit(l.title)} style={{ fontSize: 13, fontWeight: 600, cursor: 'text', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{l.title}</div>
-        )}
-        <div style={{ fontSize: 10.5, color: mut(0.45), marginTop: 3 }}>{kindLabel ? kindLabel + ' · ' : ''}{l.duration_s ? fmtDuration(l.duration_s) + ' · ' : ''}{l.kind === 'task' ? 'completada por' : 'visto por'} {viewers} cliente{viewers === 1 ? '' : 's'}{l.published ? '' : ' · oculta'}</div>
-      </div>
-      {openHref && <a href={openHref} target="_blank" rel="noopener" style={{ fontSize: 11, color: mut(0.5), flex: 'none' }}>↗</a>}
-      <button onClick={async () => { await updateLesson(l.id, { published: !l.published }); onChange() }} title={l.published ? 'Ocultar' : 'Publicar'} style={{ background: 'none', border: 'none', color: l.published ? colors.green : mut(0.4), cursor: 'pointer', fontSize: 15, flex: 'none' }}>{l.published ? '👁' : '🚫'}</button>
-      <button onClick={async () => { if (confirm(`¿Eliminar la lección "${l.title}"?`)) { await deleteLesson(l.id); onChange() } }} style={{ background: 'none', border: 'none', color: mut(0.35), cursor: 'pointer', fontSize: 13, flex: 'none' }}>✕</button>
+      {editing && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10, paddingTop: 10, borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Título" style={{ ...field, fontSize: 13 }} />
+          {l.kind === 'video' && <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Enlace de YouTube" style={{ ...field, fontSize: 13 }} />}
+          {l.kind === 'link' && <input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Enlace al documento" style={{ ...field, fontSize: 13 }} />}
+          <textarea value={desc} onChange={(e) => setDesc(e.target.value)} placeholder="Descripción" rows={2} style={{ ...field, fontSize: 13, resize: 'vertical', lineHeight: 1.5 }} />
+          {l.kind === 'video' && <input value={dur} onChange={(e) => setDur(e.target.value)} placeholder="Duración (ej: 8:30)" style={{ ...field, fontSize: 13 }} />}
+          <div style={{ display: 'flex', gap: 8 }}>
+            <button onClick={() => { setEditing(false); setTitle(l.title); setUrl(l.video_id ?? ''); setDesc(l.description ?? '') }} style={{ flex: 1, background: colors.surface1, border: '1px solid rgba(255,255,255,0.1)', color: colors.text, borderRadius: 9, padding: 9, fontFamily: 'inherit', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>Cancelar</button>
+            <button onClick={save} style={{ flex: 2, background: colors.accent, border: 'none', color: '#fff', borderRadius: 9, padding: 9, fontFamily: 'inherit', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}>Guardar cambios</button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

@@ -86,6 +86,7 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
   const [weekOffset, setWeekOffset] = useState(0)
   const [bi, setBi] = useState(0) // bloque actual en la sesión (vive aquí para no perderse al abrir el historial)
   const [starting, setStarting] = useState<FullDay | null>(null)
+  const [selDayId, setSelDayId] = useState<string | null>(null)
   const [video, setVideo] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
 
@@ -202,7 +203,10 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
   const dayWeekday = (d: FullDay, idx: number) => (d.weekday != null ? d.weekday : Math.min(6, idx))
   const daysByWeekday = routine.days.map((d, i) => ({ day: d, wd: dayWeekday(d, i) }))
   const todayDay = daysByWeekday.find((x) => x.wd === todayWd)?.day ?? null
-  const nextDay = todayDay ?? routine.days[0]
+  const selDay = selDayId ? routine.days.find((d) => d.id === selDayId) ?? null : null
+  const nextDay = selDay ?? todayDay ?? routine.days[0]
+  const featuredWd = nextDay ? daysByWeekday.find((x) => x.day.id === nextDay.id)?.wd ?? null : null
+  const featuredIsToday = featuredWd === todayWd && weekOffset === 0
   // Rango de semanas navegable: dentro del bloque (si hay fechas), si no ±8.
   const planMonday0 = routine.starts_on ? isoAddDays(routine.starts_on, -weekdayOfISO(routine.starts_on)) : null
   const thisMonday = isoAddDays(today, -todayWd)
@@ -230,14 +234,15 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
         days={daysByWeekday}
         canPrev={weekOffset > minOffset}
         canNext={weekOffset < maxOffset}
+        selectedWd={featuredWd}
         onPrev={() => goWeek(-1)}
         onNext={() => goWeek(1)}
-        onPickDay={(d) => begin(d)}
+        onPickDay={(d) => { setSelDayId(d.id); window.scrollTo({ top: 0, behavior: 'smooth' }) }}
       />
 
       {nextDay && (
         <div style={{ background: 'linear-gradient(160deg,#1f0603 0%,#111111 62%)', border: '1px solid rgba(219,24,9,0.35)', borderRadius: 20, padding: 18, marginTop: 18 }}>
-          <div style={{ fontSize: 10.5, letterSpacing: 1.8, color: colors.accent, fontWeight: 700 }}>{todayDay ? 'HOY' : 'PRÓXIMO'} · {fullDate(today).toUpperCase()}</div>
+          <div style={{ fontSize: 10.5, letterSpacing: 1.8, color: colors.accent, fontWeight: 700 }}>{featuredIsToday ? 'HOY' : featuredWd != null ? ['LUNES', 'MARTES', 'MIÉRCOLES', 'JUEVES', 'VIERNES', 'SÁBADO', 'DOMINGO'][featuredWd] : 'SELECCIONADO'} · {fullDate(featuredWd != null ? isoAddDays(monday, featuredWd) : today).toUpperCase()}</div>
           <div style={{ fontSize: 24, fontWeight: 800, marginTop: 6, letterSpacing: -0.3 }}>{nextDay.name}</div>
           <div style={{ fontSize: 12, color: mut(0.6), marginTop: 4 }}>{nextDay.items.length} ejercicios{ssCount ? ` · ${ssCount} superserie${ssCount > 1 ? 's' : ''}` : ''}</div>
           {groups.length > 0 && (
@@ -310,9 +315,9 @@ function Sparkline({ values }: { values: number[] }) {
   )
 }
 
-function WeekStrip({ monday, today, weekLabel, days, canPrev, canNext, onPrev, onNext, onPickDay }: {
+function WeekStrip({ monday, today, weekLabel, days, canPrev, canNext, selectedWd, onPrev, onNext, onPickDay }: {
   monday: string; today: string; weekLabel: string
-  days: { day: FullDay; wd: number }[]; canPrev: boolean; canNext: boolean; onPrev: () => void; onNext: () => void; onPickDay: (d: FullDay) => void
+  days: { day: FullDay; wd: number }[]; canPrev: boolean; canNext: boolean; selectedWd: number | null; onPrev: () => void; onNext: () => void; onPickDay: (d: FullDay) => void
 }) {
   const start = useRef<{ x: number; y: number } | null>(null)
   const onTouchStart = (e: React.TouchEvent) => { const t = e.touches[0]; start.current = { x: t.clientX, y: t.clientY } }
@@ -350,13 +355,14 @@ function WeekStrip({ monday, today, weekLabel, days, canPrev, canNext, onPrev, o
               <div style={{ height: 5, marginTop: 5, display: 'flex', justifyContent: 'center' }}>{d ? <span style={{ width: 5, height: 5, borderRadius: '50%', background: isToday ? '#fff' : colors.accent }} /> : null}</div>
             </>
           )
-          const st: React.CSSProperties = { background: isToday ? colors.accent : d ? 'rgba(219,24,9,0.1)' : colors.surface2, border: `1px solid ${isToday ? colors.accent : d ? 'rgba(219,24,9,0.25)' : 'rgba(255,255,255,0.05)'}`, borderRadius: 12, padding: '8px 0 6px', textAlign: 'center' }
+          const isSel = selectedWd === i && !isToday
+          const st: React.CSSProperties = { background: isToday ? colors.accent : d ? 'rgba(219,24,9,0.1)' : colors.surface2, border: `1px solid ${isToday ? colors.accent : isSel ? 'rgba(219,24,9,0.7)' : d ? 'rgba(219,24,9,0.25)' : 'rgba(255,255,255,0.05)'}`, borderRadius: 12, padding: '8px 0 6px', textAlign: 'center' }
           return d
             ? <button key={i} onClick={() => onPickDay(d)} className="tap" style={{ ...st, cursor: 'pointer', fontFamily: 'inherit' }} title={d.name}>{content}</button>
             : <div key={i} style={st}>{content}</div>
         })}
       </div>
-      <div style={{ fontSize: 10, color: mut(0.35), textAlign: 'center', marginTop: 9 }}>Desliza para cambiar de semana · toca un día con entreno para empezarlo</div>
+      <div style={{ fontSize: 10, color: mut(0.35), textAlign: 'center', marginTop: 9 }}>Desliza para cambiar de semana · toca un día con entreno para seleccionarlo</div>
     </div>
   )
 }

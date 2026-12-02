@@ -100,14 +100,14 @@ export default function Academia({ clientId }: { clientId: string }) {
           const isOpen = open.has(m.id)
           const complete = d === m.lessons.length
           return (
-            <div key={m.id} style={{ ...card, overflow: 'hidden', border: `1px solid ${complete ? 'rgba(74,222,128,0.3)' : 'rgba(255,255,255,0.06)'}` }}>
+            <div key={m.id} className="anim-up" style={{ ...card, overflow: 'hidden', border: `1px solid ${complete ? 'rgba(74,222,128,0.3)' : 'rgba(255,255,255,0.06)'}`, animationDelay: `${Math.min(mi, 6) * 0.06}s` }}>
               <button onClick={() => toggle(m.id)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 13, padding: '13px 15px', background: 'none', border: 'none', color: colors.text, fontFamily: 'inherit', cursor: 'pointer', textAlign: 'left' }}>
                 <div style={{ width: 38, height: 38, flex: 'none', borderRadius: 11, background: complete ? 'rgba(74,222,128,0.15)' : colors.surface2, color: complete ? colors.green : colors.text, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, fontWeight: 800 }}>
                   {complete ? <svg className="anim-pop" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={colors.green} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg> : mi + 1}
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 14, fontWeight: 700 }}>{m.title}</div>
-                  <div style={{ fontSize: 11, color: mut(0.45), marginTop: 2 }}>{d}/{m.lessons.length} lecciones{m.description ? ` · ${m.description}` : ''}</div>
+                  <div style={{ fontSize: 11, color: mut(0.45), marginTop: 2 }}>{d}/{m.lessons.length} lecciones{m.sequential ? ' · en orden' : ''}{m.description ? ` · ${m.description}` : ''}</div>
                   <div style={{ height: 4, background: colors.surface2, borderRadius: 999, overflow: 'hidden', marginTop: 8 }}><div style={{ width: `${m.lessons.length ? (d / m.lessons.length) * 100 : 0}%`, height: '100%', background: complete ? colors.green : colors.accent, borderRadius: 999, transition: 'width .6s cubic-bezier(.22,1,.36,1)' }} /></div>
                 </div>
                 <span style={{ color: mut(0.4), fontSize: 12, transform: isOpen ? 'rotate(180deg)' : 'none', transition: 'transform .25s' }}>▾</span>

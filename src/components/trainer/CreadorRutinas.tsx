@@ -48,6 +48,7 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
   const [editKey, setEditKey] = useState<string | null>(null) // item expandido para editar series
   const [intMode, setIntMode] = useState<'rir' | 'rpe'>('rir')
   const [seeding, setSeeding] = useState(false)
+  const [clientSearch, setClientSearch] = useState('')
   const [assigning, setAssigning] = useState(false)
   const [assignErr, setAssignErr] = useState<string | null>(null)
 
@@ -349,8 +350,9 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
           <div style={{ ...card, padding: 20 }}>
             <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 12 }}>Cliente</div>
             {seeding && <div style={{ fontSize: 11.5, color: mut(0.5), marginBottom: 8 }}>Preparando el catálogo de ejercicios…</div>}
+            <input value={clientSearch} onChange={(e) => setClientSearch(e.target.value)} placeholder="Buscar cliente…" style={{ width: '100%', background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', borderRadius: 10, padding: '9px 12px', color: colors.text, fontFamily: 'inherit', fontSize: 13, outline: 'none', marginBottom: 10 }} />
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxHeight: 300, overflowY: 'auto' }} className="om-scroll">
-              {clients.map((c) => {
+              {clients.filter((c) => !clientSearch.trim() || (c.full_name ?? '').toLowerCase().includes(clientSearch.trim().toLowerCase()) || (c.plan ?? '').toLowerCase().includes(clientSearch.trim().toLowerCase())).map((c) => {
                 const on = clientId === c.id
                 return (
                   <button key={c.id} onClick={() => setClientId(c.id)} style={{ display: 'flex', alignItems: 'center', gap: 11, background: on ? 'rgba(219,24,9,0.1)' : colors.surface2, border: `1px solid ${on ? 'rgba(219,24,9,0.4)' : 'rgba(255,255,255,0.06)'}`, borderRadius: 11, padding: '8px 11px', cursor: 'pointer', fontFamily: 'inherit', color: colors.text, textAlign: 'left' }}>
