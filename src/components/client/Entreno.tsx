@@ -19,6 +19,8 @@ import Modal from '../Modal'
 // ============================================================
 
 const DOW = ['L', 'M', 'X', 'J', 'V', 'S', 'D']
+const MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre']
+function monthLabel(iso: string): string { const [y, m] = iso.split('-').map(Number); return `${MONTHS[m - 1]} ${y}` }
 const card: React.CSSProperties = { background: colors.surface1, border: '1px solid rgba(255,255,255,0.06)', borderRadius: 16 }
 const label: React.CSSProperties = { fontSize: 11, letterSpacing: 1.5, color: mut(0.4), fontWeight: 600, margin: '20px 4px 9px' }
 const inputStyle = (done: boolean): React.CSSProperties => ({ width: '100%', minWidth: 0, background: done ? 'rgba(74,222,128,0.08)' : colors.surface2, border: `1px solid ${done ? 'rgba(74,222,128,0.3)' : 'rgba(255,255,255,0.08)'}`, borderRadius: 9, padding: '9px 2px', color: colors.text, fontFamily: 'inherit', fontSize: 14, fontWeight: 700, textAlign: 'center', outline: 'none' })
@@ -82,6 +84,7 @@ export default function Entreno({ profile, openDayId, onConsumed }: { profile: P
   const [lifts, setLifts] = useState<LiftSummary[]>([])
   const [histEx, setHistEx] = useState<FullItem['exercise'] | null>(null)
   const [weekOffset, setWeekOffset] = useState(0)
+  const [bi, setBi] = useState(0) // bloque actual en la sesión (vive aquí para no perderse al abrir el historial)
   const [video, setVideo] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
 
@@ -124,6 +127,7 @@ export default function Entreno({ profile, openDayId, onConsumed }: { profile: P
       setDay(d)
       setEvent(ev)
       setWorkout(w)
+      setBi(0)
       setView('live')
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'No se pudo empezar el entreno.')
@@ -154,10 +158,12 @@ export default function Entreno({ profile, openDayId, onConsumed }: { profile: P
           routine={routine}
           day={day}
           workout={workout}
+          bi={bi}
+          setBi={setBi}
           onHistory={(ex) => { setHistEx(ex); setView('history') }}
           onVideo={setVideo}
           onFinish={() => setView('done')}
-          onExit={() => { setView('home'); load() }}
+          onExit={() => { setView('home'); setBi(0); load() }}
         />
         {video && <VideoModal id={video} onClose={() => setVideo(null)} />}
       </>
@@ -182,14 +188,16 @@ export default function Entreno({ profile, openDayId, onConsumed }: { profile: P
 
   return (
     <div className="anim-fade">
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, gap: 10 }}>
-        <div style={{ fontSize: 11, letterSpacing: 1.5, color: mut(0.4), fontWeight: 600, textTransform: 'uppercase', flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{routine.name}</div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4, flex: 'none', background: colors.surface2, border: '1px solid rgba(255,255,255,0.08)', borderRadius: 999, padding: 3 }}>
-          <button onClick={() => setWeekOffset((w) => w - 1)} style={{ background: 'none', border: 'none', color: mut(0.6), cursor: 'pointer', fontSize: 15, fontWeight: 700, width: 24, height: 24, borderRadius: 999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}>‹</button>
-          <span style={{ fontSize: 11, fontWeight: 700, color: weekOffset === 0 ? colors.accent : colors.text, minWidth: 64, textAlign: 'center' }}>{weekOffset === 0 ? 'Esta semana' : weekN && routine.weeks ? `Semana ${weekN}` : weekOffset > 0 ? `+${weekOffset} sem` : `${weekOffset} sem`}</span>
-          <button onClick={() => setWeekOffset((w) => w + 1)} style={{ background: 'none', border: 'none', color: mut(0.6), cursor: 'pointer', fontSize: 15, fontWeight: 700, width: 24, height: 24, borderRadius: 999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}>›</button>
-        </div>
-      </div>
+      <div style={{ fontSize: 11, letterSpacing: 1.5, color: mut(0.4), fontWeight: 600, textTransform: 'uppercase', marginBottom: 10, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{routine.name}</div>
+      <WeekStrip
+        monday={monday}
+        today={today}
+        weekLabel={weekOffset === 0 ? 'Esta semana' : weekN && routine.weeks ? `Semana ${weekN} del plan` : weekOffset > 0 ? `En ${weekOffset} semana${weekOffset > 1 ? 's' : ''}` : `Hace ${-weekOffset} semana${-weekOffset > 1 ? 's' : ''}`}
+        days={routine.days}
+        onPrev={() => setWeekOffset((w) => w - 1)}
+        onNext={() => setWeekOffset((w) => w + 1)}
+        onPickDay={(d) => begin(d)}
+      />
 
       {nextDay && (
         <div style={{ background: 'linear-gradient(160deg,#1f0603 0%,#111111 62%)', border: '1px solid rgba(219,24,9,0.35)', borderRadius: 20, padding: 18 }}>
@@ -208,25 +216,6 @@ export default function Entreno({ profile, openDayId, onConsumed }: { profile: P
           {err && <div style={{ fontSize: 12, color: '#f5a99f', marginTop: 8 }}>{err}</div>}
         </div>
       )}
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 5, marginTop: 14 }}>
-        {DOW.map((dw, i) => {
-          const date = isoAddDays(monday, i)
-          const d = routine.days.find((x) => x.weekday === i)
-          const isToday = date === today
-          const content = (
-            <>
-              <div style={{ fontSize: 9.5, fontWeight: 600, color: mut(0.45) }}>{dw}</div>
-              <div style={{ fontSize: 14, fontWeight: 700, marginTop: 2 }}>{Number(date.slice(8))}</div>
-              <div style={{ fontSize: 9.5, fontWeight: 800, marginTop: 3, color: d ? colors.accent : mut(0.25) }}>{d ? d.name.split('·')[0].trim().slice(0, 5) : '—'}</div>
-            </>
-          )
-          const st: React.CSSProperties = { background: isToday ? 'rgba(219,24,9,0.12)' : colors.surface1, border: `1px solid ${isToday ? 'rgba(219,24,9,0.4)' : 'rgba(255,255,255,0.06)'}`, borderRadius: 12, padding: '8px 0', textAlign: 'center' }
-          return d
-            ? <button key={i} onClick={() => begin(d)} className="tap" style={{ ...st, cursor: 'pointer', color: colors.text, fontFamily: 'inherit' }}>{content}</button>
-            : <div key={i} style={st}>{content}</div>
-        })}
-      </div>
 
       <div style={label}>TU RUTINA</div>
       <div style={{ ...card, overflow: 'hidden' }}>
@@ -285,6 +274,57 @@ function Sparkline({ values }: { values: number[] }) {
   )
 }
 
+function WeekStrip({ monday, today, weekLabel, days, onPrev, onNext, onPickDay }: {
+  monday: string; today: string; weekLabel: string
+  days: FullDay[]; onPrev: () => void; onNext: () => void; onPickDay: (d: FullDay) => void
+}) {
+  const start = useRef<{ x: number; y: number } | null>(null)
+  const onTouchStart = (e: React.TouchEvent) => { const t = e.touches[0]; start.current = { x: t.clientX, y: t.clientY } }
+  const onTouchEnd = (e: React.TouchEvent) => {
+    if (!start.current) return
+    const t = e.changedTouches[0]
+    const dx = t.clientX - start.current.x
+    const dy = t.clientY - start.current.y
+    start.current = null
+    // Deslizar en horizontal (y poco en vertical): izquierda = siguiente, derecha = anterior.
+    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.5) { if (dx < 0) onNext(); else onPrev() }
+  }
+  // Mes(es) que cubre la semana visible.
+  const sunday = isoAddDays(monday, 6)
+  const label = monthLabel(monday) === monthLabel(sunday) ? monthLabel(monday) : `${MONTHS[Number(monday.slice(5, 7)) - 1]} – ${monthLabel(sunday)}`
+  return (
+    <div style={{ background: colors.surface1, border: '1px solid rgba(255,255,255,0.06)', borderRadius: 16, padding: '12px 12px 14px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10, padding: '0 2px' }}>
+        <button onClick={onPrev} aria-label="Semana anterior" style={{ background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', color: mut(0.7), cursor: 'pointer', fontSize: 16, fontWeight: 700, width: 30, height: 30, borderRadius: 999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0, flex: 'none' }}>‹</button>
+        <div style={{ textAlign: 'center', flex: 1, minWidth: 0 }}>
+          <div style={{ fontSize: 13.5, fontWeight: 700, textTransform: 'capitalize' }}>{label}</div>
+          <div style={{ fontSize: 10.5, fontWeight: 600, color: colors.accent, marginTop: 1 }}>{weekLabel}</div>
+        </div>
+        <button onClick={onNext} aria-label="Semana siguiente" style={{ background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', color: mut(0.7), cursor: 'pointer', fontSize: 16, fontWeight: 700, width: 30, height: 30, borderRadius: 999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0, flex: 'none' }}>›</button>
+      </div>
+      <div onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 5, touchAction: 'pan-y' }}>
+        {DOW.map((dw, i) => {
+          const date = isoAddDays(monday, i)
+          const d = days.find((x) => x.weekday === i)
+          const isToday = date === today
+          const content = (
+            <>
+              <div style={{ fontSize: 9.5, fontWeight: 600, color: isToday ? '#fff' : mut(0.45) }}>{dw}</div>
+              <div style={{ fontSize: 15, fontWeight: 700, marginTop: 2, color: isToday ? '#fff' : colors.text }}>{Number(date.slice(8))}</div>
+              <div style={{ height: 5, marginTop: 5, display: 'flex', justifyContent: 'center' }}>{d ? <span style={{ width: 5, height: 5, borderRadius: '50%', background: isToday ? '#fff' : colors.accent }} /> : null}</div>
+            </>
+          )
+          const st: React.CSSProperties = { background: isToday ? colors.accent : d ? 'rgba(219,24,9,0.1)' : colors.surface2, border: `1px solid ${isToday ? colors.accent : d ? 'rgba(219,24,9,0.25)' : 'rgba(255,255,255,0.05)'}`, borderRadius: 12, padding: '8px 0 6px', textAlign: 'center' }
+          return d
+            ? <button key={i} onClick={() => onPickDay(d)} className="tap" style={{ ...st, cursor: 'pointer', fontFamily: 'inherit' }} title={d.name}>{content}</button>
+            : <div key={i} style={st}>{content}</div>
+        })}
+      </div>
+      <div style={{ fontSize: 10, color: mut(0.35), textAlign: 'center', marginTop: 9 }}>Desliza para cambiar de semana · toca un día con entreno para empezarlo</div>
+    </div>
+  )
+}
+
 function VideoModal({ id, onClose }: { id: string; onClose: () => void }) {
   return (
     <Modal title="Técnica del ejercicio" onClose={onClose}>
@@ -296,12 +336,11 @@ function VideoModal({ id, onClose }: { id: string; onClose: () => void }) {
 // ============================================================
 //  LIVE
 // ============================================================
-function LiveWorkout({ clientId, routine, day, workout, onHistory, onVideo, onFinish, onExit }: {
-  clientId: string; routine: FullRoutine; day: FullDay; workout: WorkoutLog
+function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, onVideo, onFinish, onExit }: {
+  clientId: string; routine: FullRoutine; day: FullDay; workout: WorkoutLog; bi: number; setBi: (f: (b: number) => number) => void
   onHistory: (ex: FullItem['exercise']) => void; onVideo: (id: string) => void; onFinish: () => void; onExit: () => void
 }) {
   const blocks = useMemo(() => blocksOf(day), [day])
-  const [bi, setBi] = useState(0)
   const [mode, setMode] = useState<IntMode>('RIR')
   const [rows, setRows] = useState<Map<string, SetRow[]>>(new Map())
   const [notes, setNotes] = useState<Map<string, string>>(new Map())
@@ -419,7 +458,8 @@ function LiveWorkout({ clientId, routine, day, workout, onHistory, onVideo, onFi
     setRows((m) => { const n = new Map(m); n.set(it.id, (n.get(it.id) ?? []).filter((_, i) => i !== idx)); return n })
   }
 
-  const block = blocks[bi]
+  const safeBi = Math.min(bi, blocks.length - 1)
+  const block = blocks[safeBi]
   const isSS = block.items.length > 1
   const ssTech = TECHNIQUE_INFO[block.items[0].technique as Technique] ?? TECHNIQUE_INFO.superserie
   const ssRest = block.items[0].sets.find((s) => s.rest_s)?.rest_s ?? null
@@ -427,15 +467,17 @@ function LiveWorkout({ clientId, routine, day, workout, onHistory, onVideo, onFi
   if (!ready) return <div style={{ fontSize: 12.5, color: mut(0.4), padding: 20 }}>Preparando la sesión…</div>
 
   return (
-    <div className="anim-fade" style={{ paddingBottom: rest ? 90 : 0 }}>
-      {/* cabecera */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-        <button onClick={onExit} style={{ background: 'none', border: 'none', color: mut(0.6), fontFamily: 'inherit', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', padding: 0 }}>‹ Salir</button>
-        <div style={{ fontSize: 10.5, letterSpacing: 1.8, color: colors.accent, fontWeight: 700, whiteSpace: 'nowrap' }}>BLOQUE {bi + 1} DE {blocks.length}</div>
-        <div style={{ display: 'flex', gap: 3, background: colors.surface1, border: '1px solid rgba(255,255,255,0.07)', borderRadius: 999, padding: 3 }}>
-          {(['RIR', 'RPE'] as IntMode[]).map((m) => (
-            <button key={m} onClick={() => setMode(m)} style={{ background: mode === m ? colors.accent : 'transparent', color: mode === m ? '#fff' : mut(0.55), border: 'none', borderRadius: 999, padding: '5px 11px', fontFamily: 'inherit', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>{m}</button>
-          ))}
+    <div className="anim-fade" style={{ paddingBottom: 150 }}>
+      {/* cabecera fija: salir, bloque, RIR/RPE */}
+      <div style={{ position: 'sticky', top: 0, zIndex: 20, margin: '0 -18px', padding: '6px 18px 8px', background: 'rgba(8,8,8,0.9)', backdropFilter: 'blur(10px)', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+          <button onClick={onExit} style={{ background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', color: colors.text, fontFamily: 'inherit', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', padding: '7px 13px', borderRadius: 999 }}>‹ Salir</button>
+          <div style={{ fontSize: 10.5, letterSpacing: 1.8, color: colors.accent, fontWeight: 700, whiteSpace: 'nowrap' }}>BLOQUE {safeBi + 1} DE {blocks.length}</div>
+          <div style={{ display: 'flex', gap: 3, background: colors.surface1, border: '1px solid rgba(255,255,255,0.07)', borderRadius: 999, padding: 3 }}>
+            {(['RIR', 'RPE'] as IntMode[]).map((m) => (
+              <button key={m} onClick={() => setMode(m)} style={{ background: mode === m ? colors.accent : 'transparent', color: mode === m ? '#fff' : mut(0.55), border: 'none', borderRadius: 999, padding: '5px 11px', fontFamily: 'inherit', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>{m}</button>
+            ))}
+          </div>
         </div>
       </div>
       <ProgressRing pct={pct} done={doneSets} total={totalSets} name={day.name} />
@@ -606,20 +648,22 @@ function LiveWorkout({ clientId, routine, day, workout, onHistory, onVideo, onFi
         })}
       </div>
 
-      {/* navegación */}
-      <div style={{ display: 'flex', gap: 8, marginTop: 22 }}>
-        <button onClick={() => setBi((b) => Math.max(0, b - 1))} disabled={bi === 0} style={{ flex: 1, background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', borderRadius: 13, padding: 14, color: bi === 0 ? mut(0.3) : colors.text, fontFamily: 'inherit', fontSize: 13.5, fontWeight: 700, cursor: bi === 0 ? 'default' : 'pointer' }}>‹ Anterior</button>
-        {bi < blocks.length - 1 ? (
-          <button onClick={() => { setBi((b) => b + 1); window.scrollTo({ top: 0, behavior: 'smooth' }) }} className="tap" style={{ flex: 2, background: colors.accent, border: 'none', borderRadius: 13, padding: 14, color: '#fff', fontFamily: 'inherit', fontSize: 13.5, fontWeight: 700, cursor: 'pointer' }}>Siguiente ›</button>
-        ) : (
-          <button onClick={onFinish} className="tap" style={{ flex: 2, background: colors.green, border: 'none', borderRadius: 13, padding: 14, color: '#062', fontFamily: 'inherit', fontSize: 13.5, fontWeight: 800, cursor: 'pointer' }}>Terminar entreno ✓</button>
-        )}
-      </div>
-      <div style={{ display: 'flex', justifyContent: 'center', gap: 5, marginTop: 12 }}>
-        {blocks.map((_, i) => <span key={i} onClick={() => setBi(i)} style={{ width: i === bi ? 18 : 6, height: 6, borderRadius: 999, background: i === bi ? colors.accent : mut(0.2), cursor: 'pointer', transition: 'width .2s' }} />)}
+      {/* navegación fija abajo: siempre visible */}
+      <div style={{ position: 'sticky', bottom: 0, zIndex: 20, margin: '22px -18px 0', padding: '10px 18px calc(8px + env(safe-area-inset-bottom))', background: 'rgba(8,8,8,0.92)', backdropFilter: 'blur(10px)', borderTop: '1px solid rgba(255,255,255,0.06)' }}>
+        <div style={{ display: 'flex', justifyContent: 'center', gap: 5, marginBottom: 8 }}>
+          {blocks.map((_, i) => <span key={i} onClick={() => setBi(() => i)} style={{ width: i === safeBi ? 18 : 6, height: 6, borderRadius: 999, background: i === safeBi ? colors.accent : mut(0.2), cursor: 'pointer', transition: 'width .2s' }} />)}
+        </div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button onClick={() => { setBi((b) => Math.max(0, b - 1)); window.scrollTo({ top: 0, behavior: 'smooth' }) }} disabled={safeBi === 0} style={{ flex: 1, background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', borderRadius: 13, padding: 12, color: safeBi === 0 ? mut(0.3) : colors.text, fontFamily: 'inherit', fontSize: 13, fontWeight: 700, cursor: safeBi === 0 ? 'default' : 'pointer' }}>‹</button>
+          {safeBi < blocks.length - 1 ? (
+            <button onClick={() => { setBi((b) => b + 1); window.scrollTo({ top: 0, behavior: 'smooth' }) }} className="tap" style={{ flex: 3, background: colors.accent, border: 'none', borderRadius: 13, padding: 12, color: '#fff', fontFamily: 'inherit', fontSize: 13.5, fontWeight: 700, cursor: 'pointer' }}>Siguiente ejercicio ›</button>
+          ) : (
+            <button onClick={onFinish} className="tap" style={{ flex: 3, background: colors.green, border: 'none', borderRadius: 13, padding: 12, color: '#062', fontFamily: 'inherit', fontSize: 13.5, fontWeight: 800, cursor: 'pointer' }}>Terminar entreno ✓</button>
+          )}
+        </div>
       </div>
 
-      {rest && <RestTimer total={rest.total} left={rest.left} onSkip={() => setRest(null)} onAdd={() => setRest((r) => (r ? { ...r, left: r.left + 30, total: r.total + 30 } : r))} />}
+      {rest && <RestTimer total={rest.total} left={rest.left} onSkip={() => setRest(null)} onAdd={() => setRest((r) => (r ? { ...r, left: r.left + 15, total: r.total + 15 } : r))} onReduce={() => setRest((r) => (r ? { ...r, left: Math.max(0, r.left - 15) } : r))} />}
     </div>
   )
 }
@@ -641,23 +685,29 @@ function ProgressRing({ pct, done, total, name }: { pct: number; done: number; t
   )
 }
 
-function RestTimer({ total, left, onSkip, onAdd }: { total: number; left: number; onSkip: () => void; onAdd: () => void }) {
-  const R = 22
+function RestTimer({ total, left, onSkip, onAdd, onReduce }: { total: number; left: number; onSkip: () => void; onAdd: () => void; onReduce: () => void }) {
+  const R = 46
   const C = 2 * Math.PI * R
   const pct = total ? left / total : 0
   const finished = left === 0
+  const stepBtn: React.CSSProperties = { width: 54, height: 54, flex: 'none', borderRadius: '50%', background: colors.surface2, border: '1px solid rgba(255,255,255,0.12)', color: colors.text, fontFamily: 'inherit', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', lineHeight: 1 }
   return (
-    <div className="anim-up" style={{ position: 'fixed', left: '50%', transform: 'translateX(-50%)', bottom: 'calc(84px + env(safe-area-inset-bottom))', width: 'min(440px, calc(100% - 28px))', background: finished ? 'rgba(74,222,128,0.14)' : 'rgba(26,26,26,0.96)', backdropFilter: 'blur(10px)', border: `1px solid ${finished ? 'rgba(74,222,128,0.5)' : 'rgba(255,255,255,0.12)'}`, borderRadius: 18, padding: '10px 12px', display: 'flex', alignItems: 'center', gap: 12, zIndex: 50, boxShadow: '0 10px 30px rgba(0,0,0,0.5)' }}>
-      <svg width="54" height="54" viewBox="0 0 54 54" style={{ flex: 'none', transform: 'rotate(-90deg)' }}>
-        <circle cx="27" cy="27" r={R} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="5" />
-        <circle cx="27" cy="27" r={R} fill="none" stroke={finished ? colors.green : colors.accent} strokeWidth="5" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - pct)} style={{ transition: 'stroke-dashoffset 1s linear' }} />
-      </svg>
-      <div style={{ flex: 1 }}>
-        <div style={{ fontSize: 10.5, letterSpacing: 1.3, fontWeight: 700, color: finished ? colors.green : mut(0.5) }}>{finished ? '¡A POR LA SIGUIENTE!' : 'DESCANSO'}</div>
-        <div style={{ fontSize: 24, fontWeight: 800, marginTop: 1, fontVariantNumeric: 'tabular-nums' }}>{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</div>
+    <div style={{ position: 'fixed', inset: 0, zIndex: 120, display: 'flex', alignItems: 'flex-end', justifyContent: 'center', background: 'rgba(0,0,0,0.55)' }} onClick={onSkip}>
+      <div className="anim-up" onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: 480, background: '#0e0e0e', borderTop: `2px solid ${finished ? colors.green : colors.accent}`, borderRadius: '22px 22px 0 0', padding: '22px 20px calc(26px + env(safe-area-inset-bottom))', boxShadow: '0 -10px 40px rgba(0,0,0,0.6)' }}>
+        <div style={{ fontSize: 11, letterSpacing: 1.5, fontWeight: 700, color: finished ? colors.green : mut(0.5), textAlign: 'center' }}>{finished ? '¡DESCANSO TERMINADO!' : 'DESCANSO'}</div>
+        <div style={{ position: 'relative', width: 120, height: 120, margin: '14px auto 4px' }}>
+          <svg width="120" height="120" viewBox="0 0 120 120" style={{ transform: 'rotate(-90deg)' }}>
+            <circle cx="60" cy="60" r={R} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="8" />
+            <circle cx="60" cy="60" r={R} fill="none" stroke={finished ? colors.green : colors.accent} strokeWidth="8" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - pct)} style={{ transition: 'stroke-dashoffset 1s linear' }} />
+          </svg>
+          <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 32, fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</div>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 14, marginTop: 10 }}>
+          <button onClick={onReduce} style={stepBtn}>−15s</button>
+          <button onClick={onSkip} className="tap" style={{ flex: 1, maxWidth: 180, background: finished ? colors.green : colors.accent, border: 'none', color: finished ? '#062' : '#fff', borderRadius: 14, padding: '16px', fontFamily: 'inherit', fontSize: 14.5, fontWeight: 800, cursor: 'pointer' }}>{finished ? 'Seguir ›' : 'Saltar descanso'}</button>
+          <button onClick={onAdd} style={stepBtn}>+15s</button>
+        </div>
       </div>
-      {!finished && <button onClick={onAdd} style={{ background: colors.surface1, border: '1px solid rgba(255,255,255,0.1)', color: colors.text, borderRadius: 10, padding: '9px 11px', fontFamily: 'inherit', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>+30s</button>}
-      <button onClick={onSkip} style={{ background: finished ? colors.green : colors.surface1, border: '1px solid rgba(255,255,255,0.1)', color: finished ? '#062' : colors.text, borderRadius: 10, padding: '9px 12px', fontFamily: 'inherit', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>{finished ? 'OK' : 'Saltar'}</button>
     </div>
   )
 }
@@ -791,7 +841,9 @@ function ExerciseHistory({ clientId, exercise, onBack }: { clientId: string; exe
 
   return (
     <div className="anim-fade">
-      <button onClick={onBack} style={{ display: 'flex', alignItems: 'center', gap: 5, background: 'none', border: 'none', color: mut(0.6), fontFamily: 'inherit', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', padding: 0, marginBottom: 12 }}>‹ Volver</button>
+      <div style={{ position: 'sticky', top: 0, zIndex: 20, margin: '0 -18px 4px', padding: '6px 18px 8px', background: 'rgba(8,8,8,0.9)', backdropFilter: 'blur(10px)', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+        <button onClick={onBack} style={{ display: 'flex', alignItems: 'center', gap: 5, background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', color: colors.text, fontFamily: 'inherit', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', padding: '7px 13px', borderRadius: 999 }}>‹ Volver al entreno</button>
+      </div>
       <div style={{ fontSize: 21, fontWeight: 800, lineHeight: 1.2 }}>{exercise.name}</div>
       <div style={{ fontSize: 11.5, color: mut(0.45), marginTop: 3, textTransform: 'capitalize' }}>{exercise.muscle_group ?? ''}</div>
       <div style={{ marginTop: 12 }}><ExerciseMedia exercise={exercise} height={150} /></div>
