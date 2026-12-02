@@ -1101,3 +1101,10 @@ create policy "client manages own academy progress" on public.academy_progress
 drop policy if exists "trainer reads academy progress" on public.academy_progress;
 create policy "trainer reads academy progress" on public.academy_progress
   for select using (public.my_role() = 'trainer');
+
+-- ============================================================
+--  v38 · Arreglo: set_logs necesita la columna `done`
+--  El registro de cada serie guarda si está marcada como hecha. Sin esta
+--  columna el guardado fallaba y el tick no se quedaba fijo.
+-- ============================================================
+alter table public.set_logs add column if not exists done boolean not null default false;

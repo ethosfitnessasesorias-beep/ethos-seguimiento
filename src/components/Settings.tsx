@@ -7,7 +7,7 @@ import { disablePush, enablePush, notificationPermission } from '../lib/push'
 import StoragePanel from './trainer/StoragePanel'
 import BetaPanel from './trainer/BetaPanel'
 
-const APP_VERSION = '7.6'
+const APP_VERSION = '7.7'
 
 interface Props {
   profile: Profile

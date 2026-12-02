@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { colors, mut } from '../../theme'
 import { fullDate } from '../../lib/metrics'
-import { TECHNIQUE_INFO, type Technique } from '../../lib/routineContract'
-import { deleteRoutine, getRoutine, listRoutines, listSetLogs, listWorkouts, setRoutineStatus, type FullRoutine, type Routine, type SetLog, type WorkoutLog } from '../../lib/routines'
+import { TECHNIQUE_INFO, type SetKind, type Technique } from '../../lib/routineContract'
+import { addSetRow, deleteRoutine, deleteSetRow, getRoutine, listRoutines, listSetLogs, listWorkouts, setRoutineStatus, updateItem, updateSet, type FullRoutine, type Routine, type RoutineSet, type SetLog, type WorkoutLog } from '../../lib/routines'
 import ExerciseMedia from '../ExerciseMedia'
+import SetsEditor, { type EditSet } from './SetsEditor'
 
 // Pestaña "Entrenamientos" de la ficha del cliente (entrenador): rutina
 // activa con sus días, histórico de rutinas y sesiones registradas.
@@ -18,6 +19,9 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
   const [logs, setLogs] = useState<Map<string, SetLog[]>>(new Map())
   const [dayIdx, setDayIdx] = useState(0)
   const [loading, setLoading] = useState(true)
+  const [editItem, setEditItem] = useState<string | null>(null)
+  const [intMode, setIntMode] = useState<'rir' | 'rpe'>('rir')
+  const [savingSet, setSavingSet] = useState(false)
 
   const load = async () => {
     setLoading(true)
@@ -58,6 +62,46 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
     load()
   }
 
+  const num = (v: string): number | null => (v.trim() === '' ? null : Number(v.replace(',', '.')))
+  const toEdit = (s2: RoutineSet): EditSet => ({ kind: s2.kind, reps: s2.reps != null ? String(s2.reps) : '', repsMin: s2.reps_min != null ? String(s2.reps_min) : '', repsMax: s2.reps_max != null ? String(s2.reps_max) : '', weight: s2.target_weight != null ? String(s2.target_weight) : '', rir: s2.rir != null ? String(s2.rir) : '', rpe: s2.rpe != null ? String(s2.rpe) : '', tempo: s2.tempo ?? '', rest: s2.rest_s != null ? String(s2.rest_s) : '', secs: s2.duration_s != null ? String(s2.duration_s) : '' })
+
+  // Edición directa de la rutina guardada. Optimista: actualiza el estado y guarda.
+  const patchSetLocal = (itemId: string, si: number, patch: Partial<RoutineSet>) => {
+    setFull((f) => f ? { ...f, days: f.days.map((d) => ({ ...d, items: d.items.map((it) => it.id !== itemId ? it : { ...it, sets: it.sets.map((s2, i) => i === si ? { ...s2, ...patch } : s2) }) })) } : f)
+  }
+  const onEditSet = (itemId: string, si: number, setId: string, patch: Partial<EditSet>) => {
+    const dbPatch: Partial<RoutineSet> = {}
+    if (patch.kind !== undefined) { dbPatch.kind = patch.kind as SetKind; dbPatch.counts_for_progress = patch.kind !== 'approach' }
+    if (patch.reps !== undefined) { dbPatch.reps = num(patch.reps); if (dbPatch.reps != null) { dbPatch.reps_min = null; dbPatch.reps_max = null } }
+    if (patch.repsMin !== undefined) { dbPatch.reps_min = num(patch.repsMin); dbPatch.reps = null }
+    if (patch.repsMax !== undefined) { dbPatch.reps_max = num(patch.repsMax); dbPatch.reps = null }
+    if (patch.weight !== undefined) dbPatch.target_weight = num(patch.weight)
+    if (patch.rir !== undefined) dbPatch.rir = num(patch.rir)
+    if (patch.rpe !== undefined) dbPatch.rpe = num(patch.rpe)
+    if (patch.rest !== undefined) dbPatch.rest_s = num(patch.rest)
+    if (patch.secs !== undefined) dbPatch.duration_s = num(patch.secs)
+    patchSetLocal(itemId, si, dbPatch)
+    setSavingSet(true)
+    updateSet(setId, dbPatch).catch(() => {}).finally(() => setSavingSet(false))
+  }
+  const onAddSet = async (itemId: string) => {
+    const it = full?.days.flatMap((d) => d.items).find((x) => x.id === itemId)
+    if (!it) return
+    const last = it.sets[it.sets.length - 1]
+    const row = await addSetRow(itemId, it.sets.length, last).catch(() => null)
+    if (row) setFull((f) => f ? { ...f, days: f.days.map((d) => ({ ...d, items: d.items.map((x) => x.id !== itemId ? x : { ...x, sets: [...x.sets, row] }) })) } : f)
+  }
+  const onDelSet = async (itemId: string, si: number, setId: string) => {
+    const it = full?.days.flatMap((d) => d.items).find((x) => x.id === itemId)
+    if (!it || it.sets.length <= 1) return
+    await deleteSetRow(setId).catch(() => {})
+    setFull((f) => f ? { ...f, days: f.days.map((d) => ({ ...d, items: d.items.map((x) => x.id !== itemId ? x : { ...x, sets: x.sets.filter((_, i) => i !== si) }) })) } : f)
+  }
+  const onTechnique = (itemId: string, t: Technique) => {
+    setFull((f) => f ? { ...f, days: f.days.map((d) => ({ ...d, items: d.items.map((x) => x.id === itemId ? { ...x, technique: t } : x) })) } : f)
+    updateItem(itemId, { technique: t }).catch(() => {})
+  }
+
   if (loading) return <div style={{ fontSize: 13, color: mut(0.4), padding: 20 }}>Cargando entrenamientos…</div>
 
   const day = full?.days[dayIdx]
@@ -80,10 +124,16 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
           </div>
           {full && (
             <>
-              <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid rgba(255,255,255,0.07)', margin: '14px 0 4px', overflowX: 'auto' }} className="om-scroll">
-                {full.days.map((d, i) => (
-                  <button key={d.id} onClick={() => setDayIdx(i)} style={{ flex: 'none', whiteSpace: 'nowrap', background: 'none', border: 'none', borderBottom: `2px solid ${i === dayIdx ? colors.accent : 'transparent'}`, color: i === dayIdx ? colors.text : mut(0.5), fontFamily: 'inherit', fontSize: 13, fontWeight: 600, padding: '11px 10px', cursor: 'pointer' }}>{d.name}</button>
-                ))}
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, borderBottom: '1px solid rgba(255,255,255,0.07)', margin: '14px 0 4px' }}>
+                <div style={{ display: 'flex', gap: 4, overflowX: 'auto', flex: 1 }} className="om-scroll">
+                  {full.days.map((d, i) => (
+                    <button key={d.id} onClick={() => setDayIdx(i)} style={{ flex: 'none', whiteSpace: 'nowrap', background: 'none', border: 'none', borderBottom: `2px solid ${i === dayIdx ? colors.accent : 'transparent'}`, color: i === dayIdx ? colors.text : mut(0.5), fontFamily: 'inherit', fontSize: 13, fontWeight: 600, padding: '11px 10px', cursor: 'pointer' }}>{d.name}</button>
+                  ))}
+                </div>
+                <div style={{ display: 'flex', gap: 3, background: colors.surface2, borderRadius: 999, padding: 3, flex: 'none' }}>
+                  {(['rir', 'rpe'] as const).map((m) => <button key={m} onClick={() => setIntMode(m)} style={{ background: intMode === m ? colors.accent : 'transparent', color: intMode === m ? '#fff' : mut(0.55), border: 'none', borderRadius: 999, padding: '4px 10px', fontFamily: 'inherit', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>{m.toUpperCase()}</button>)}
+                </div>
+                {savingSet && <span style={{ fontSize: 10.5, color: mut(0.4), flex: 'none' }}>guardando…</span>}
               </div>
               {day && (
                 <div style={{ display: 'flex', flexDirection: 'column' }}>
@@ -91,23 +141,31 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
                     const t = TECHNIQUE_INFO[it.technique as Technique]
                     const ss = !!it.group_id
                     return (
-                      <div key={it.id} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '10px 0', borderTop: i ? '1px solid rgba(255,255,255,0.05)' : 'none', borderLeft: ss ? '3px solid #a78bfa' : '3px solid transparent', paddingLeft: 8 }}>
-                        <div style={{ width: 64, flex: 'none' }}><ExerciseMedia exercise={it.exercise} height={48} radius={8} /></div>
-                        <div style={{ flex: 1, minWidth: 0 }}>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                            <span style={{ fontSize: 13.5, fontWeight: 600 }}>{it.exercise?.name ?? it.raw_name}</span>
-                            {!it.exercise && <span style={{ fontSize: 10, fontWeight: 700, color: colors.amber, background: 'rgba(245,166,35,0.14)', padding: '2px 8px', borderRadius: 999 }}>Sin asignar</span>}
-                            {ss && <span style={{ fontSize: 10, fontWeight: 700, color: '#a78bfa', background: 'rgba(167,139,250,0.14)', padding: '2px 8px', borderRadius: 999 }}>{TECHNIQUE_INFO[it.technique as Technique]?.label ?? 'Superserie'}</span>}
-                            {!ss && it.technique !== 'normal' && <span style={{ fontSize: 10, fontWeight: 700, color: t.color, background: `${t.color}22`, padding: '2px 8px', borderRadius: 999 }}>{t.label}</span>}
+                      <div key={it.id} style={{ borderTop: i ? '1px solid rgba(255,255,255,0.05)' : 'none', borderLeft: ss ? '3px solid #a78bfa' : '3px solid transparent', paddingLeft: 8 }}>
+                        <div style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '10px 0' }}>
+                          <div style={{ width: 64, flex: 'none' }}><ExerciseMedia exercise={it.exercise} height={48} radius={8} /></div>
+                          <div style={{ flex: 1, minWidth: 0 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                              <span style={{ fontSize: 13.5, fontWeight: 600 }}>{it.exercise?.name ?? it.raw_name}</span>
+                              {!it.exercise && <span style={{ fontSize: 10, fontWeight: 700, color: colors.amber, background: 'rgba(245,166,35,0.14)', padding: '2px 8px', borderRadius: 999 }}>Sin asignar</span>}
+                              {ss && <span style={{ fontSize: 10, fontWeight: 700, color: '#a78bfa', background: 'rgba(167,139,250,0.14)', padding: '2px 8px', borderRadius: 999 }}>{TECHNIQUE_INFO[it.technique as Technique]?.label ?? 'Superserie'}</span>}
+                              {!ss && it.technique !== 'normal' && <span style={{ fontSize: 10, fontWeight: 700, color: t.color, background: `${t.color}22`, padding: '2px 8px', borderRadius: 999 }}>{t.label}</span>}
+                            </div>
+                            <div style={{ fontSize: 11.5, color: mut(0.5), marginTop: 3 }}>
+                              {it.sets.map((s) => s.kind === 'approach' ? 'AP' : s.kind === 'amrap' ? 'AMRAP' : s.kind === 'time' || s.kind === 'iso' ? `${s.duration_s}s` : s.reps_min != null ? `${s.reps_min}-${s.reps_max}` : String(s.reps ?? '—')).join(' / ')}
+                              {it.sets[0]?.target_weight != null ? ` · ${it.sets.filter((s) => s.counts_for_progress)[0]?.target_weight ?? it.sets[0].target_weight} kg` : ''}
+                              {it.sets.find((s) => s.rir != null) ? ` · RIR ${it.sets.find((s) => s.rir != null)!.rir}` : it.sets.find((s) => s.rpe != null) ? ` · RPE ${it.sets.find((s) => s.rpe != null)!.rpe}` : ''}
+                              {it.sets[0]?.rest_s ? ` · ${it.sets[0].rest_s}s` : ''}
+                              {it.notes ? ` · “${it.notes}”` : ''}
+                            </div>
                           </div>
-                          <div style={{ fontSize: 11.5, color: mut(0.5), marginTop: 3 }}>
-                            {it.sets.map((s) => s.kind === 'approach' ? 'AP' : s.kind === 'amrap' ? 'AMRAP' : s.kind === 'time' || s.kind === 'iso' ? `${s.duration_s}s` : s.reps_min != null ? `${s.reps_min}-${s.reps_max}` : String(s.reps ?? '—')).join(' / ')}
-                            {it.sets[0]?.target_weight != null ? ` · ${it.sets.filter((s) => s.counts_for_progress)[0]?.target_weight ?? it.sets[0].target_weight} kg` : ''}
-                            {it.sets.find((s) => s.rir != null) ? ` · RIR ${it.sets.find((s) => s.rir != null)!.rir}` : it.sets.find((s) => s.rpe != null) ? ` · RPE ${it.sets.find((s) => s.rpe != null)!.rpe}` : ''}
-                            {it.sets[0]?.rest_s ? ` · ${it.sets[0].rest_s}s` : ''}
-                            {it.notes ? ` · “${it.notes}”` : ''}
-                          </div>
+                          <button onClick={() => setEditItem(editItem === it.id ? null : it.id)} style={{ flex: 'none', background: 'none', border: 'none', color: editItem === it.id ? colors.accent : mut(0.55), fontFamily: 'inherit', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}>{editItem === it.id ? '▴ Cerrar' : '✎ Editar'}</button>
                         </div>
+                        {editItem === it.id && (
+                          <div style={{ paddingBottom: 10 }}>
+                            <SetsEditor sets={it.sets.map(toEdit)} technique={it.technique} intMode={intMode} onSet={(si, patch) => onEditSet(it.id, si, it.sets[si].id, patch)} onAddSet={() => onAddSet(it.id)} onDelSet={(si) => onDelSet(it.id, si, it.sets[si].id)} onTechnique={(tt) => onTechnique(it.id, tt)} />
+                          </div>
+                        )}
                       </div>
                     )
                   })}

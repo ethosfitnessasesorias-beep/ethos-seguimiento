@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState } from 'react'
 import { colors, mut } from '../../theme'
 import { listClients, type Profile } from '../../lib/db'
 import { todayStr } from '../../lib/events'
-import { parseRoutineDoc, TECHNIQUE_INFO, type ParsedRoutine, type Technique } from '../../lib/routineContract'
+import { parseRoutineDoc, TECHNIQUE_INFO, type ParsedRoutine, type ParsedSet, type SetKind, type Technique } from '../../lib/routineContract'
 import { addAlias, listExercises, resolveExercise, seedCatalog, type Exercise } from '../../lib/exercises'
 import { importRoutine, itemKey, type ImportOptions } from '../../lib/routines'
 import ExerciseMedia from '../ExerciseMedia'
 import ExercisePicker from './ExercisePicker'
+import SetsEditor, { type EditSet } from './SetsEditor'
 
 // ============================================================
 //  CREADOR DE RUTINAS (entrenador)
@@ -44,6 +45,8 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
   const [resolved, setResolved] = useState<Resolved[]>([])
   const [dayIdx, setDayIdx] = useState(0)
   const [picker, setPicker] = useState<string | null>(null) // key del item
+  const [editKey, setEditKey] = useState<string | null>(null) // item expandido para editar series
+  const [intMode, setIntMode] = useState<'rir' | 'rpe'>('rir')
   const [seeding, setSeeding] = useState(false)
   const [assigning, setAssigning] = useState(false)
   const [assignErr, setAssignErr] = useState<string | null>(null)
@@ -89,6 +92,46 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
   }
 
   const exById = useMemo(() => new Map(catalog.map((e) => [e.id, e])), [catalog])
+
+  // --- edición de series de la rutina en memoria (antes de asignar) ---
+  const num = (v: string): number | null => (v.trim() === '' ? null : Number(v.replace(',', '.')))
+  const toEdit = (ps: ParsedSet): EditSet => ({
+    kind: ps.kind, reps: ps.reps != null ? String(ps.reps) : '', repsMin: ps.reps_min != null ? String(ps.reps_min) : '',
+    repsMax: ps.reps_max != null ? String(ps.reps_max) : '', weight: ps.target_weight != null ? String(ps.target_weight) : '',
+    rir: ps.rir != null ? String(ps.rir) : '', rpe: ps.rpe != null ? String(ps.rpe) : '', tempo: ps.tempo ?? '',
+    rest: ps.rest_s != null ? String(ps.rest_s) : '', secs: ps.duration_s != null ? String(ps.duration_s) : '',
+  })
+  const mutateItem = (di: number, ii: number, fn: (sets: ParsedSet[], it: ParsedRoutine['days'][number]['items'][number]) => void) => {
+    setParsed((prev) => {
+      if (!prev) return prev
+      const days = prev.days.map((d, x) => x !== di ? d : { ...d, items: d.items.map((it, y) => {
+        if (y !== ii) return it
+        const sets = it.sets.map((z) => ({ ...z, detail: { ...z.detail } }))
+        const copy = { ...it, sets }
+        fn(sets, copy)
+        return copy
+      }) })
+      return { ...prev, days }
+    })
+  }
+  const editSet = (di: number, ii: number, si: number, patch: Partial<EditSet>) => mutateItem(di, ii, (sets) => {
+    const s = sets[si]
+    if (patch.kind !== undefined) { s.kind = patch.kind as SetKind; s.counts_for_progress = patch.kind !== 'approach' }
+    if (patch.reps !== undefined) { s.reps = num(patch.reps); if (s.reps != null) { s.reps_min = null; s.reps_max = null } }
+    if (patch.repsMin !== undefined) { s.reps_min = num(patch.repsMin); s.reps = null }
+    if (patch.repsMax !== undefined) { s.reps_max = num(patch.repsMax); s.reps = null }
+    if (patch.weight !== undefined) s.target_weight = num(patch.weight)
+    if (patch.rir !== undefined) s.rir = num(patch.rir)
+    if (patch.rpe !== undefined) s.rpe = num(patch.rpe)
+    if (patch.rest !== undefined) s.rest_s = num(patch.rest)
+    if (patch.secs !== undefined) s.duration_s = num(patch.secs)
+  })
+  const addSetTo = (di: number, ii: number) => mutateItem(di, ii, (sets) => {
+    const last = sets[sets.length - 1]
+    sets.push({ kind: 'normal', counts_for_progress: true, reps: last?.reps ?? null, reps_min: last?.reps_min ?? null, reps_max: last?.reps_max ?? null, target_weight: last?.target_weight ?? null, rir: last?.rir ?? null, rpe: last?.rpe ?? null, tempo: null, rest_s: last?.rest_s ?? null, duration_s: null, detail: {}, notes: null })
+  })
+  const delSetFrom = (di: number, ii: number, si: number) => mutateItem(di, ii, (sets) => { if (sets.length > 1) sets.splice(si, 1) })
+  const setTechnique = (di: number, ii: number, t: Technique) => mutateItem(di, ii, (_s, it) => { it.technique = t })
   const assign = (key: string, exId: string | null) => {
     setResolved((rs) => rs.map((r) => (r.key === key ? { ...r, exerciseId: exId, level: exId ? 'seguro' : 'ninguno' } : r)))
     // Aprender el alias: la próxima vez será exacto.
@@ -181,38 +224,62 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
                 })}
               </div>
               {day.notes && <div style={{ fontSize: 12, color: mut(0.55), fontStyle: 'italic', padding: '0 0 10px' }}>{day.notes}</div>}
+              <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 6, paddingBottom: 6 }}>
+                <span style={{ fontSize: 11, color: mut(0.45) }}>Intensidad:</span>
+                <div style={{ display: 'flex', gap: 3, background: colors.surface2, borderRadius: 999, padding: 3 }}>
+                  {(['rir', 'rpe'] as const).map((m) => <button key={m} onClick={() => setIntMode(m)} style={{ background: intMode === m ? colors.accent : 'transparent', color: intMode === m ? '#fff' : mut(0.55), border: 'none', borderRadius: 999, padding: '4px 10px', fontFamily: 'inherit', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>{m.toUpperCase()}</button>)}
+                </div>
+              </div>
               <div style={{ display: 'flex', flexDirection: 'column' }}>
                 {dayResolved.map((r) => {
                   const it = day.items[r.itemIdx]
                   const ex = r.exerciseId ? exById.get(r.exerciseId) : null
                   const t = TECHNIQUE_INFO[it.technique as Technique]
                   const ss = !!it.group_key
+                  const editing = editKey === r.key
                   return (
-                    <div key={r.key} style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '11px 0', borderTop: '1px solid rgba(255,255,255,0.05)', borderLeft: ss ? '3px solid #a78bfa' : '3px solid transparent', paddingLeft: 8 }}>
-                      <div style={{ width: 64, flex: 'none' }}><ExerciseMedia exercise={ex ?? null} height={48} radius={8} /></div>
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                          <span style={{ fontSize: 13.5, fontWeight: 600 }}>{ex?.name ?? r.rawName}</span>
-                          {ss && <span style={{ fontSize: 10, fontWeight: 700, color: '#a78bfa', background: 'rgba(167,139,250,0.14)', padding: '2px 8px', borderRadius: 999 }}>Superserie {it.group_key}</span>}
-                          {!ss && it.technique !== 'normal' && <span style={{ fontSize: 10, fontWeight: 700, color: t.color, background: `${t.color}22`, padding: '2px 8px', borderRadius: 999 }}>{t.label}</span>}
-                        </div>
-                        <div style={{ fontSize: 11.5, color: mut(0.5), marginTop: 3 }}>
-                          {it.sets.length} series · {it.sets.map((s) => s.kind === 'approach' ? 'ap' : s.reps_min != null ? `${s.reps_min}-${s.reps_max}` : s.kind === 'amrap' ? 'AMRAP' : s.duration_s != null ? `${s.duration_s}s` : String(s.reps ?? '—')).join('/')}
-                          {!ex && <span style={{ color: colors.amber, fontWeight: 600 }}> · pautado como “{r.rawName}”</span>}
-                        </div>
-                      </div>
-                      <div style={{ flex: 'none', textAlign: 'right' }}>
-                        {ex ? (
-                          <button onClick={() => setPicker(r.key)} style={{ background: 'none', border: '1px solid rgba(255,255,255,0.12)', color: mut(0.7), borderRadius: 9, padding: '6px 11px', fontFamily: 'inherit', fontSize: 11.5, fontWeight: 600, cursor: 'pointer' }}>Cambiar</button>
-                        ) : r.options.length > 0 ? (
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-end' }}>
-                            {r.options.slice(0, 2).map((o) => <button key={o.id} onClick={() => assign(r.key, o.id)} style={{ background: 'rgba(219,24,9,0.14)', border: '1px solid rgba(219,24,9,0.4)', color: colors.text, borderRadius: 9, padding: '5px 10px', fontFamily: 'inherit', fontSize: 11.5, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap', maxWidth: 190, overflow: 'hidden', textOverflow: 'ellipsis' }}>{o.name}</button>)}
-                            <button onClick={() => setPicker(r.key)} style={{ background: 'none', border: 'none', color: mut(0.5), fontFamily: 'inherit', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>Buscar otro…</button>
+                    <div key={r.key} style={{ borderTop: '1px solid rgba(255,255,255,0.05)', borderLeft: ss ? '3px solid #a78bfa' : '3px solid transparent', paddingLeft: 8 }}>
+                      <div style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '11px 0' }}>
+                        <div style={{ width: 64, flex: 'none' }}><ExerciseMedia exercise={ex ?? null} height={48} radius={8} /></div>
+                        <div style={{ flex: 1, minWidth: 0 }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                            <span style={{ fontSize: 13.5, fontWeight: 600 }}>{ex?.name ?? r.rawName}</span>
+                            {ss && <span style={{ fontSize: 10, fontWeight: 700, color: '#a78bfa', background: 'rgba(167,139,250,0.14)', padding: '2px 8px', borderRadius: 999 }}>Superserie {it.group_key}</span>}
+                            {!ss && it.technique !== 'normal' && <span style={{ fontSize: 10, fontWeight: 700, color: t.color, background: `${t.color}22`, padding: '2px 8px', borderRadius: 999 }}>{t.label}</span>}
                           </div>
-                        ) : (
-                          <button onClick={() => setPicker(r.key)} style={{ background: colors.accent, border: 'none', color: '#fff', borderRadius: 9, padding: '6px 11px', fontFamily: 'inherit', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}>Asignar</button>
-                        )}
+                          <div style={{ fontSize: 11.5, color: mut(0.5), marginTop: 3 }}>
+                            {it.sets.length} series · {it.sets.map((sx) => sx.kind === 'approach' ? 'ap' : sx.reps_min != null ? `${sx.reps_min}-${sx.reps_max}` : sx.kind === 'amrap' ? 'AMRAP' : sx.duration_s != null ? `${sx.duration_s}s` : String(sx.reps ?? '—')).join('/')}
+                            {it.sets[0]?.target_weight != null ? ` · ${it.sets.find((sx) => sx.counts_for_progress)?.target_weight ?? it.sets[0].target_weight} kg` : ''}
+                            {!ex && <span style={{ color: colors.amber, fontWeight: 600 }}> · pautado como “{r.rawName}”</span>}
+                          </div>
+                        </div>
+                        <div style={{ flex: 'none', textAlign: 'right', display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-end' }}>
+                          {ex ? (
+                            <button onClick={() => setPicker(r.key)} style={{ background: 'none', border: '1px solid rgba(255,255,255,0.12)', color: mut(0.7), borderRadius: 9, padding: '6px 11px', fontFamily: 'inherit', fontSize: 11.5, fontWeight: 600, cursor: 'pointer' }}>Cambiar ejercicio</button>
+                          ) : r.options.length > 0 ? (
+                            <>
+                              {r.options.slice(0, 2).map((o) => <button key={o.id} onClick={() => assign(r.key, o.id)} style={{ background: 'rgba(219,24,9,0.14)', border: '1px solid rgba(219,24,9,0.4)', color: colors.text, borderRadius: 9, padding: '5px 10px', fontFamily: 'inherit', fontSize: 11.5, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap', maxWidth: 190, overflow: 'hidden', textOverflow: 'ellipsis' }}>{o.name}</button>)}
+                              <button onClick={() => setPicker(r.key)} style={{ background: 'none', border: 'none', color: mut(0.5), fontFamily: 'inherit', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>Buscar otro…</button>
+                            </>
+                          ) : (
+                            <button onClick={() => setPicker(r.key)} style={{ background: colors.accent, border: 'none', color: '#fff', borderRadius: 9, padding: '6px 11px', fontFamily: 'inherit', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}>Asignar</button>
+                          )}
+                          <button onClick={() => setEditKey(editing ? null : r.key)} style={{ background: 'none', border: 'none', color: editing ? colors.accent : mut(0.55), fontFamily: 'inherit', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>{editing ? '▴ Cerrar series' : '✎ Editar series'}</button>
+                        </div>
                       </div>
+                      {editing && (
+                        <div style={{ paddingBottom: 12 }}>
+                          <SetsEditor
+                            sets={it.sets.map(toEdit)}
+                            technique={it.technique}
+                            intMode={intMode}
+                            onSet={(si, patch) => editSet(r.dayIdx, r.itemIdx, si, patch)}
+                            onAddSet={() => addSetTo(r.dayIdx, r.itemIdx)}
+                            onDelSet={(si) => delSetFrom(r.dayIdx, r.itemIdx, si)}
+                            onTechnique={(tt) => setTechnique(r.dayIdx, r.itemIdx, tt)}
+                          />
+                        </div>
+                      )}
                     </div>
                   )
                 })}

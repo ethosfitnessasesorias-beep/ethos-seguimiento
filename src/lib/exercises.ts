@@ -51,7 +51,7 @@ export function youtubeEmbed(id: string, autoplay = false): string {
 export function exerciseImageUrl(ex: Pick<Exercise, 'media_source' | 'media_path'>): string | null {
   if (!ex.media_path) return null
   switch (ex.media_source) {
-    case 'repo': return GIF_BASE + ex.media_path
+    case 'repo': return GIF_BASE + ex.media_path + (ex.media_path.endsWith('.gif') ? '' : '.gif')
     case 'youtube': { const id = youtubeId(ex.media_path); return id ? youtubeThumb(id) : null }
     case 'own': return ex.media_path
     default: return null

@@ -81,6 +81,7 @@ export default function Entreno({ profile, openDayId, onConsumed }: { profile: P
   const [event, setEvent] = useState<CalEvent | null>(null)
   const [lifts, setLifts] = useState<LiftSummary[]>([])
   const [histEx, setHistEx] = useState<FullItem['exercise'] | null>(null)
+  const [weekOffset, setWeekOffset] = useState(0)
   const [video, setVideo] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
 
@@ -170,17 +171,24 @@ export default function Entreno({ profile, openDayId, onConsumed }: { profile: P
   // ---------------- HOME ----------------
   const todayDay = routine.days.find((d) => d.weekday === todayWd) ?? null
   const nextDay = todayDay ?? routine.days[0]
-  const monday = isoAddDays(today, -todayWd)
-  const weekN = routine.starts_on ? Math.max(1, Math.floor((new Date(today).getTime() - new Date(routine.starts_on).getTime()) / (7 * 86400000)) + 1) : null
+  // Lunes de la semana que se está viendo (0 = esta semana, se puede navegar).
+  const viewMonday = isoAddDays(today, -todayWd + weekOffset * 7)
+  const monday = viewMonday
+  // Nº de semana del bloque para la semana visible.
+  const weekN = routine.starts_on ? Math.max(1, Math.floor((new Date(viewMonday).getTime() - new Date(isoAddDays(routine.starts_on, -weekdayOfISO(routine.starts_on))).getTime()) / (7 * 86400000)) + 1) : null
   const groups = Array.from(new Set(nextDay?.items.map((i) => i.exercise?.muscle_group).filter(Boolean))) as string[]
   const ssCount = nextDay ? new Set(nextDay.items.filter((i) => i.group_id).map((i) => i.group_id)).size : 0
   const topLifts = lifts.filter((l) => l.sessions.length > 0).sort((a, b) => b.sessions.length - a.sessions.length).slice(0, 6)
 
   return (
     <div className="anim-fade">
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-        <div style={{ fontSize: 11, letterSpacing: 1.5, color: mut(0.4), fontWeight: 600, textTransform: 'uppercase' }}>{routine.name}</div>
-        {weekN && routine.weeks && <span style={{ fontSize: 11, fontWeight: 600, color: mut(0.65), background: colors.surface2, border: '1px solid rgba(255,255,255,0.08)', padding: '4px 10px', borderRadius: 999 }}>Semana {Math.min(weekN, routine.weeks)} de {routine.weeks}</span>}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12, gap: 10 }}>
+        <div style={{ fontSize: 11, letterSpacing: 1.5, color: mut(0.4), fontWeight: 600, textTransform: 'uppercase', flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{routine.name}</div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, flex: 'none', background: colors.surface2, border: '1px solid rgba(255,255,255,0.08)', borderRadius: 999, padding: 3 }}>
+          <button onClick={() => setWeekOffset((w) => w - 1)} style={{ background: 'none', border: 'none', color: mut(0.6), cursor: 'pointer', fontSize: 15, fontWeight: 700, width: 24, height: 24, borderRadius: 999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}>‹</button>
+          <span style={{ fontSize: 11, fontWeight: 700, color: weekOffset === 0 ? colors.accent : colors.text, minWidth: 64, textAlign: 'center' }}>{weekOffset === 0 ? 'Esta semana' : weekN && routine.weeks ? `Semana ${weekN}` : weekOffset > 0 ? `+${weekOffset} sem` : `${weekOffset} sem`}</span>
+          <button onClick={() => setWeekOffset((w) => w + 1)} style={{ background: 'none', border: 'none', color: mut(0.6), cursor: 'pointer', fontSize: 15, fontWeight: 700, width: 24, height: 24, borderRadius: 999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}>›</button>
+        </div>
       </div>
 
       {nextDay && (
@@ -205,14 +213,18 @@ export default function Entreno({ profile, openDayId, onConsumed }: { profile: P
         {DOW.map((dw, i) => {
           const date = isoAddDays(monday, i)
           const d = routine.days.find((x) => x.weekday === i)
-          const isToday = i === todayWd
-          return (
-            <div key={i} style={{ background: isToday ? 'rgba(219,24,9,0.12)' : colors.surface1, border: `1px solid ${isToday ? 'rgba(219,24,9,0.4)' : 'rgba(255,255,255,0.06)'}`, borderRadius: 12, padding: '8px 0', textAlign: 'center' }}>
+          const isToday = date === today
+          const content = (
+            <>
               <div style={{ fontSize: 9.5, fontWeight: 600, color: mut(0.45) }}>{dw}</div>
               <div style={{ fontSize: 14, fontWeight: 700, marginTop: 2 }}>{Number(date.slice(8))}</div>
               <div style={{ fontSize: 9.5, fontWeight: 800, marginTop: 3, color: d ? colors.accent : mut(0.25) }}>{d ? d.name.split('·')[0].trim().slice(0, 5) : '—'}</div>
-            </div>
+            </>
           )
+          const st: React.CSSProperties = { background: isToday ? 'rgba(219,24,9,0.12)' : colors.surface1, border: `1px solid ${isToday ? 'rgba(219,24,9,0.4)' : 'rgba(255,255,255,0.06)'}`, borderRadius: 12, padding: '8px 0', textAlign: 'center' }
+          return d
+            ? <button key={i} onClick={() => begin(d)} className="tap" style={{ ...st, cursor: 'pointer', color: colors.text, fontFamily: 'inherit' }}>{content}</button>
+            : <div key={i} style={st}>{content}</div>
         })}
       </div>
 

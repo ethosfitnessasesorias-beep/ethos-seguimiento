@@ -536,3 +536,29 @@ export async function liftSummaries(clientId: string, exerciseIds: string[]): Pr
     return { exercise_id, sessions, current, delta: current - prev }
   })
 }
+
+// ---- Edición de una rutina ya guardada (series, reps, técnica…) ----
+export async function updateSet(id: string, patch: Partial<Pick<RoutineSet, 'reps' | 'reps_min' | 'reps_max' | 'target_weight' | 'rir' | 'rpe' | 'tempo' | 'rest_s' | 'duration_s' | 'kind' | 'counts_for_progress'>>): Promise<void> {
+  const { error } = await supabase.from('routine_sets').update(patch).eq('id', id)
+  if (error) throw error
+}
+
+export async function addSetRow(itemId: string, position: number, like?: Partial<RoutineSet>): Promise<RoutineSet> {
+  const { data, error } = await supabase
+    .from('routine_sets')
+    .insert({ item_id: itemId, position, kind: like?.kind ?? 'normal', counts_for_progress: like?.counts_for_progress ?? true, reps: like?.reps ?? null, reps_min: like?.reps_min ?? null, reps_max: like?.reps_max ?? null, target_weight: like?.target_weight ?? null, rir: like?.rir ?? null, rpe: like?.rpe ?? null, tempo: like?.tempo ?? null, rest_s: like?.rest_s ?? null, duration_s: like?.duration_s ?? null, detail: {} })
+    .select('*')
+    .single()
+  if (error) throw error
+  return data as RoutineSet
+}
+
+export async function deleteSetRow(id: string): Promise<void> {
+  const { error } = await supabase.from('routine_sets').delete().eq('id', id)
+  if (error) throw error
+}
+
+export async function updateItem(id: string, patch: Partial<Pick<RoutineItem, 'technique' | 'notes' | 'raw_name'>>): Promise<void> {
+  const { error } = await supabase.from('routine_items').update(patch).eq('id', id)
+  if (error) throw error
+}
