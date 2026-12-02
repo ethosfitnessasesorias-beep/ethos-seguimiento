@@ -809,3 +809,207 @@ create index if not exists client_logs_active_idx
 --  en absoluto. El entrenador siempre las ve.
 -- ============================================================
 alter table public.profiles add column if not exists beta boolean not null default false;
+
+-- ============================================================
+--  v36 · Rutinas de entrenamiento (EN DESARROLLO · modo pruebas)
+--  Todo es nuevo y aditivo: no toca ninguna tabla existente.
+--  Documentación completa en docs/RUTINAS.md
+--
+--  exercises ─ catálogo (nombre canónico ES + alias + GIF)
+--  routines → routine_days → routine_items → routine_sets   (lo pautado)
+--  workout_logs → set_logs                                   (lo registrado)
+-- ============================================================
+
+-- Catálogo de ejercicios. `aliases` guarda cada forma en la que el
+-- entrenador ha escrito el ejercicio: el catálogo aprende su vocabulario.
+create table if not exists public.exercises (
+  id uuid primary key default gen_random_uuid(),
+  name text not null,                    -- nombre canónico en español
+  aliases text[] not null default '{}',  -- otras formas de escribirlo
+  muscle_group text,                     -- grupo del catálogo (pectorals, biceps…)
+  equipment text,
+  slug text,                             -- id estable, p. ej. "biceps/barbell-curl"
+  media_source text not null default 'repo', -- repo | youtube | own | none
+  media_path text,                       -- ruta del GIF o id del vídeo
+  created_by uuid references public.profiles(id) on delete set null,
+  created_at timestamptz not null default now()
+);
+create unique index if not exists exercises_slug_idx on public.exercises (slug) where slug is not null;
+create index if not exists exercises_name_idx on public.exercises (lower(name));
+
+-- Rutina pautada. client_id nulo = plantilla reutilizable.
+create table if not exists public.routines (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid references public.profiles(id) on delete cascade,
+  trainer_id uuid references public.profiles(id) on delete set null,
+  name text not null,
+  status text not null default 'draft',  -- draft | active | archived
+  weeks int,
+  starts_on date,
+  notes text,
+  contract_version text,                 -- p. ej. "ethos-rutina/v1"
+  source_json jsonb,                     -- el JSON importado, tal cual (trazabilidad)
+  created_at timestamptz not null default now()
+);
+create index if not exists routines_client_idx on public.routines (client_id, status);
+
+create table if not exists public.routine_days (
+  id uuid primary key default gen_random_uuid(),
+  routine_id uuid not null references public.routines(id) on delete cascade,
+  position int not null default 0,
+  name text not null,                    -- "Día A · Empuje"
+  weekday int,                           -- 0 = lunes … 6 = domingo (opcional)
+  notes text
+);
+create index if not exists routine_days_routine_idx on public.routine_days (routine_id, position);
+
+-- Un ejercicio dentro de un día. Las superseries/biseries/triseries
+-- comparten group_id y se ordenan con group_position.
+create table if not exists public.routine_items (
+  id uuid primary key default gen_random_uuid(),
+  day_id uuid not null references public.routine_days(id) on delete cascade,
+  exercise_id uuid references public.exercises(id) on delete set null,
+  raw_name text not null,                -- el nombre tal como se pautó
+  position int not null default 0,
+  technique text not null default 'normal',
+    -- normal | superserie | biserie | triserie | circuito
+    -- | dropset | rest_pause | myoreps | amrap | tiempo | isometrico
+  group_id uuid,
+  group_position int,
+  notes text
+);
+create index if not exists routine_items_day_idx on public.routine_items (day_id, position);
+
+-- La serie es una entidad rica. Lo común va en columnas; lo propio de cada
+-- técnica va en `detail` (jsonb):
+--   dropset     { "drops": [ { "reps": 8, "target_weight": 22 }, … ] }
+--   myoreps     { "myoreps": { "mini_sets": 4, "reps_per_mini": 4, "pause_s": 15 } }
+--   rest_pause  { "rest_pause": { "pauses": 3, "pause_s": 15 } }
+create table if not exists public.routine_sets (
+  id uuid primary key default gen_random_uuid(),
+  item_id uuid not null references public.routine_items(id) on delete cascade,
+  position int not null default 0,
+  kind text not null default 'normal',   -- normal | approach | amrap | time | iso
+  counts_for_progress boolean not null default true, -- false en aproximación
+  reps int,
+  reps_min int,
+  reps_max int,
+  target_weight numeric,
+  rir numeric,
+  rpe numeric,
+  tempo text,                            -- "3-1-1-0"
+  rest_s int,
+  duration_s int,                        -- trabajo por tiempo / isométrico
+  detail jsonb not null default '{}'::jsonb,
+  notes text
+);
+create index if not exists routine_sets_item_idx on public.routine_sets (item_id, position);
+
+-- Sesión real del cliente. event_id la cuelga de la agenda para que cuente
+-- en la adherencia y aparezca en "Hoy".
+create table if not exists public.workout_logs (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid not null references public.profiles(id) on delete cascade,
+  routine_id uuid references public.routines(id) on delete set null,
+  day_id uuid references public.routine_days(id) on delete set null,
+  event_id uuid references public.events(id) on delete set null,
+  log_date date not null default current_date,
+  started_at timestamptz,
+  finished_at timestamptz,
+  notes text,
+  created_at timestamptz not null default now()
+);
+create index if not exists workout_logs_client_idx on public.workout_logs (client_id, log_date desc);
+
+-- Serie registrada. exercise_id se guarda también aquí para que el
+-- historial ("última vez", PR, gráficas) sobreviva aunque cambie la rutina.
+create table if not exists public.set_logs (
+  id uuid primary key default gen_random_uuid(),
+  workout_log_id uuid not null references public.workout_logs(id) on delete cascade,
+  client_id uuid not null references public.profiles(id) on delete cascade,
+  exercise_id uuid references public.exercises(id) on delete set null,
+  item_id uuid references public.routine_items(id) on delete set null,
+  set_id uuid references public.routine_sets(id) on delete set null,
+  position int not null default 0,
+  kind text not null default 'normal',
+  counts_for_progress boolean not null default true,
+  weight numeric,
+  reps int,
+  rir numeric,
+  rpe numeric,
+  duration_s int,
+  detail jsonb not null default '{}'::jsonb, -- drops / mini-series reales
+  notes text,
+  created_at timestamptz not null default now()
+);
+create index if not exists set_logs_exercise_idx on public.set_logs (client_id, exercise_id, created_at desc);
+create index if not exists set_logs_workout_idx on public.set_logs (workout_log_id, position);
+
+-- ---- Seguridad ----
+alter table public.exercises enable row level security;
+alter table public.routines enable row level security;
+alter table public.routine_days enable row level security;
+alter table public.routine_items enable row level security;
+alter table public.routine_sets enable row level security;
+alter table public.workout_logs enable row level security;
+alter table public.set_logs enable row level security;
+
+-- Catálogo: lo gestiona el entrenador, lo lee cualquier usuario con sesión.
+drop policy if exists "trainer manages exercises" on public.exercises;
+create policy "trainer manages exercises" on public.exercises
+  for all using (public.my_role() = 'trainer') with check (public.my_role() = 'trainer');
+drop policy if exists "anyone reads exercises" on public.exercises;
+create policy "anyone reads exercises" on public.exercises
+  for select using (auth.uid() is not null);
+
+-- Rutinas: el entrenador gestiona todo; el cliente solo LEE las suyas activas.
+drop policy if exists "trainer manages routines" on public.routines;
+create policy "trainer manages routines" on public.routines
+  for all using (public.my_role() = 'trainer') with check (public.my_role() = 'trainer');
+drop policy if exists "client reads own routines" on public.routines;
+create policy "client reads own routines" on public.routines
+  for select using (client_id = auth.uid() and status = 'active');
+
+drop policy if exists "trainer manages routine days" on public.routine_days;
+create policy "trainer manages routine days" on public.routine_days
+  for all using (public.my_role() = 'trainer') with check (public.my_role() = 'trainer');
+drop policy if exists "client reads own routine days" on public.routine_days;
+create policy "client reads own routine days" on public.routine_days
+  for select using (exists (
+    select 1 from public.routines r
+    where r.id = routine_days.routine_id and r.client_id = auth.uid() and r.status = 'active'));
+
+drop policy if exists "trainer manages routine items" on public.routine_items;
+create policy "trainer manages routine items" on public.routine_items
+  for all using (public.my_role() = 'trainer') with check (public.my_role() = 'trainer');
+drop policy if exists "client reads own routine items" on public.routine_items;
+create policy "client reads own routine items" on public.routine_items
+  for select using (exists (
+    select 1 from public.routine_days d join public.routines r on r.id = d.routine_id
+    where d.id = routine_items.day_id and r.client_id = auth.uid() and r.status = 'active'));
+
+drop policy if exists "trainer manages routine sets" on public.routine_sets;
+create policy "trainer manages routine sets" on public.routine_sets
+  for all using (public.my_role() = 'trainer') with check (public.my_role() = 'trainer');
+drop policy if exists "client reads own routine sets" on public.routine_sets;
+create policy "client reads own routine sets" on public.routine_sets
+  for select using (exists (
+    select 1 from public.routine_items i
+      join public.routine_days d on d.id = i.day_id
+      join public.routines r on r.id = d.routine_id
+    where i.id = routine_sets.item_id and r.client_id = auth.uid() and r.status = 'active'));
+
+-- Registros: el cliente gestiona los suyos; el entrenador los lee.
+drop policy if exists "client manages own workouts" on public.workout_logs;
+create policy "client manages own workouts" on public.workout_logs
+  for all using (client_id = auth.uid()) with check (client_id = auth.uid());
+drop policy if exists "trainer reads workouts" on public.workout_logs;
+create policy "trainer reads workouts" on public.workout_logs
+  for select using (public.my_role() = 'trainer');
+
+drop policy if exists "client manages own set logs" on public.set_logs;
+create policy "client manages own set logs" on public.set_logs
+  for all using (client_id = auth.uid()) with check (client_id = auth.uid());
+drop policy if exists "trainer reads set logs" on public.set_logs;
+create policy "trainer reads set logs" on public.set_logs
+  for select using (public.my_role() = 'trainer');

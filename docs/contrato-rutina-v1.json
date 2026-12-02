@@ -1,0 +1,102 @@
+{
+  "contrato": "ethos-rutina/v1",
+  "cliente": "Nombre Apellido",
+  "nombre_rutina": "Fuerza · Bloque 1",
+  "semanas": 6,
+  "inicio": "2026-12-08",
+  "notas": "Notas generales de la rutina (opcional).",
+  "dias": [
+    {
+      "nombre": "Día A · Empuje",
+      "dia_semana": "lunes",
+      "notas": "Calentar hombro 5 min antes.",
+      "ejercicios": [
+        {
+          "nombre": "Press banca plano con barra",
+          "grupo_muscular": "pecho",
+          "orden": 1,
+          "tecnica": "normal",
+          "grupo_superserie": null,
+          "notas": "Escápulas retraídas, pies firmes.",
+          "series": [
+            { "tipo": "aproximacion", "reps": 8, "peso_objetivo": 40, "descanso": 60 },
+            { "tipo": "normal", "reps": 8, "peso_objetivo": 70, "rir": 2, "tempo": "3-1-1-0", "descanso": 120 },
+            { "tipo": "normal", "reps": 8, "peso_objetivo": 70, "rir": 1, "descanso": 120 },
+            { "tipo": "normal", "reps_min": 6, "reps_max": 8, "peso_objetivo": 72.5, "rpe": 9, "descanso": 150 }
+          ]
+        },
+        {
+          "nombre": "Aperturas en polea",
+          "grupo_muscular": "pecho",
+          "orden": 2,
+          "tecnica": "superserie",
+          "grupo_superserie": "A",
+          "series": [
+            { "tipo": "normal", "reps": 12, "rir": 1, "descanso": 0 },
+            { "tipo": "normal", "reps": 12, "rir": 1, "descanso": 0 }
+          ]
+        },
+        {
+          "nombre": "Fondos en paralelas",
+          "grupo_muscular": "pecho",
+          "orden": 3,
+          "tecnica": "superserie",
+          "grupo_superserie": "A",
+          "series": [
+            { "tipo": "amrap", "rir": 0, "descanso": 150 },
+            { "tipo": "amrap", "rir": 0, "descanso": 150 }
+          ]
+        },
+        {
+          "nombre": "Extensión de tríceps en polea",
+          "grupo_muscular": "triceps",
+          "orden": 4,
+          "tecnica": "dropset",
+          "series": [
+            {
+              "tipo": "normal", "reps": 10, "peso_objetivo": 30, "descanso": 90,
+              "drops": [
+                { "reps": 8, "peso_objetivo": 22 },
+                { "reps": 8, "peso_objetivo": 15 }
+              ]
+            }
+          ]
+        },
+        {
+          "nombre": "Elevaciones laterales con mancuernas",
+          "grupo_muscular": "hombro",
+          "orden": 5,
+          "tecnica": "myoreps",
+          "series": [
+            {
+              "tipo": "normal", "reps": 15, "peso_objetivo": 8, "rir": 1,
+              "myoreps": { "mini_series": 4, "reps_por_mini": 4, "pausa": 15 }
+            }
+          ]
+        },
+        {
+          "nombre": "Press militar con mancuernas",
+          "grupo_muscular": "hombro",
+          "orden": 6,
+          "tecnica": "rest_pause",
+          "series": [
+            {
+              "tipo": "normal", "reps": 10, "peso_objetivo": 18, "rir": 0, "descanso": 120,
+              "rest_pause": { "pausas": 2, "pausa": 15 }
+            }
+          ]
+        },
+        {
+          "nombre": "Plancha frontal",
+          "grupo_muscular": "abdomen",
+          "orden": 7,
+          "tecnica": "isometrico",
+          "series": [
+            { "tipo": "iso", "duracion": 45, "descanso": 45 },
+            { "tipo": "iso", "duracion": 45, "descanso": 45 }
+          ]
+        }
+      ]
+    }
+  ]
+}
