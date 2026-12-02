@@ -43,6 +43,7 @@ export default function ClientApp({ profile, onSignOut }: Props) {
   const [openFormType, setOpenFormType] = useState<FormLink | null>(null)
   const [openMetricAction, setOpenMetricAction] = useState<'weight' | 'perim' | 'photo' | 'steps' | null>(null)
   const [openDayId, setOpenDayId] = useState<string | null>(null)
+  const [immersive, setImmersive] = useState(false)
   const [messages, setMessages] = useState<NotificationItem[]>([])
   const [showNotif, setShowNotif] = useState(false)
   const [showSettings, setShowSettings] = useState(false)
@@ -162,7 +163,7 @@ export default function ClientApp({ profile, onSignOut }: Props) {
           <InstallPrompt />
           <NotifPrompt clientId={profile.id} />
           {cTab === 'perfil' && <Perfil profile={profile} onOpenForm={openForm} onOpenMetric={openMetric} onOpenWhatsApp={openWhatsApp} onAdherenceChange={refreshProfile} onOpenWorkout={showEntreno ? (dayId) => { setOpenDayId(dayId); setCTab('entreno') } : undefined} />}
-          {cTab === 'entreno' && showEntreno && <Entreno profile={profile} openDayId={openDayId} onConsumed={() => setOpenDayId(null)} />}
+          {cTab === 'entreno' && showEntreno && <Entreno profile={profile} openDayId={openDayId} onConsumed={() => setOpenDayId(null)} onImmersiveChange={setImmersive} />}
           {cTab === 'academia' && showAcademia && <Academia clientId={profile.id} />}
           {cTab === 'metricas' && <Metricas profile={profile} initialAction={openMetricAction} onConsumed={() => setOpenMetricAction(null)} />}
           {cTab === 'analisis' && <Analisis clientId={profile.id} />}
@@ -173,7 +174,8 @@ export default function ClientApp({ profile, onSignOut }: Props) {
           {cTab === 'documentos' && <Documentos clientId={profile.id} />}
         </div>
 
-        {/* bottom tab bar */}
+        {/* bottom tab bar (se oculta durante el entreno para vista limpia) */}
+        {!immersive && (
         <div
           style={{
             flex: 'none',
@@ -188,7 +190,7 @@ export default function ClientApp({ profile, onSignOut }: Props) {
           {tabs.map((t) => (
             <button
               key={t.key}
-              onClick={() => setCTab(t.key)}
+              onClick={() => { if (t.key !== 'entreno') setImmersive(false); setCTab(t.key) }}
               style={{ background: 'none', border: 'none', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, color: tabColor(t.key) }}
             >
               {t.icon}
@@ -196,6 +198,7 @@ export default function ClientApp({ profile, onSignOut }: Props) {
             </button>
           ))}
         </div>
+        )}
       </div>
 
       {showNotif && (

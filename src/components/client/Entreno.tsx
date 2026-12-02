@@ -74,7 +74,7 @@ function fmtMin(ms: number): string {
   return `${m} min`
 }
 
-export default function Entreno({ profile, openDayId, onConsumed }: { profile: Profile; openDayId: string | null; onConsumed: () => void }) {
+export default function Entreno({ profile, openDayId, onConsumed, onImmersiveChange }: { profile: Profile; openDayId: string | null; onConsumed: () => void; onImmersiveChange?: (v: boolean) => void }) {
   const clientId = profile.id
   const [routine, setRoutine] = useState<FullRoutine | null | undefined>(undefined)
   const [view, setView] = useState<View>('home')
@@ -85,6 +85,7 @@ export default function Entreno({ profile, openDayId, onConsumed }: { profile: P
   const [histEx, setHistEx] = useState<FullItem['exercise'] | null>(null)
   const [weekOffset, setWeekOffset] = useState(0)
   const [bi, setBi] = useState(0) // bloque actual en la sesión (vive aquí para no perderse al abrir el historial)
+  const [starting, setStarting] = useState<FullDay | null>(null)
   const [video, setVideo] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
 
@@ -118,8 +119,12 @@ export default function Entreno({ profile, openDayId, onConsumed }: { profile: P
     return m
   }, [routine])
 
+  // Modo inmersivo: en la sesión y pantallas asociadas se oculta la barra de la app.
+  useEffect(() => { onImmersiveChange?.(view === 'live' || view === 'done' || view === 'history' || !!starting) }, [view, starting, onImmersiveChange])
+
   const begin = async (d: FullDay) => {
     setErr(null)
+    setStarting(d) // animación de arranque
     try {
       const evs = await listEvents(clientId, today, today)
       const ev = evs.find((e) => e.type === 'entreno' && e.detail === d.id) ?? evs.find((e) => e.type === 'entreno' && e.program_id === routine?.id) ?? null
@@ -128,13 +133,30 @@ export default function Entreno({ profile, openDayId, onConsumed }: { profile: P
       setEvent(ev)
       setWorkout(w)
       setBi(0)
-      setView('live')
+      // Deja que la animación de "¡Vamos!" se vea un momento antes de entrar.
+      setTimeout(() => { setView('live'); setStarting(null) }, 750)
     } catch (e) {
+      setStarting(null)
       setErr(e instanceof Error ? e.message : 'No se pudo empezar el entreno.')
     }
   }
 
   if (routine === undefined) return <div style={{ fontSize: 12.5, color: mut(0.4), padding: 20 }}>Cargando tu rutina…</div>
+
+  // Splash de arranque de la sesión.
+  const startSplash = starting ? (
+    <div style={{ position: 'fixed', inset: 0, zIndex: 300, background: 'radial-gradient(120% 90% at 50% 20%, #2a0806 0%, #080808 60%)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+      <div className="start-splash" style={{ textAlign: 'center' }}>
+        <div style={{ fontSize: 12, letterSpacing: 3, color: colors.accent, fontWeight: 800 }}>¡VAMOS!</div>
+        <div style={{ fontSize: 30, fontWeight: 800, marginTop: 10, letterSpacing: -0.3 }}>{starting.name}</div>
+        <div style={{ fontSize: 13, color: mut(0.55), marginTop: 6 }}>{starting.items.length} ejercicios</div>
+        <div style={{ width: 160, height: 4, background: 'rgba(255,255,255,0.12)', borderRadius: 999, margin: '20px auto 0', overflow: 'hidden' }}>
+          <div className="start-bar" style={{ height: '100%', background: colors.accent, borderRadius: 999 }} />
+        </div>
+      </div>
+    </div>
+  ) : null
+
 
   if (routine === null) {
     return (
@@ -175,8 +197,19 @@ export default function Entreno({ profile, openDayId, onConsumed }: { profile: P
   }
 
   // ---------------- HOME ----------------
-  const todayDay = routine.days.find((d) => d.weekday === todayWd) ?? null
+  // Día de la semana efectivo de cada día de rutina: si la pauta no lo fijó,
+  // se reparten de lunes en adelante, para que siempre sean seleccionables.
+  const dayWeekday = (d: FullDay, idx: number) => (d.weekday != null ? d.weekday : Math.min(6, idx))
+  const daysByWeekday = routine.days.map((d, i) => ({ day: d, wd: dayWeekday(d, i) }))
+  const todayDay = daysByWeekday.find((x) => x.wd === todayWd)?.day ?? null
   const nextDay = todayDay ?? routine.days[0]
+  // Rango de semanas navegable: dentro del bloque (si hay fechas), si no ±8.
+  const planMonday0 = routine.starts_on ? isoAddDays(routine.starts_on, -weekdayOfISO(routine.starts_on)) : null
+  const thisMonday = isoAddDays(today, -todayWd)
+  const curPlanIdx = planMonday0 ? Math.round((new Date(thisMonday).getTime() - new Date(planMonday0).getTime()) / (7 * 86400000)) : 0
+  const minOffset = planMonday0 && routine.weeks ? -curPlanIdx : -8
+  const maxOffset = planMonday0 && routine.weeks ? (routine.weeks - 1) - curPlanIdx : 8
+  const goWeek = (delta: number) => setWeekOffset((w) => Math.max(minOffset, Math.min(maxOffset, w + delta)))
   // Lunes de la semana que se está viendo (0 = esta semana, se puede navegar).
   const viewMonday = isoAddDays(today, -todayWd + weekOffset * 7)
   const monday = viewMonday
@@ -188,19 +221,22 @@ export default function Entreno({ profile, openDayId, onConsumed }: { profile: P
 
   return (
     <div className="anim-fade">
+      {startSplash}
       <div style={{ fontSize: 11, letterSpacing: 1.5, color: mut(0.4), fontWeight: 600, textTransform: 'uppercase', marginBottom: 10, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{routine.name}</div>
       <WeekStrip
         monday={monday}
         today={today}
         weekLabel={weekOffset === 0 ? 'Esta semana' : weekN && routine.weeks ? `Semana ${weekN} del plan` : weekOffset > 0 ? `En ${weekOffset} semana${weekOffset > 1 ? 's' : ''}` : `Hace ${-weekOffset} semana${-weekOffset > 1 ? 's' : ''}`}
-        days={routine.days}
-        onPrev={() => setWeekOffset((w) => w - 1)}
-        onNext={() => setWeekOffset((w) => w + 1)}
+        days={daysByWeekday}
+        canPrev={weekOffset > minOffset}
+        canNext={weekOffset < maxOffset}
+        onPrev={() => goWeek(-1)}
+        onNext={() => goWeek(1)}
         onPickDay={(d) => begin(d)}
       />
 
       {nextDay && (
-        <div style={{ background: 'linear-gradient(160deg,#1f0603 0%,#111111 62%)', border: '1px solid rgba(219,24,9,0.35)', borderRadius: 20, padding: 18 }}>
+        <div style={{ background: 'linear-gradient(160deg,#1f0603 0%,#111111 62%)', border: '1px solid rgba(219,24,9,0.35)', borderRadius: 20, padding: 18, marginTop: 18 }}>
           <div style={{ fontSize: 10.5, letterSpacing: 1.8, color: colors.accent, fontWeight: 700 }}>{todayDay ? 'HOY' : 'PRÓXIMO'} · {fullDate(today).toUpperCase()}</div>
           <div style={{ fontSize: 24, fontWeight: 800, marginTop: 6, letterSpacing: -0.3 }}>{nextDay.name}</div>
           <div style={{ fontSize: 12, color: mut(0.6), marginTop: 4 }}>{nextDay.items.length} ejercicios{ssCount ? ` · ${ssCount} superserie${ssCount > 1 ? 's' : ''}` : ''}</div>
@@ -274,9 +310,9 @@ function Sparkline({ values }: { values: number[] }) {
   )
 }
 
-function WeekStrip({ monday, today, weekLabel, days, onPrev, onNext, onPickDay }: {
+function WeekStrip({ monday, today, weekLabel, days, canPrev, canNext, onPrev, onNext, onPickDay }: {
   monday: string; today: string; weekLabel: string
-  days: FullDay[]; onPrev: () => void; onNext: () => void; onPickDay: (d: FullDay) => void
+  days: { day: FullDay; wd: number }[]; canPrev: boolean; canNext: boolean; onPrev: () => void; onNext: () => void; onPickDay: (d: FullDay) => void
 }) {
   const start = useRef<{ x: number; y: number } | null>(null)
   const onTouchStart = (e: React.TouchEvent) => { const t = e.touches[0]; start.current = { x: t.clientX, y: t.clientY } }
@@ -287,7 +323,7 @@ function WeekStrip({ monday, today, weekLabel, days, onPrev, onNext, onPickDay }
     const dy = t.clientY - start.current.y
     start.current = null
     // Deslizar en horizontal (y poco en vertical): izquierda = siguiente, derecha = anterior.
-    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.5) { if (dx < 0) onNext(); else onPrev() }
+    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.5) { if (dx < 0 && canNext) onNext(); else if (dx > 0 && canPrev) onPrev() }
   }
   // Mes(es) que cubre la semana visible.
   const sunday = isoAddDays(monday, 6)
@@ -295,17 +331,17 @@ function WeekStrip({ monday, today, weekLabel, days, onPrev, onNext, onPickDay }
   return (
     <div style={{ background: colors.surface1, border: '1px solid rgba(255,255,255,0.06)', borderRadius: 16, padding: '12px 12px 14px' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10, padding: '0 2px' }}>
-        <button onClick={onPrev} aria-label="Semana anterior" style={{ background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', color: mut(0.7), cursor: 'pointer', fontSize: 16, fontWeight: 700, width: 30, height: 30, borderRadius: 999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0, flex: 'none' }}>‹</button>
+        <button onClick={onPrev} disabled={!canPrev} aria-label="Semana anterior" style={{ background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', color: canPrev ? mut(0.7) : mut(0.2), cursor: canPrev ? 'pointer' : 'default', fontSize: 16, fontWeight: 700, width: 30, height: 30, borderRadius: 999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0, flex: 'none' }}>‹</button>
         <div style={{ textAlign: 'center', flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: 13.5, fontWeight: 700, textTransform: 'capitalize' }}>{label}</div>
           <div style={{ fontSize: 10.5, fontWeight: 600, color: colors.accent, marginTop: 1 }}>{weekLabel}</div>
         </div>
-        <button onClick={onNext} aria-label="Semana siguiente" style={{ background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', color: mut(0.7), cursor: 'pointer', fontSize: 16, fontWeight: 700, width: 30, height: 30, borderRadius: 999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0, flex: 'none' }}>›</button>
+        <button onClick={onNext} disabled={!canNext} aria-label="Semana siguiente" style={{ background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', color: canNext ? mut(0.7) : mut(0.2), cursor: canNext ? 'pointer' : 'default', fontSize: 16, fontWeight: 700, width: 30, height: 30, borderRadius: 999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0, flex: 'none' }}>›</button>
       </div>
       <div onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 5, touchAction: 'pan-y' }}>
         {DOW.map((dw, i) => {
           const date = isoAddDays(monday, i)
-          const d = days.find((x) => x.weekday === i)
+          const d = days.find((x) => x.wd === i)?.day
           const isToday = date === today
           const content = (
             <>

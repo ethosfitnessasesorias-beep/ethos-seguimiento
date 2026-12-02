@@ -188,3 +188,21 @@ select:focus {
   .anim-pop, .anim-fade, .anim-up, .anim-pr, .anim-skeleton, .confetti { animation: none !important; }
   .ring-fill, .acc-body, .tap { transition: none !important; }
 }
+
+/* Splash al iniciar un entreno. */
+@keyframes start-splash {
+  0% { opacity: 0; transform: scale(0.8); }
+  25% { opacity: 1; transform: scale(1); }
+  75% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.06); }
+}
+@keyframes start-bar {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+.start-splash { animation: start-splash 0.75s ease-in-out both; }
+.start-bar { transform-origin: left; animation: start-bar 0.75s ease-out both; }
+@media (prefers-reduced-motion: reduce) {
+  .start-splash { animation: fade-in 0.2s both; }
+  .start-bar { animation: none; }
+}
