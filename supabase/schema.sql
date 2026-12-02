@@ -801,3 +801,11 @@ alter table public.client_logs add column if not exists archived boolean not nul
 alter table public.client_logs add column if not exists archived_at timestamptz;
 create index if not exists client_logs_active_idx
   on public.client_logs (client_id, archived, log_date desc);
+
+-- ============================================================
+--  v35 · Modo pruebas (desarrollo oculto)
+--  Las cuentas con beta = true ven las funciones que todavía se
+--  están construyendo. Para el resto de clientes la app no cambia
+--  en absoluto. El entrenador siempre las ve.
+-- ============================================================
+alter table public.profiles add column if not exists beta boolean not null default false;

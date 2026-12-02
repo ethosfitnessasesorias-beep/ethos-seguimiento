@@ -34,10 +34,17 @@ export interface Profile {
   pay_every_months: number | null // cada cuántos meses se cobra
   pay_next_date: string | null // fecha del próximo cobro
   last_physique_review: string | null // última valoración de cambio físico
+  beta: boolean | null // cuenta de pruebas: ve las funciones en desarrollo
   created_at: string
 }
 
 export type ClientStatus = 'active' | 'inactive'
+
+/** Activa o desactiva el modo pruebas de una cuenta. */
+export async function setBeta(id: string, beta: boolean): Promise<void> {
+  const { error } = await supabase.from('profiles').update({ beta }).eq('id', id)
+  if (error) throw error
+}
 
 export interface WeightLog {
   id: string

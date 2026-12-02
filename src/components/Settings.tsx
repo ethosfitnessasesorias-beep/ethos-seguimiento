@@ -5,8 +5,9 @@ import { useAuth } from '../lib/auth'
 import { updateProfile, type Profile } from '../lib/db'
 import { disablePush, enablePush, notificationPermission } from '../lib/push'
 import StoragePanel from './trainer/StoragePanel'
+import BetaPanel from './trainer/BetaPanel'
 
-const APP_VERSION = '7.2'
+const APP_VERSION = '7.3'
 
 interface Props {
   profile: Profile
@@ -47,6 +48,7 @@ export default function Settings({ profile, onClose, onSignOut }: Props) {
         {isClient && <MyDataSection profile={profile} onSaved={refreshProfile} />}
         {isClient && <NotificationsSection clientId={profile.id} />}
         <PasswordSection />
+        {!isClient && <BetaPanel />}
         {!isClient && <StoragePanel />}
 
         {/* cerrar sesión */}
