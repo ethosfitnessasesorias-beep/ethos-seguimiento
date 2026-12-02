@@ -505,7 +505,7 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
   return (
     <div className="anim-fade" style={{ paddingBottom: 4 }}>
       {/* cabecera fija: salir, bloque, RIR/RPE */}
-      <div style={{ position: 'sticky', top: 0, zIndex: 20, margin: '0 -18px', padding: '6px 18px 8px', background: 'rgba(8,8,8,0.9)', backdropFilter: 'blur(10px)', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+      <div style={{ position: 'sticky', top: 0, zIndex: 20, margin: '0 -18px', padding: 'max(10px, env(safe-area-inset-top)) 18px 8px', background: 'rgba(8,8,8,0.9)', backdropFilter: 'blur(10px)', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
           <button onClick={onExit} style={{ background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', color: colors.text, fontFamily: 'inherit', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', padding: '7px 13px', borderRadius: 999 }}>‹ Salir</button>
           <div style={{ fontSize: 10.5, letterSpacing: 1.8, color: colors.accent, fontWeight: 700, whiteSpace: 'nowrap' }}>BLOQUE {safeBi + 1} DE {blocks.length}</div>
@@ -877,7 +877,7 @@ function ExerciseHistory({ clientId, exercise, onBack }: { clientId: string; exe
 
   return (
     <div className="anim-fade">
-      <div style={{ position: 'sticky', top: 0, zIndex: 20, margin: '0 -18px 4px', padding: '6px 18px 8px', background: 'rgba(8,8,8,0.9)', backdropFilter: 'blur(10px)', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
+      <div style={{ position: 'sticky', top: 0, zIndex: 20, margin: '0 -18px 4px', padding: 'max(10px, env(safe-area-inset-top)) 18px 8px', background: 'rgba(8,8,8,0.9)', backdropFilter: 'blur(10px)', borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
         <button onClick={onBack} style={{ display: 'flex', alignItems: 'center', gap: 5, background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', color: colors.text, fontFamily: 'inherit', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', padding: '7px 13px', borderRadius: 999 }}>‹ Volver al entreno</button>
       </div>
       <div style={{ fontSize: 21, fontWeight: 800, lineHeight: 1.2 }}>{exercise.name}</div>

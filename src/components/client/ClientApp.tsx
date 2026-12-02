@@ -113,7 +113,8 @@ export default function ClientApp({ profile, onSignOut }: Props) {
           position: 'relative',
         }}
       >
-        {/* header */}
+        {/* header (se oculta durante el entreno para vista limpia) */}
+        {!immersive && (
         <div
           style={{
             flex: 'none',
@@ -152,8 +153,10 @@ export default function ClientApp({ profile, onSignOut }: Props) {
           </div>
         </div>
 
+        )}
+
         {/* scroll body */}
-        <div className="om-scroll" style={{ flex: 1, overflowY: 'auto', padding: '4px 18px 26px' }}>
+        <div className="om-scroll" style={{ flex: 1, overflowY: 'auto', padding: immersive ? '0 18px 0' : '4px 18px 26px' }}>
           <InstallPrompt />
           <NotifPrompt clientId={profile.id} />
           {cTab === 'perfil' && <Perfil profile={profile} onOpenForm={openForm} onOpenMetric={openMetric} onOpenWhatsApp={openWhatsApp} onAdherenceChange={refreshProfile} onOpenWorkout={showEntreno ? (dayId) => { setOpenDayId(dayId); setCTab('entreno') } : undefined} />}

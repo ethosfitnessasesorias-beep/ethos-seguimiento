@@ -20,6 +20,7 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
   const [dayIdx, setDayIdx] = useState(0)
   const [loading, setLoading] = useState(true)
   const [editItem, setEditItem] = useState<string | null>(null)
+  const [openMonth, setOpenMonth] = useState<string | null>(null)
   const [intMode, setIntMode] = useState<'rir' | 'rpe'>('rir')
   const [savingSet, setSavingSet] = useState(false)
 
@@ -104,6 +105,15 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
 
   if (loading) return <div style={{ fontSize: 13, color: mut(0.4), padding: 20 }}>Cargando entrenamientos…</div>
 
+  // Sesiones agrupadas por mes (YYYY-MM), más reciente primero.
+  const monthGroups: [string, WorkoutLog[]][] = (() => {
+    const mm = new Map<string, WorkoutLog[]>()
+    for (const w of workouts) { const k = w.log_date.slice(0, 7); if (!mm.has(k)) mm.set(k, []); mm.get(k)!.push(w) }
+    return Array.from(mm.entries())
+  })()
+  const thisMonthKey = new Date().toISOString().slice(0, 7)
+  const thisMonthCount = workouts.filter((w) => w.log_date.slice(0, 7) === thisMonthKey).length
+
   const day = full?.days[dayIdx]
   const exNames = new Map<string, string>()
   full?.days.forEach((d) => d.items.forEach((i) => { if (i.exercise_id) exNames.set(i.exercise_id, i.exercise?.name ?? i.raw_name) }))
@@ -175,46 +185,65 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
           )}
         </div>
 
-        {/* sesiones */}
+        {/* sesiones (agrupadas por mes, plegables) */}
         <div style={{ ...card, padding: 20 }}>
-          <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 4 }}>Sesiones registradas</div>
-          <div style={{ fontSize: 12, color: mut(0.5), marginBottom: 12 }}>Lo que el cliente ha anotado en cada entreno. Toca una para ver las series.</div>
+          <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+            <div style={{ fontSize: 15, fontWeight: 700 }}>Sesiones registradas</div>
+            <div style={{ fontSize: 11.5, color: mut(0.5) }}>{thisMonthCount} este mes · {workouts.length} en total</div>
+          </div>
+          <div style={{ fontSize: 12, color: mut(0.5), margin: '4px 0 12px' }}>Agrupadas por mes. Toca un mes y luego una sesión para ver las series.</div>
           {workouts.length === 0 && <div style={{ fontSize: 12.5, color: mut(0.4), padding: '14px 0' }}>Todavía no ha registrado ningún entreno.</div>}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {workouts.map((w) => {
-              const dayName = full?.days.find((d) => d.id === w.day_id)?.name ?? 'Entreno'
-              const open = openW === w.id
-              const ls = logs.get(w.id) ?? []
-              const done = ls.filter((l) => l.done)
-              const vol = done.reduce((s, l) => s + Number(l.weight ?? 0) * Number(l.reps ?? 0), 0)
-              const byEx = new Map<string, SetLog[]>()
-              for (const l of done) { const k = l.exercise_id ?? l.item_id ?? '?'; if (!byEx.has(k)) byEx.set(k, []); byEx.get(k)!.push(l) }
-              const dur = w.started_at && w.finished_at ? Math.round((new Date(w.finished_at).getTime() - new Date(w.started_at).getTime()) / 60000) : null
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {monthGroups.map(([mk, mWorkouts], gi) => {
+              const monthOpen = openMonth === mk || (openMonth === null && gi === 0)
               return (
-                <div key={w.id} style={{ background: colors.surface2, borderRadius: 12, overflow: 'hidden' }}>
-                  <button onClick={() => toggleW(w)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 12, padding: '11px 14px', background: 'none', border: 'none', color: colors.text, fontFamily: 'inherit', cursor: 'pointer', textAlign: 'left' }}>
-                    <span style={{ width: 9, height: 9, borderRadius: '50%', background: w.finished_at ? colors.green : colors.amber, flex: 'none' }} />
-                    <div style={{ flex: 1, minWidth: 0 }}>
-                      <div style={{ fontSize: 13, fontWeight: 700 }}>{dayName} <span style={{ color: mut(0.45), fontWeight: 500 }}>· {fullDate(w.log_date)}</span></div>
-                      <div style={{ fontSize: 11, color: mut(0.45), marginTop: 2 }}>{w.finished_at ? `Completado${dur ? ` · ${dur} min` : ''}` : 'Sin terminar'}{w.notes ? ` · “${w.notes.split('\n')[0]}”` : ''}</div>
-                    </div>
-                    <span style={{ color: mut(0.4), fontSize: 12 }}>{open ? '▴' : '▾'}</span>
+                <div key={mk}>
+                  <button onClick={() => setOpenMonth(monthOpen ? '__none__' : mk)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 8, background: 'none', border: 'none', color: mut(0.7), fontFamily: 'inherit', cursor: 'pointer', padding: '4px 2px', textAlign: 'left' }}>
+                    <span style={{ fontSize: 11, color: mut(0.4) }}>{monthOpen ? '▾' : '▸'}</span>
+                    <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'capitalize', flex: 1 }}>{monthName(mk)}</span>
+                    <span style={{ fontSize: 11, fontWeight: 700, color: '#fff', background: colors.surface2, borderRadius: 999, padding: '2px 9px' }}>{mWorkouts.length}</span>
                   </button>
-                  {open && (
-                    <div style={{ padding: '0 14px 12px' }}>
-                      {ls.length === 0 ? <div style={{ fontSize: 12, color: mut(0.4) }}>Cargando…</div> : (
-                        <>
-                          <div style={{ fontSize: 11.5, color: mut(0.55), marginBottom: 8 }}>{done.length} series · {vol >= 1000 ? `${(vol / 1000).toFixed(1)} t` : `${Math.round(vol)} kg`} de volumen</div>
-                          {Array.from(byEx.entries()).map(([k, sets]) => (
-                            <div key={k} style={{ fontSize: 12, padding: '6px 0', borderTop: '1px solid rgba(255,255,255,0.05)' }}>
-                              <span style={{ fontWeight: 600 }}>{exNames.get(k) ?? 'Ejercicio'}</span>
-                              <span style={{ color: mut(0.6) }}> · {sets.sort((a, b) => a.position - b.position).map((s) => `${s.weight ?? '—'}×${s.reps ?? (s.duration_s ? `${s.duration_s}s` : '—')}${s.rir != null ? ` @${s.rir}` : s.rpe != null ? ` RPE${s.rpe}` : ''}`).join(' · ')}</span>
-                              {sets.find((s) => s.detail?.note) && <div style={{ fontSize: 11, color: mut(0.5), fontStyle: 'italic', marginTop: 2 }}>“{sets.find((s) => s.detail?.note)!.detail.note}”</div>}
-                            </div>
-                          ))}
-                          {w.notes && <div style={{ fontSize: 12, color: mut(0.6), marginTop: 8, whiteSpace: 'pre-wrap' }}>{w.notes}</div>}
-                        </>
-                      )}
+                  {monthOpen && (
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 6 }}>
+                      {mWorkouts.map((w) => {
+                        const dayName = full?.days.find((d) => d.id === w.day_id)?.name ?? 'Entreno'
+                        const open = openW === w.id
+                        const ls = logs.get(w.id) ?? []
+                        const done = ls.filter((l) => l.done)
+                        const vol = done.reduce((s2, l) => s2 + Number(l.weight ?? 0) * Number(l.reps ?? 0), 0)
+                        const byEx = new Map<string, SetLog[]>()
+                        for (const l of done) { const k = l.exercise_id ?? l.item_id ?? '?'; if (!byEx.has(k)) byEx.set(k, []); byEx.get(k)!.push(l) }
+                        const dur = w.started_at && w.finished_at ? Math.round((new Date(w.finished_at).getTime() - new Date(w.started_at).getTime()) / 60000) : null
+                        return (
+                          <div key={w.id} style={{ background: colors.surface2, borderRadius: 12, overflow: 'hidden' }}>
+                            <button onClick={() => toggleW(w)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 12, padding: '11px 14px', background: 'none', border: 'none', color: colors.text, fontFamily: 'inherit', cursor: 'pointer', textAlign: 'left' }}>
+                              <span style={{ width: 9, height: 9, borderRadius: '50%', background: w.finished_at ? colors.green : colors.amber, flex: 'none' }} />
+                              <div style={{ flex: 1, minWidth: 0 }}>
+                                <div style={{ fontSize: 13, fontWeight: 700 }}>{dayName} <span style={{ color: mut(0.45), fontWeight: 500 }}>· {fullDate(w.log_date)}</span></div>
+                                <div style={{ fontSize: 11, color: mut(0.45), marginTop: 2 }}>{w.finished_at ? `Completado${dur ? ` · ${dur} min` : ''}` : 'Sin terminar'}{w.notes ? ` · “${w.notes.split('\n')[0]}”` : ''}</div>
+                              </div>
+                              <span style={{ color: mut(0.4), fontSize: 12 }}>{open ? '▴' : '▾'}</span>
+                            </button>
+                            {open && (
+                              <div style={{ padding: '0 14px 12px' }}>
+                                {ls.length === 0 ? <div style={{ fontSize: 12, color: mut(0.4) }}>Cargando…</div> : (
+                                  <>
+                                    <div style={{ fontSize: 11.5, color: mut(0.55), marginBottom: 8 }}>{done.length} series · {vol >= 1000 ? `${(vol / 1000).toFixed(1)} t` : `${Math.round(vol)} kg`} de volumen</div>
+                                    {Array.from(byEx.entries()).map(([k, sets]) => (
+                                      <div key={k} style={{ fontSize: 12, padding: '6px 0', borderTop: '1px solid rgba(255,255,255,0.05)' }}>
+                                        <span style={{ fontWeight: 600 }}>{exNames.get(k) ?? 'Ejercicio'}</span>
+                                        <span style={{ color: mut(0.6) }}> · {sets.sort((a, b) => a.position - b.position).map((s2) => `${s2.weight ?? '—'}×${s2.reps ?? (s2.duration_s ? `${s2.duration_s}s` : '—')}${s2.rir != null ? ` @${s2.rir}` : s2.rpe != null ? ` RPE${s2.rpe}` : ''}`).join(' · ')}</span>
+                                        {sets.find((s2) => s2.detail?.note) && <div style={{ fontSize: 11, color: mut(0.5), fontStyle: 'italic', marginTop: 2 }}>“{sets.find((s2) => s2.detail?.note)!.detail.note}”</div>}
+                                      </div>
+                                    ))}
+                                    {w.notes && <div style={{ fontSize: 12, color: mut(0.6), marginTop: 8, whiteSpace: 'pre-wrap' }}>{w.notes}</div>}
+                                  </>
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        )
+                      })}
                     </div>
                   )}
                 </div>
@@ -247,4 +276,10 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
       </div>
     </div>
   )
+}
+
+function monthName(key: string): string {
+  const M = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre']
+  const [y, m] = key.split('-').map(Number)
+  return `${M[m - 1]} ${y}`
 }
