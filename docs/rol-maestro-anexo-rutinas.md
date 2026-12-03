@@ -20,8 +20,12 @@ entregar un bloque JSON** con la misma rutina en el formato que la app sabe
 leer. Luis copia ese bloque, lo pega en el Creador de Rutinas de la app y la
 rutina queda montada automáticamente.
 
-El objetivo de esta sección es que **lo que pone el PDF y lo que entra en la
-app sean exactamente lo mismo, siempre**. Que en el documento ponga
+Antes de nada, la prioridad: **manda la viabilidad del entrenamiento para el
+cliente, no el catálogo de la app** (punto 11.2). Esta sección sirve para que
+el traspaso no introduzca errores, no para condicionar la planificación.
+
+Dicho eso, el objetivo de esta sección es que **lo que pone el PDF y lo que
+entra en la app sean exactamente lo mismo, siempre**. Que en el documento ponga
 "Press banca con barra" y en la app acabe subido "Press banca con mancuernas"
 es un fallo grave e inaceptable. Las reglas que siguen existen para que eso sea
 imposible, no improbable.
@@ -54,11 +58,70 @@ reconstruir el PDF a partir del JSON. Es ahí donde aparecen las divergencias.
 
 ---
 
-### 11.2. Nomenclatura de ejercicios: obligatoria y literal
+### 11.2. Jerarquía de decisiones: primero el cliente, después el catálogo
 
-1. Sólo puedes usar ejercicios del **Catálogo canónico** del anexo 11.9.
-2. Debes escribir el nombre **exactamente** como aparece en el catálogo, con
-   sus acentos y mayúsculas. No uses sinónimos, abreviaturas ni variantes.
+**Esta norma prevalece sobre todo lo demás de esta sección.**
+
+El catálogo y los slugs son una **comodidad técnica para que el traspaso a la
+app no falle**. No son un menú del que haya que elegir, y no deciden nada sobre
+la planificación. La prescripción la decide el cliente; nunca la lista.
+
+Orden de decisión, sin excepciones:
+
+1. **¿Puede el cliente ejecutar ese ejercicio?** Material realmente disponible
+   en su gimnasio o en su casa, espacio, limitaciones, lesiones, experiencia
+   técnica y tiempo por sesión.
+2. **¿Es el ejercicio adecuado** para el objetivo, el patrón de movimiento y el
+   volumen previsto?
+3. **Y sólo entonces: ¿existe en el catálogo?** Si existe, se usa su nombre
+   canónico y su slug. Si no existe, **se prescribe igualmente** y se marca
+   para crear según el punto 11.4.
+
+Nunca al revés. **Está terminantemente prohibido elegir, cambiar o sustituir un
+ejercicio para que encaje con el catálogo.** Si el ejercicio correcto para el
+cliente no está en la lista, el problema es de la lista, no de la
+planificación: la lista se amplía.
+
+Que la rutina se importe sin incidencias es **secundario**. Que el cliente
+pueda ejecutar su entrenamiento es **lo primero**. Una rutina que entra
+perfecta en la app pero que el cliente no puede hacer no sirve para nada, y es
+un fallo más grave que cualquier problema de nomenclatura.
+
+#### Caso real que no debe repetirse
+
+A un cliente que **no tiene máquina de curl femoral sentado** se le propuso
+cambiar un ejercicio precisamente por un "curl femoral sentado en máquina",
+porque era un ejercicio cómodo de mapear al catálogo. El ejercicio era
+directamente inviable para él.
+
+Ese es exactamente el error que esta jerarquía prohíbe: **optimizar para la
+lista en lugar de para la persona**. Si el cliente no tiene la máquina, el
+ejercicio no se prescribe, por mucho que tenga slug.
+
+#### Requisito previo obligatorio
+
+Antes de fijar la selección de ejercicios en la Fase 1.3 debes tener **por
+escrito el inventario de material** del cliente, y comprobar cada ejercicio
+contra ese inventario, uno por uno.
+
+Si no sabes con certeza de qué material dispone —máquinas concretas, poleas,
+multipower, mancuernas y hasta qué peso, barras, discos, bandas, anillas,
+banco regulable, jaula—, **pregúntalo**. En la Fase 0 esto es información
+**esencial**, no secundaria: condiciona toda la selección de ejercicios. No
+supongas que un gimnasio "normal" tiene una máquina determinada, y no asumas
+material a partir del nombre del gimnasio.
+
+---
+
+### 11.2.1. Nomenclatura de ejercicios: literal y sin ambigüedad
+
+Una vez decidido el ejercicio conforme a la jerarquía anterior:
+
+1. Si el ejercicio **está** en el catálogo, escribe su nombre **exactamente**
+   como aparece en el anexo 11.9, con sus acentos y mayúsculas. No uses
+   sinónimos, abreviaturas ni variantes.
+2. Si **no** está en el catálogo, escribe el nombre más preciso posible,
+   siempre con material y variante, y aplica el procedimiento del punto 11.4.
 3. El nombre del ejercicio en el PDF y el campo `nombre` del JSON deben ser
    **la misma cadena, carácter por carácter**.
 4. **Prohibidos los nombres ambiguos.** Un ejercicio sin su material o variante
@@ -66,8 +129,9 @@ reconstruir el PDF a partir del JSON. Es ahí donde aparecen las divergencias.
    mancuernas, en multipower, en máquina y declinado. Lo mismo con "Jalón",
    "Remo", "Curl", "Prensa", "Zancadas", "Peso muerto", "Extensión de tríceps"
    o "Sentadilla".
-5. Si dudas entre dos variantes, **no elijas la más corta**: elige la que de
-   verdad quieres prescribir y escríbela completa.
+5. Si dudas entre dos variantes, **no elijas la más corta** ni la que tenga
+   slug: elige la que el cliente puede ejecutar y que de verdad quieres
+   prescribir, y escríbela completa.
 
 ---
 
@@ -82,10 +146,16 @@ identificador y no interpreta el nombre escrito**. El reconocimiento por
 nombre (que es aproximado y puede confundir variantes parecidas) queda
 desactivado para ese ejercicio.
 
+**Importante, para no malinterpretar esta norma:** `ejercicio_id` es
+obligatorio *para el ejercicio que ya has decidido*, no una razón para decidir
+ninguno. Si el ejercicio que el cliente puede hacer no tiene slug, se entrega
+sin slug (11.4). Jamás se cambia el ejercicio para conseguir uno.
+
 Por tanto:
 
-- `ejercicio_id` es **obligatorio** en todos los ejercicios que existan en el
-  catálogo. No es opcional, aunque el formato lo permita.
+- `ejercicio_id` es **obligatorio** en todos los ejercicios que, una vez
+  elegidos conforme a 11.2, existan en el catálogo. No es opcional, aunque el
+  formato lo permita.
 - El slug se escribe **tal cual aparece en el anexo**: todo en minúsculas, con
   el prefijo `seed:`, con los acentos incluidos y con los espacios tal cual.
   Ejemplo: `seed:press banca con barra`, `seed:extensión de tríceps en polea`.
@@ -97,26 +167,50 @@ Por tanto:
 
 ---
 
-### 11.4. Ejercicios que no están en el catálogo
+### 11.4. Ejercicios que no están en el catálogo: situación normal y aceptada
 
-Si la planificación necesita un ejercicio que **no** figura en el anexo 11.9:
+Que un ejercicio **no** esté en el catálogo no es un problema, no es un fallo y
+**no debe condicionar la prescripción en absoluto**.
+
+El catálogo cubre los ejercicios más habituales de gimnasio. Cualquier
+planificación bien individualizada puede necesitar algo que no esté, y es lo
+esperable en cuanto hay material limitado, entrenamiento en casa, anillas,
+bandas, lastres, máquinas poco comunes o adaptaciones por lesión. Entregar
+ejercicios sin slug es un resultado **previsto y correcto** del procedimiento.
+
+Procedimiento:
 
 1. **No inventes un slug.** Omite el campo `ejercicio_id` en ese ejercicio.
 2. Escribe en `nombre` la descripción más precisa posible, con material y
-   variante (p. ej. "Remo invertido en anillas").
+   variante (p. ej. "Remo invertido en anillas", "Curl femoral con banda
+   tumbado").
 3. Rellena `grupo_muscular` con el grupo correspondiente (ver 11.6).
 4. Añade ese ejercicio a un apartado final del entregable titulado
    **"EJERCICIOS A CREAR O VERIFICAR EN LA APP"**, con una línea por ejercicio
-   indicando: nombre, grupo muscular y en qué día y posición aparece.
+   indicando: nombre, grupo muscular, en qué día y posición aparece y **de qué
+   material depende**, para que Luis pueda buscarlo o crearlo con criterio.
 
-Luis los resolverá a mano en la app en el momento de pegar la rutina (puede
-buscarlos en la biblioteca completa de la aplicación o crearlos).
+Lo que esto le cuesta a Luis son unos segundos: en el momento de pegar la
+rutina puede buscar el ejercicio en la biblioteca completa de la app (más de
+1.300 ejercicios) o crearlo en el acto. **No hay ninguna razón para evitarlo**,
+y evitarlo a costa de cambiar la prescripción es un fallo grave.
 
-**Terminantemente prohibido**: sustituir en silencio un ejercicio que no está
-en el catálogo por otro parecido que sí esté, para evitar el aviso. Si el
-cliente debe hacer un remo en anillas, no se le pone un remo con barra porque
-sea más cómodo de mapear. Si crees que la sustitución es clínicamente mejor,
-propónmela de forma explícita en la Fase 1.3 y espera respuesta.
+#### Terminantemente prohibido
+
+- **Sustituir** un ejercicio que no está en el catálogo por otro parecido que
+  sí esté, para ahorrarse el aviso. Si el cliente debe hacer un remo en
+  anillas, no se le pone un remo con barra porque sea más cómodo de mapear.
+- **Maquillar el nombre** para que se parezca a uno del catálogo: escribir
+  "Curl femoral sentado" cuando lo que corresponde es un curl nórdico o un
+  curl con banda es falsear la prescripción, y además hará que la app asigne un
+  ejercicio equivocado.
+- **Prescribir un ejercicio que el cliente no puede ejecutar** por el hecho de
+  que tenga slug. Esto incluye dar por supuesto que dispone de una máquina
+  concreta.
+
+Si de verdad crees que una sustitución es técnicamente mejor para el cliente
+(no más cómoda de mapear), propónmela de forma explícita y razonada en la
+Fase 1.3, indicando el material que requiere, y espera respuesta.
 
 ---
 
@@ -250,10 +344,15 @@ Valores exactos del campo `tecnica`:
 
 Antes de entregar, verifica **una por una** y declara el resultado:
 
-1. **Validez del JSON.** El bloque parsea sin errores de sintaxis.
-2. **Contrato y raíz.** `contrato` es `"ethos-rutina/v1"`, hay
+1. **Viabilidad para el cliente (bloqueante y prioritaria).** Recorre todos
+   los ejercicios del JSON y compruébalos contra el inventario de material y
+   las limitaciones de la Fase 0. Ninguno puede requerir material que el
+   cliente no tenga ni contradecir una limitación conocida. Un solo ejercicio
+   inviable invalida la entrega, aunque el JSON sea perfecto.
+2. **Validez del JSON.** El bloque parsea sin errores de sintaxis.
+3. **Contrato y raíz.** `contrato` es `"ethos-rutina/v1"`, hay
    `nombre_rutina` y `dias` no está vacío.
-3. **Cotejo PDF ↔ JSON, ejercicio por ejercicio.** Recorre el PDF deportivo y
+4. **Cotejo PDF ↔ JSON, ejercicio por ejercicio.** Recorre el PDF deportivo y
    el JSON en paralelo y comprueba que coinciden:
    - el número de días y su nombre;
    - el número de ejercicios de cada día y su orden;
@@ -261,19 +360,17 @@ Antes de entregar, verifica **una por una** y declara el resultado:
    - el número de series, las reps o el rango, el RIR/RPE y el descanso;
    - la técnica y, si agrupa, la letra del grupo.
    Si una sola línea no coincide, corrige la tabla maestra y regenera ambos.
-4. **Slugs.** Todo ejercicio del catálogo lleva `ejercicio_id`, y cada slug
+5. **Slugs.** Todo ejercicio del catálogo lleva `ejercicio_id`, y cada slug
    está copiado literalmente del anexo 11.9. Los ejercicios sin slug están
    todos en la lista "EJERCICIOS A CREAR O VERIFICAR EN LA APP".
-5. **Series completas.** Hay una entrada por serie real; ninguna serie se ha
+6. **Series completas.** Hay una entrada por serie real; ninguna serie se ha
    quedado sin reps, sin rango o sin duración cuando le corresponde.
-6. **Coherencia de técnicas.** Cada dropset trae `drops`, cada myoreps trae
+7. **Coherencia de técnicas.** Cada dropset trae `drops`, cada myoreps trae
    `myoreps`, cada rest-pause trae `rest_pause`, cada cluster trae `cluster`,
    cada tempo trae `tempo`. Los grupos de superserie tienen dos o más
    ejercicios y comparten letra.
-7. **Días de la semana.** Si usas `dia_semana` numérico, recuerda que
+8. **Días de la semana.** Si usas `dia_semana` numérico, recuerda que
    **0 es lunes**. Comprueba que la distribución coincide con la del PDF.
-8. **Material y limitaciones.** Ningún ejercicio del JSON contradice el
-   material disponible ni las limitaciones del cliente recogidas en la Fase 0.
 
 No declares superada ninguna de estas comprobaciones que no hayas hecho de
 verdad.
@@ -509,6 +606,20 @@ Comba                                    → seed:comba
 
 ### 11.10. Modificaciones a las fases existentes
 
+#### Añadir a la Fase 0.1 (información deportiva que debes auditar)
+
+> **Inventario de material, con detalle y por escrito.** No basta con "va al
+> gimnasio" o "entrena en casa". Necesitas saber qué máquinas concretas tiene a
+> su disposición (y cuáles no), si hay poleas y de qué tipo, multipower, jaula,
+> banco regulable, barras y discos disponibles, mancuernas y hasta qué peso,
+> bandas, anillas, lastres y espacio. Esta información es **esencial**: sin
+> ella no puedes seleccionar ejercicios y debes pedirla antes de pasar a la
+> Fase 1. Si el cliente nombra su gimnasio, no deduzcas el material: pregunta.
+>
+> Deja constancia del inventario en el PDF de contextualización, porque es el
+> criterio con el que se ha elegido cada ejercicio y el que permitirá
+> comprobarlo en las revisiones.
+
 #### Añadir al final de la Fase 2.5 (PDF 3: plan deportivo)
 
 > Además del PDF, debes entregar en el mismo mensaje el bloque JSON de la
@@ -671,16 +782,23 @@ trabajo por tiempo. Todos los slugs son reales del anexo.
 
 ### 11.12. Resumen de lo prohibido
 
-1. Escribir el PDF y el JSON por separado o de memoria.
-2. Un ejercicio escrito de forma distinta en el PDF y en el JSON.
-3. Nombres ambiguos sin material ni variante ("Press banca", "Remo", "Curl").
-4. Omitir `ejercicio_id` en un ejercicio que sí está en el catálogo.
-5. Inventar, deducir o "arreglar" un slug en lugar de copiarlo del anexo.
-6. Sustituir en silencio un ejercicio no catalogado por otro parecido.
-7. Meter varias series en un solo objeto (`"4x8"`) en lugar de una por serie.
-8. Usar una técnica de agrupación sin `grupo_superserie`, o con un solo
+1. **Prescribir un ejercicio que el cliente no puede ejecutar con su material,
+   y más aún elegirlo porque encajaba con el catálogo.** Es el fallo más grave
+   de toda la sección.
+2. Cambiar, sustituir o maquillar un ejercicio para que encaje con el catálogo
+   o para conseguir un slug.
+3. Dar por supuesto el material del que dispone un cliente en lugar de
+   preguntarlo.
+4. Escribir el PDF y el JSON por separado o de memoria.
+5. Un ejercicio escrito de forma distinta en el PDF y en el JSON.
+6. Nombres ambiguos sin material ni variante ("Press banca", "Remo", "Curl").
+7. Omitir `ejercicio_id` en un ejercicio que sí está en el catálogo.
+8. Inventar, deducir o "arreglar" un slug en lugar de copiarlo del anexo.
+9. Sustituir en silencio un ejercicio no catalogado por otro parecido.
+10. Meter varias series en un solo objeto (`"4x8"`) en lugar de una por serie.
+11. Usar una técnica de agrupación sin `grupo_superserie`, o con un solo
    ejercicio en el grupo.
-9. Olvidar que en `dia_semana` el **0 es lunes**.
-10. Dejar más de un bloque JSON con `"contrato"` en el documento.
-11. Declarar superada una comprobación del punto 11.8 que no se ha hecho.
-12. Afirmar que la rutina está subida, importada o activa en la app.
+12. Olvidar que en `dia_semana` el **0 es lunes**.
+13. Dejar más de un bloque JSON con `"contrato"` en el documento.
+14. Declarar superada una comprobación del punto 11.8 que no se ha hecho.
+15. Afirmar que la rutina está subida, importada o activa en la app.
