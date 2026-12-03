@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
 import { colors, mut } from './theme'
 import { useAuth } from './lib/auth'
-import { upsertProfile } from './lib/db'
 import Login from './screens/Login'
 import Invitacion from './screens/Invitacion'
 import ResetPassword from './screens/ResetPassword'
@@ -87,43 +86,21 @@ function Splash() {
   )
 }
 
-// Pantalla de rescate: hay cuenta pero falta la ficha (siempre como cliente).
-function ProfileSetup({ userId, email, onDone }: { userId: string; email: string | null; onDone: () => Promise<void> }) {
-  const [name, setName] = useState('')
-  const [busy, setBusy] = useState(false)
+// Hay cuenta pero no hay ficha: la cuenta no ha entrado con invitación (o el
+// alta se quedó a medias). Nadie puede crearse una ficha por su cuenta; sólo
+// se entra con el enlace que manda el entrenador.
+function ProfileSetup({ email }: { userId: string; email: string | null; onDone: () => Promise<void> }) {
   const { signOut } = useAuth()
-
-  const save = async () => {
-    setBusy(true)
-    try {
-      await upsertProfile({ id: userId, role: 'client', full_name: name.trim() || null, email })
-      await onDone()
-    } finally {
-      setBusy(false)
-    }
-  }
-
   return (
     <div style={{ minHeight: '100dvh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 22 }}>
       <div style={{ width: '100%', maxWidth: 360, background: colors.surface1, border: '1px solid rgba(255,255,255,0.07)', borderRadius: 20, padding: 24 }}>
-        <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 4 }}>Completa tu perfil</div>
-        <div style={{ fontSize: 13, color: mut(0.5), marginBottom: 18 }}>Solo una vez, para dejar tu cuenta lista.</div>
-        <input
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Nombre y apellidos"
-          style={{ width: '100%', background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, padding: '13px 14px', color: colors.text, fontFamily: 'inherit', fontSize: 14, outline: 'none', marginBottom: 16 }}
-        />
-        <button
-          onClick={save}
-          disabled={busy}
-          style={{ width: '100%', background: colors.accent, color: '#fff', border: 'none', borderRadius: 12, padding: 14, fontFamily: 'inherit', fontSize: 14, fontWeight: 700, cursor: 'pointer', opacity: busy ? 0.6 : 1 }}
-        >
-          {busy ? 'Guardando…' : 'Guardar y entrar'}
-        </button>
+        <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 6 }}>Tu cuenta aún no tiene acceso</div>
+        <div style={{ fontSize: 13, color: mut(0.6), lineHeight: 1.55, marginBottom: 18 }}>
+          A ETHOS se entra con el enlace de invitación que te envía tu entrenador. Si ya lo tienes, ábrelo de nuevo para terminar el alta{email ? <> con <b style={{ color: colors.text }}>{email}</b></> : null}. Si no, pídeselo.
+        </div>
         <button
           onClick={signOut}
-          style={{ width: '100%', marginTop: 10, background: 'none', color: mut(0.45), border: 'none', fontFamily: 'inherit', fontSize: 12.5, cursor: 'pointer' }}
+          style={{ width: '100%', background: colors.surface2, color: colors.text, border: '1px solid rgba(255,255,255,0.1)', borderRadius: 12, padding: 14, fontFamily: 'inherit', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}
         >
           Cerrar sesión
         </button>

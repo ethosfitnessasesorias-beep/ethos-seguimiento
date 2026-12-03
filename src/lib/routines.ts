@@ -143,9 +143,44 @@ export async function setRoutineStatus(id: string, status: RoutineStatus): Promi
 
 export async function deleteRoutine(id: string): Promise<void> {
   // Los eventos de agenda generados llevan program_id = id de la rutina.
-  await supabase.from('events').delete().eq('program_id', id)
+  await supabase.from('events').delete().eq('program_id', id).eq('completed', false)
   const { error } = await supabase.from('routines').delete().eq('id', id)
   if (error) throw error
+}
+
+/**
+ * Archiva las rutinas activas de un cliente (menos `exceptId`) y quita de su
+ * agenda los entrenos FUTUROS sin hacer de esas rutinas, para que no se le
+ * dupliquen con los de la nueva. No se borra nada de lo ya entrenado: las
+ * sesiones y series registradas se conservan para las gráficas y los récords.
+ */
+export async function archiveActiveRoutines(clientId: string, exceptId?: string | null): Promise<void> {
+  let q = supabase.from('routines').select('id').eq('client_id', clientId).eq('status', 'active')
+  if (exceptId) q = q.neq('id', exceptId)
+  const { data, error } = await q
+  if (error) throw error
+  const ids = (data ?? []).map((x) => x.id as string)
+  if (ids.length === 0) return
+  const { error: e2 } = await supabase.from('routines').update({ status: 'archived' }).in('id', ids)
+  if (e2) throw e2
+  await supabase.from('events').delete().in('program_id', ids).eq('completed', false).gte('event_date', todayStr())
+}
+
+/** Lee todas las filas de una consulta, de 1000 en 1000 (tope de Supabase por petición). */
+async function fetchAll<T>(
+  page: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>,
+  max = 30000,
+): Promise<T[]> {
+  const PAGE = 1000
+  const out: T[] = []
+  for (let from = 0; from < max; from += PAGE) {
+    const { data, error } = await page(from, from + PAGE - 1)
+    if (error) throw new Error(error.message)
+    const rows = (data ?? []) as T[]
+    out.push(...rows)
+    if (rows.length < PAGE) break
+  }
+  return out
 }
 
 // ---- Importación desde el contrato ----
@@ -171,18 +206,18 @@ export function itemKey(dayIdx: number, itemIdx: number): string {
  */
 export async function importRoutine(parsed: ParsedRoutine, opts: ImportOptions): Promise<string> {
   const { data: u } = await supabase.auth.getUser()
-  if (opts.archivePrevious) {
-    await supabase.from('routines').update({ status: 'archived' }).eq('client_id', opts.clientId).eq('status', 'active')
-  }
+  // Se crea como BORRADOR (el cliente no la ve) y sólo al final, cuando está
+  // completa, se archiva la anterior y se activa ésta. Si algo falla a medias
+  // se borra el borrador y la rutina anterior sigue intacta y activa.
   const { data: r, error } = await supabase
     .from('routines')
     .insert({
       client_id: opts.clientId,
       trainer_id: u.user?.id ?? null,
       name: parsed.name,
-      status: 'active',
+      status: 'draft',
       weeks: opts.weeks,
-      starts_on: opts.startsOn,
+      starts_on: opts.startsOn || null,
       notes: parsed.notes,
       contract_version: parsed.version,
       source_json: parsed,
@@ -192,92 +227,108 @@ export async function importRoutine(parsed: ParsedRoutine, opts: ImportOptions):
   if (error) throw error
   const routineId = r.id as string
 
-  const dayRows = parsed.days.map((d, i) => ({ routine_id: routineId, position: i, name: d.name, weekday: d.weekday, notes: d.notes }))
-  const { data: days, error: e2 } = await supabase.from('routine_days').insert(dayRows).select('id, position')
-  if (e2) throw e2
-  const dayIdByPos = new Map((days ?? []).map((d) => [d.position as number, d.id as string]))
+  const int = (v: number | null): number | null => (v == null ? null : Math.round(v))
+  try {
+    const dayRows = parsed.days.map((d, i) => ({ routine_id: routineId, position: i, name: d.name, weekday: d.weekday, notes: d.notes }))
+    const { data: days, error: e2 } = await supabase.from('routine_days').insert(dayRows).select('id, position')
+    if (e2) throw e2
+    const dayIdByPos = new Map((days ?? []).map((d) => [d.position as number, d.id as string]))
 
-  // Items: los grupos de superserie comparten un uuid por día.
-  const itemRows: Record<string, unknown>[] = []
-  parsed.days.forEach((d, di) => {
-    const groupIds = new Map<string, string>()
-    const groupCount = new Map<string, number>()
-    d.items.forEach((it, ii) => {
-      let groupId: string | null = null
-      let groupPos: number | null = null
-      if (it.group_key) {
-        if (!groupIds.has(it.group_key)) groupIds.set(it.group_key, crypto.randomUUID())
-        groupId = groupIds.get(it.group_key)!
-        groupPos = groupCount.get(it.group_key) ?? 0
-        groupCount.set(it.group_key, groupPos + 1)
-      }
-      itemRows.push({
-        day_id: dayIdByPos.get(di),
-        exercise_id: opts.exerciseIds.get(itemKey(di, ii)) ?? null,
-        raw_name: it.raw_name,
-        position: ii,
-        technique: it.technique,
-        group_id: groupId,
-        group_position: groupPos,
-        notes: it.notes,
-        _k: itemKey(di, ii),
-      })
-    })
-  })
-  const keys = itemRows.map((x) => x._k as string)
-  for (const x of itemRows) delete x._k
-  const { data: items, error: e3 } = await supabase.from('routine_items').insert(itemRows).select('id, day_id, position')
-  if (e3) throw e3
-  // Emparejar por (day_id, position) → clave.
-  const dayPosById = new Map(Array.from(dayIdByPos.entries()).map(([pos, id]) => [id, pos]))
-  const itemIdByKey = new Map<string, string>()
-  for (const it of items ?? []) {
-    const di = dayPosById.get(it.day_id as string)!
-    itemIdByKey.set(itemKey(di, it.position as number), it.id as string)
-  }
-  void keys
-
-  const setRows: Record<string, unknown>[] = []
-  parsed.days.forEach((d, di) => {
-    d.items.forEach((it, ii) => {
-      const itemId = itemIdByKey.get(itemKey(di, ii))
-      it.sets.forEach((s, si) => {
-        setRows.push({
-          item_id: itemId, position: si, kind: s.kind, counts_for_progress: s.counts_for_progress,
-          reps: s.reps, reps_min: s.reps_min, reps_max: s.reps_max, target_weight: s.target_weight,
-          rir: s.rir, rpe: s.rpe, tempo: s.tempo, rest_s: s.rest_s, duration_s: s.duration_s,
-          detail: s.detail, notes: s.notes,
-        })
-      })
-    })
-  })
-  for (let i = 0; i < setRows.length; i += 200) {
-    const { error: e4 } = await supabase.from('routine_sets').insert(setRows.slice(i, i + 200))
-    if (e4) throw e4
-  }
-
-  if (opts.addToAgenda && opts.startsOn) {
-    const weeks = Math.max(1, opts.weeks ?? 4)
-    const monday = isoAddDays(opts.startsOn, -weekdayOfISO(opts.startsOn))
-    const evRows: Record<string, unknown>[] = []
+    // Items: los grupos de superserie comparten un uuid por día.
+    const itemRows: Record<string, unknown>[] = []
     parsed.days.forEach((d, di) => {
-      // Sin día de la semana: se reparten de lunes en adelante.
-      const wd = d.weekday ?? Math.min(6, di)
-      for (let w = 0; w < weeks; w++) {
-        const date = isoAddDays(monday, w * 7 + wd)
-        if (date < opts.startsOn!) continue
-        evRows.push({
-          client_id: opts.clientId, event_date: date, type: 'entreno', title: d.name,
-          detail: dayIdByPos.get(di), // id del día de rutina, para abrirlo desde "Hoy"
-          program_id: routineId, program_name: parsed.name,
+      const groupIds = new Map<string, string>()
+      const groupCount = new Map<string, number>()
+      d.items.forEach((it, ii) => {
+        let groupId: string | null = null
+        let groupPos: number | null = null
+        if (it.group_key) {
+          if (!groupIds.has(it.group_key)) groupIds.set(it.group_key, crypto.randomUUID())
+          groupId = groupIds.get(it.group_key)!
+          groupPos = groupCount.get(it.group_key) ?? 0
+          groupCount.set(it.group_key, groupPos + 1)
+        }
+        itemRows.push({
+          day_id: dayIdByPos.get(di),
+          exercise_id: opts.exerciseIds.get(itemKey(di, ii)) ?? null,
+          raw_name: it.raw_name,
+          position: ii,
+          technique: it.technique,
+          group_id: groupId,
+          group_position: groupPos,
+          notes: it.notes,
+          _k: itemKey(di, ii),
         })
-      }
+      })
     })
-    for (let i = 0; i < evRows.length; i += 200) {
-      const { error: e5 } = await supabase.from('events').insert(evRows.slice(i, i + 200))
-      if (e5) throw e5
+    const keys = itemRows.map((x) => x._k as string)
+    for (const x of itemRows) delete x._k
+    const { data: items, error: e3 } = await supabase.from('routine_items').insert(itemRows).select('id, day_id, position')
+    if (e3) throw e3
+    // Emparejar por (day_id, position) → clave.
+    const dayPosById = new Map(Array.from(dayIdByPos.entries()).map(([pos, id]) => [id, pos]))
+    const itemIdByKey = new Map<string, string>()
+    for (const it of items ?? []) {
+      const di = dayPosById.get(it.day_id as string)!
+      itemIdByKey.set(itemKey(di, it.position as number), it.id as string)
     }
+    void keys
+
+    const setRows: Record<string, unknown>[] = []
+    parsed.days.forEach((d, di) => {
+      d.items.forEach((it, ii) => {
+        const itemId = itemIdByKey.get(itemKey(di, ii))
+        it.sets.forEach((s, si) => {
+          setRows.push({
+            item_id: itemId, position: si, kind: s.kind, counts_for_progress: s.counts_for_progress,
+            // Estas columnas son enteras: un decimal en el JSON haría fallar la importación.
+            reps: int(s.reps), reps_min: int(s.reps_min), reps_max: int(s.reps_max), target_weight: s.target_weight,
+            rir: s.rir, rpe: s.rpe, tempo: s.tempo, rest_s: int(s.rest_s), duration_s: int(s.duration_s),
+            detail: s.detail, notes: s.notes,
+          })
+        })
+      })
+    })
+    for (let i = 0; i < setRows.length; i += 200) {
+      const { error: e4 } = await supabase.from('routine_sets').insert(setRows.slice(i, i + 200))
+      if (e4) throw e4
+    }
+
+    if (opts.addToAgenda && opts.startsOn) {
+      const weeks = Math.max(1, opts.weeks ?? 4)
+      const monday = isoAddDays(opts.startsOn, -weekdayOfISO(opts.startsOn))
+      const evRows: Record<string, unknown>[] = []
+      parsed.days.forEach((d, di) => {
+        // Sin día de la semana: se reparten de lunes en adelante.
+        const wd = d.weekday ?? Math.min(6, di)
+        for (let w = 0; w < weeks; w++) {
+          const date = isoAddDays(monday, w * 7 + wd)
+          if (date < opts.startsOn!) continue
+          evRows.push({
+            client_id: opts.clientId, event_date: date, type: 'entreno', title: d.name,
+            detail: dayIdByPos.get(di), // id del día de rutina, para abrirlo desde "Hoy"
+            program_id: routineId, program_name: parsed.name,
+          })
+        }
+      })
+      for (let i = 0; i < evRows.length; i += 200) {
+        const { error: e5 } = await supabase.from('events').insert(evRows.slice(i, i + 200))
+        if (e5) throw e5
+      }
+    }
+
+    // Todo guardado: se activa la nueva.
+    const { error: eAct } = await supabase.from('routines').update({ status: 'active' }).eq('id', routineId)
+    if (eAct) throw eAct
+  } catch (e) {
+    // Limpieza: fuera el borrador a medias (sus días, ejercicios y series caen en cascada).
+    await supabase.from('events').delete().eq('program_id', routineId)
+    await supabase.from('routines').delete().eq('id', routineId)
+    throw e
   }
+  // Y sólo con la nueva ya activa se archiva la anterior. En este orden el
+  // cliente nunca se queda sin rutina, ni aunque este último paso fallara.
+  if (opts.archivePrevious) await archiveActiveRoutines(opts.clientId, routineId).catch(() => {})
   return routineId
 }
 
@@ -302,8 +353,12 @@ export async function regenerateAgenda(routineId: string): Promise<number> {
     .from('routine_days').select('id, position, name, weekday').eq('routine_id', routineId).order('position')
   if (e1) throw e1
   const today = todayStr()
-  // Borra sólo los futuros; los ya pasados quedan como están.
-  const { error: e2 } = await supabase.from('events').delete().eq('program_id', routineId).gte('event_date', today)
+  // Se quitan sólo los entrenos de hoy en adelante que estén SIN HACER. Los
+  // pasados y los ya completados (también el de hoy) no se tocan.
+  const { data: kept } = await supabase
+    .from('events').select('event_date, detail').eq('program_id', routineId).eq('completed', true).gte('event_date', today)
+  const keep = new Set((kept ?? []).map((k) => `${k.event_date}|${k.detail}`))
+  const { error: e2 } = await supabase.from('events').delete().eq('program_id', routineId).eq('completed', false).gte('event_date', today)
   if (e2) throw e2
   const startsOn = r.starts_on as string
   const weeks = Math.max(1, (r.weeks as number | null) ?? 4)
@@ -314,6 +369,7 @@ export async function regenerateAgenda(routineId: string): Promise<number> {
     for (let w = 0; w < weeks; w++) {
       const date = isoAddDays(monday, w * 7 + wd)
       if (date < startsOn || date < today) continue
+      if (keep.has(`${date}|${d.id}`)) continue // ese día ya lo entrenó: se conserva tal cual
       rows.push({
         client_id: r.client_id, event_date: date, type: 'entreno', title: d.name,
         detail: d.id, program_id: routineId, program_name: r.name,
@@ -354,7 +410,7 @@ export async function addDay(routineId: string, position: number, name: string):
 
 /** Borra un día con sus ejercicios y series, y sus entrenos de la agenda. */
 export async function deleteDay(dayId: string): Promise<void> {
-  await supabase.from('events').delete().eq('detail', dayId)
+  await supabase.from('events').delete().eq('detail', dayId).eq('completed', false)
   const { error } = await supabase.from('routine_days').delete().eq('id', dayId)
   if (error) throw error
 }
@@ -409,14 +465,11 @@ export async function createEmptyRoutine(opts: {
   archivePrevious: boolean
 }): Promise<string> {
   const { data: u } = await supabase.auth.getUser()
-  if (opts.archivePrevious) {
-    await supabase.from('routines').update({ status: 'archived' }).eq('client_id', opts.clientId).eq('status', 'active')
-  }
   const { data: r, error } = await supabase
     .from('routines')
     .insert({
-      client_id: opts.clientId, trainer_id: u.user?.id ?? null, name: opts.name, status: 'active',
-      weeks: opts.weeks, starts_on: opts.startsOn, contract_version: null, source_json: null,
+      client_id: opts.clientId, trainer_id: u.user?.id ?? null, name: opts.name, status: 'draft',
+      weeks: opts.weeks, starts_on: opts.startsOn || null, contract_version: null, source_json: null,
     })
     .select('id')
     .single()
@@ -426,7 +479,11 @@ export async function createEmptyRoutine(opts: {
   const { error: e2 } = await supabase
     .from('routine_days')
     .insert(names.map((nm, i) => ({ routine_id: routineId, position: i, name: nm, weekday: null, notes: null })))
-  if (e2) throw e2
+  if (e2) { await supabase.from('routines').delete().eq('id', routineId); throw e2 }
+  // Creada entera: se activa ésta y después se archiva la anterior.
+  const { error: e3 } = await supabase.from('routines').update({ status: 'active' }).eq('id', routineId)
+  if (e3) { await supabase.from('routines').delete().eq('id', routineId); throw e3 }
+  if (opts.archivePrevious) await archiveActiveRoutines(opts.clientId, routineId).catch(() => {})
   return routineId
 }
 
@@ -546,6 +603,23 @@ export async function deleteSetLog(id: string): Promise<void> {
   if (error) throw error
 }
 
+/** Sesiones de un cliente en una fecha: para saber qué día ya está hecho o a medias. */
+export async function workoutsOn(clientId: string, date: string): Promise<{ id: string; day_id: string | null; finished_at: string | null }[]> {
+  const { data, error } = await supabase
+    .from('workout_logs').select('id, day_id, finished_at').eq('client_id', clientId).eq('log_date', date)
+  if (error) throw error
+  return (data ?? []) as { id: string; day_id: string | null; finished_at: string | null }[]
+}
+
+/** Nota y esfuerzo de una sesión ya terminada (no cambia la hora de fin). */
+export async function saveWorkoutNotes(id: string, notes: string | null, sessionRpe: number | null): Promise<void> {
+  const { error } = await supabase
+    .from('workout_logs')
+    .update({ notes: [notes, sessionRpe != null ? `RPE sesión: ${sessionRpe}` : null].filter(Boolean).join('\n') || null })
+    .eq('id', id)
+  if (error) throw error
+}
+
 export async function finishWorkout(id: string, notes: string | null, sessionRpe: number | null, eventId: string | null): Promise<void> {
   const { error } = await supabase
     .from('workout_logs')
@@ -634,6 +708,15 @@ export async function lastSetsForDay(
     const note = sets.find((s) => s.detail?.note)?.detail.note ?? null
     out.set(exId, { date: arr[0].workout_logs.log_date, sets, note })
   }
+  // Si la tanda vino llena, un ejercicio que se hace poco puede haberse quedado
+  // fuera: esos se piden uno a uno, para no dar por "primera vez" lo que no lo es.
+  if (rows.length >= 800) {
+    const missing = ids.filter((id) => !out.has(id))
+    await Promise.all(missing.map(async (id) => {
+      const one = await lastSetsForExercise(clientId, id, beforeWorkoutId).catch(() => null)
+      if (one) out.set(id, one)
+    }))
+  }
   return out
 }
 
@@ -648,7 +731,8 @@ export interface ExerciseSession {
 
 /** Historial completo de un ejercicio, agrupado por sesión (más reciente primero). */
 export async function exerciseHistory(clientId: string, exerciseId: string): Promise<ExerciseSession[]> {
-  const { data, error } = await supabase
+  // Historial completo, por páginas (sin el corte de 1000 filas).
+  const rows = await fetchAll<SetLog & { workout_logs: { log_date: string } }>((from, to) => supabase
     .from('set_logs')
     .select('*, workout_logs!inner(log_date, finished_at)')
     .eq('client_id', clientId)
@@ -657,9 +741,8 @@ export async function exerciseHistory(clientId: string, exerciseId: string): Pro
     .eq('counts_for_progress', true)
     .not('workout_logs.finished_at', 'is', null)
     .order('created_at', { ascending: false })
-    .limit(600)
-  if (error) throw error
-  const rows = (data ?? []) as unknown as (SetLog & { workout_logs: { log_date: string } })[]
+    .order('id')
+    .range(from, to))
   const byW = new Map<string, ExerciseSession>()
   for (const r of rows) {
     const s = byW.get(r.workout_log_id) ?? { date: r.workout_logs.log_date, workout_id: r.workout_log_id, sets: [], bestE1rm: 0, topWeight: 0, volume: 0 }
@@ -678,7 +761,8 @@ export async function exerciseHistory(clientId: string, exerciseId: string): Pro
 export async function previousBests(clientId: string, exerciseIds: string[], excludeWorkoutId: string): Promise<Map<string, { e1rm: number; weight: number }>> {
   const out = new Map<string, { e1rm: number; weight: number }>()
   if (exerciseIds.length === 0) return out
-  const { data } = await supabase
+  // Todo el historial, por páginas: un récord sólo es récord si se compara con TODO.
+  const data = await fetchAll<{ exercise_id: string; weight: number | null; reps: number | null }>((from, to) => supabase
     .from('set_logs')
     .select('exercise_id, weight, reps')
     .eq('client_id', clientId)
@@ -686,8 +770,9 @@ export async function previousBests(clientId: string, exerciseIds: string[], exc
     .eq('done', true)
     .eq('counts_for_progress', true)
     .neq('workout_log_id', excludeWorkoutId)
-    .limit(5000)
-  for (const r of data ?? []) {
+    .order('id')
+    .range(from, to))
+  for (const r of data) {
     const id = r.exercise_id as string
     const w = Number(r.weight ?? 0)
     const cur = out.get(id) ?? { e1rm: 0, weight: 0 }
@@ -708,7 +793,9 @@ export interface LiftSummary {
 
 export async function liftSummaries(clientId: string, exerciseIds: string[]): Promise<LiftSummary[]> {
   if (exerciseIds.length === 0) return []
-  const { data } = await supabase
+  type Row = { exercise_id: string; weight: number | null; reps: number | null; workout_log_id: string; workout_logs: { log_date: string } }
+  // Todo el historial, por páginas (sin el corte de 1000 filas de Supabase).
+  const data = await fetchAll<Row>((from, to) => supabase
     .from('set_logs')
     .select('exercise_id, weight, reps, workout_log_id, workout_logs!inner(log_date, finished_at)')
     .eq('client_id', clientId)
@@ -716,10 +803,10 @@ export async function liftSummaries(clientId: string, exerciseIds: string[]): Pr
     .eq('done', true)
     .eq('counts_for_progress', true)
     .not('workout_logs.finished_at', 'is', null)
-    .limit(5000)
+    .order('id')
+    .range(from, to))
   const byEx = new Map<string, Map<string, { date: string; e1rm: number }>>()
-  type Row = { exercise_id: string; weight: number | null; reps: number | null; workout_log_id: string; workout_logs: { log_date: string } }
-  for (const r of (data ?? []) as unknown as Row[]) {
+  for (const r of data) {
     const m = byEx.get(r.exercise_id) ?? new Map()
     const cur = m.get(r.workout_log_id) ?? { date: r.workout_logs.log_date, e1rm: 0 }
     cur.e1rm = Math.max(cur.e1rm, e1rm(Number(r.weight ?? 0), Number(r.reps ?? 0)))
@@ -802,14 +889,16 @@ export async function swapItems(aId: string, aPos: number, bId: string, bPos: nu
 /** Fecha del último entreno terminado de cada cliente (para avisar de inactivos). */
 export async function lastWorkoutDates(clientIds: string[]): Promise<Map<string, string>> {
   if (clientIds.length === 0) return new Map()
-  const { data } = await supabase
+  const data = await fetchAll<{ client_id: string; log_date: string }>((from, to) => supabase
     .from('workout_logs')
     .select('client_id, log_date')
     .in('client_id', clientIds)
     .not('finished_at', 'is', null)
     .order('log_date', { ascending: false })
+    .order('id')
+    .range(from, to)).catch(() => [])
   const m = new Map<string, string>()
-  for (const r of data ?? []) {
+  for (const r of data) {
     const id = r.client_id as string
     if (!m.has(id)) m.set(id, r.log_date as string)
   }

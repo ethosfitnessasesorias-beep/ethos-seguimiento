@@ -165,6 +165,23 @@ select:focus {
   70% { box-shadow: 0 0 0 14px rgba(219,24,9,0); }
   100% { box-shadow: 0 0 0 0 rgba(219,24,9,0); }
 }
+/* Enhorabuena al terminar un entreno */
+.enhorabuena { display: flex; justify-content: center; padding: 14px 0 4px; overflow: hidden; }
+.enhorabuena-txt {
+  font-family: 'Anton', 'Arial Narrow', Impact, sans-serif; font-size: 38px; letter-spacing: 1.5px; line-height: 1;
+  color: #4ade80; text-shadow: 0 0 26px rgba(74,222,128,0.55);
+  animation: enhorabuena-in 0.9s cubic-bezier(0.2, 1.4, 0.4, 1) both, enhorabuena-glow 1.6s ease-in-out 0.9s 2;
+}
+@keyframes enhorabuena-in {
+  0% { transform: scale(0.3) rotate(-6deg); opacity: 0; }
+  60% { transform: scale(1.12) rotate(1deg); opacity: 1; }
+  100% { transform: scale(1) rotate(0); opacity: 1; }
+}
+@keyframes enhorabuena-glow {
+  0%, 100% { text-shadow: 0 0 26px rgba(74,222,128,0.55); }
+  50% { text-shadow: 0 0 46px rgba(74,222,128,0.95); }
+}
+@media (prefers-reduced-motion: reduce) { .enhorabuena-txt { animation: none; } }
 @keyframes ethosPulse {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.3; }

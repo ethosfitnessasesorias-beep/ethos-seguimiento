@@ -253,10 +253,12 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
   }
   const assign = (key: string, exId: string | null) => {
     setResolved((rs) => rs.map((r) => (r.key === key ? { ...r, exerciseId: exId, level: exId ? 'seguro' : 'ninguno', check: false } : r)))
-    // Aprender el alias: la próxima vez será exacto.
+    // Aprender el alias (la próxima vez será exacto) SÓLO si el ejercicio estaba
+    // sin asignar. Si ya tenía uno y se cambia por otro a propósito, aprenderlo
+    // enseñaría a la app a confundir esos dos ejercicios en futuras rutinas.
     const r = resolved.find((x) => x.key === key)
     const ex = exId ? exById.get(exId) : null
-    if (r && ex) addAlias(ex, r.rawName).catch(() => {})
+    if (r && ex && !r.exerciseId) addAlias(ex, r.rawName).catch(() => {})
     setPicker(null)
   }
 
@@ -498,6 +500,11 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
               <div style={{ ...card, padding: 20 }}>
                 <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 12 }}>Técnicas en la rutina</div>
                 {Array.from(techCount.entries()).map(([k, n]) => { const t = TECHNIQUE_INFO[k as Technique]; return <div key={k} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, padding: '4px 0' }}><span style={{ width: 9, height: 9, borderRadius: 3, background: t.color, flex: 'none' }} /><span style={{ flex: 1 }}>{t.label}</span><span style={{ fontWeight: 700, color: mut(0.7) }}>{n}</span></div> })}
+              </div>
+            )}
+            {selClient && !selClient.beta && (
+              <div style={{ fontSize: 12, color: '#fbbf24', background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.4)', borderRadius: 11, padding: '10px 12px', lineHeight: 1.45 }}>
+                ⚠ <b>{selClient.full_name ?? 'Este cliente'}</b> no está en modo pruebas: no verá la pestaña Entreno ni esta rutina. Sí vería los entrenos en su agenda si dejas activada la opción de añadirlos.
               </div>
             )}
             {assignErr && <div style={{ fontSize: 12, color: '#f5a99f' }}>{assignErr}</div>}

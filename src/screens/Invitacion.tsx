@@ -57,8 +57,11 @@ export default function Invitacion({ token, onDone }: Props) {
     try {
       const { error: suErr } = await supabase.auth.signUp({ email: email.trim(), password })
       if (suErr) {
-        if (/already registered/i.test(suErr.message)) throw new Error('Ese email ya tiene una cuenta. Entra con tu contraseña.')
-        throw suErr
+        if (!/already registered/i.test(suErr.message)) throw suErr
+        // La cuenta ya existe (un alta anterior se quedó a medias): se entra con
+        // esa contraseña y se termina de canjear la invitación.
+        const { error: inErr } = await supabase.auth.signInWithPassword({ email: email.trim(), password })
+        if (inErr) throw new Error('Ese email ya tiene una cuenta. Escribe aquí la misma contraseña que pusiste, o pide a tu entrenador que te recupere el acceso.')
       }
       await redeemInvite(token, {
         full_name: fullName.trim(),

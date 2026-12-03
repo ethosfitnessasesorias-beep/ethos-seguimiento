@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { colors, mut } from '../../theme'
 import type { Profile } from '../../lib/db'
-import { isoAddDays, listEvents, todayStr, weekdayOfISO, type CalEvent } from '../../lib/events'
+import { isoAddDays, listEvents, setEventCompleted, todayStr, weekdayOfISO, type CalEvent } from '../../lib/events'
 import { GROUP_TECHNIQUES, TECHNIQUE_INFO, type Technique } from '../../lib/routineContract'
 import {
   e1rm, exerciseHistory, finishWorkout, getActiveRoutine, lastSetsForDay, liftSummaries, listSetLogs,
-  previousBests, startWorkout,
+  previousBests, saveWorkoutNotes, startWorkout, workoutsOn,
   type ExerciseSession, type FullDay, type FullItem, type FullRoutine, type LiftSummary, type SetLog, type WorkoutLog,
 } from '../../lib/routines'
-import { WorkoutQueue, newSetLogId, type SyncState } from '../../lib/workoutSync'
+import { WorkoutQueue, flushOrphanQueues, newSetLogId, type SyncState } from '../../lib/workoutSync'
 import { fullDate } from '../../lib/metrics'
 import ExerciseMedia from '../ExerciseMedia'
 import YouTubePlayer from '../YouTubePlayer'
@@ -161,8 +161,25 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
   const [liftSearch, setLiftSearch] = useState('')
   const [video, setVideo] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  // Sesiones de HOY por día de rutina: 'done' = terminada y entregada, 'open' = a medias.
+  const [todayState, setTodayState] = useState<Map<string, 'done' | 'open'>>(new Map())
+  const [justDone, setJustDone] = useState(false) // acaba de terminar: muestra la enhorabuena
+
+  const loadToday = async () => {
+    const ws = await workoutsOn(clientId, todayStr()).catch(() => [])
+    const m = new Map<string, 'done' | 'open'>()
+    for (const w of ws) {
+      if (!w.day_id) continue
+      if (w.finished_at) m.set(w.day_id, 'done')
+      else if (m.get(w.day_id) !== 'done') m.set(w.day_id, 'open')
+    }
+    setTodayState(m)
+  }
 
   const load = async () => {
+    // Series que se quedaron en el móvil de una sesión anterior: se envían ahora.
+    flushOrphanQueues(workout?.id).catch(() => {})
+    loadToday()
     try {
       const r = await getActiveRoutine(clientId)
       setRoutine(r)
@@ -197,6 +214,8 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
 
   const begin = async (d: FullDay) => {
     setErr(null)
+    if (d.items.length === 0) { setErr('Ese día todavía no tiene ejercicios.'); return }
+    if (todayState.get(d.id) === 'done') { setErr('Ese entreno ya lo has completado y entregado hoy.'); return }
     setStarting(d) // animación de arranque
     try {
       const evs = await listEvents(clientId, today, today)
@@ -257,32 +276,45 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
     )
   }
 
-  if (view === 'history' && histEx) {
-    return <ExerciseHistory clientId={clientId} exercise={histEx} onBack={() => setView(day && workout ? 'live' : 'home')} />
-  }
-
-  if (view === 'live' && day && workout) {
+  // El historial se abre ENCIMA del entreno, que sigue montado por debajo: así
+  // no se pierde lo que se lleva apuntado ni se duplican series al volver.
+  if ((view === 'live' || view === 'history') && day && workout) {
     return (
       <>
-        <LiveWorkout
-          clientId={clientId}
-          routine={routine}
-          day={day}
-          workout={workout}
-          bi={bi}
-          setBi={setBi}
-          onHistory={(ex) => { setHistEx(ex); setView('history') }}
-          onVideo={setVideo}
-          onFinish={() => setView('done')}
-          onExit={() => { setView('home'); setBi(0); load() }}
-        />
+        <div style={{ display: view === 'live' ? 'block' : 'none' }}>
+          <LiveWorkout
+            clientId={clientId}
+            routine={routine}
+            day={day}
+            workout={workout}
+            bi={bi}
+            setBi={setBi}
+            onHistory={(ex) => { setHistEx(ex); setView('history'); window.scrollTo({ top: 0 }) }}
+            onVideo={setVideo}
+            onFinish={async () => {
+              // Se da por terminado AQUÍ (no al guardar la nota del resumen): lo
+              // registrado cuenta aunque después se cierre la app.
+              await finishWorkout(workout.id, null, null, null)
+              if (event) await setEventCompleted(event.id, clientId, true).catch(() => {})
+              setJustDone(true)
+              setView('done')
+              window.scrollTo({ top: 0 })
+            }}
+            onExit={() => { setView('home'); setBi(0); load() }}
+          />
+        </div>
+        {view === 'history' && histEx && <ExerciseHistory clientId={clientId} exercise={histEx} onBack={() => setView('live')} />}
         {video && <VideoModal id={video} onClose={() => setVideo(null)} />}
       </>
     )
   }
 
+  if (view === 'history' && histEx) {
+    return <ExerciseHistory clientId={clientId} exercise={histEx} onBack={() => setView('home')} />
+  }
+
   if (view === 'done' && day && workout) {
-    return <DoneScreen clientId={clientId} day={day} workout={workout} event={event} onClose={() => { setView('home'); setWorkout(null); setDay(null); load() }} />
+    return <DoneScreen clientId={clientId} day={day} workout={workout} celebrate={justDone} onClose={() => { setJustDone(false); setView('home'); setWorkout(null); setDay(null); setBi(0); load() }} />
   }
 
   // ---------------- HOME ----------------
@@ -342,10 +374,19 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
               {groups.map((g) => <span key={g} style={{ fontSize: 11, fontWeight: 600, background: 'rgba(255,255,255,0.06)', padding: '4px 10px', borderRadius: 999, textTransform: 'capitalize' }}>{g}</span>)}
             </div>
           )}
+          {todayState.get(nextDay.id) === 'done' ? (
+            <div style={{ marginTop: 14, background: 'rgba(74,222,128,0.12)', border: `1px solid ${colors.green}`, borderRadius: 14, padding: 14, color: colors.green, fontSize: 14, fontWeight: 800, textAlign: 'center' }}>
+              ✓ Entreno de hoy completado
+              <div style={{ fontSize: 11.5, fontWeight: 600, color: mut(0.6), marginTop: 4 }}>Ya está entregado a tu entrenador. ¡Buen trabajo!</div>
+            </div>
+          ) : nextDay.items.length === 0 ? (
+            <div style={{ marginTop: 14, background: colors.surface2, borderRadius: 14, padding: 14, color: mut(0.55), fontSize: 13, fontWeight: 600, textAlign: 'center' }}>Este día todavía no tiene ejercicios.</div>
+          ) : (
           <button onClick={() => begin(nextDay)} className="tap" style={{ width: '100%', marginTop: 14, background: colors.accent, color: '#fff', border: 'none', borderRadius: 14, padding: 15, fontFamily: 'inherit', fontSize: 14.5, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 9, boxShadow: '0 10px 26px rgba(219,24,9,0.35)' }}>
             <svg width="15" height="15" viewBox="0 0 24 24" fill="#fff"><path d="M7 4.5v15l13-7.5z" /></svg>
-            Empezar entreno
+            {todayState.get(nextDay.id) === 'open' ? 'Continuar entreno' : 'Empezar entreno'}
           </button>
+          )}
           {err && <div style={{ fontSize: 12, color: '#f5a99f', marginTop: 8 }}>{err}</div>}
         </div>
       )}
@@ -354,12 +395,12 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
       <div style={{ ...card, overflow: 'hidden' }}>
         {routine.days.map((d, i) => (
           <button key={d.id} onClick={() => begin(d)} className="tap" style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 13, padding: '12px 15px', borderBottom: i < routine.days.length - 1 ? '1px solid rgba(255,255,255,0.05)' : 'none', background: 'none', border: 'none', color: colors.text, fontFamily: 'inherit', cursor: 'pointer', textAlign: 'left' }}>
-            <div style={{ width: 38, height: 38, flex: 'none', borderRadius: 11, background: d.id === nextDay?.id ? colors.accent : colors.surface2, color: d.id === nextDay?.id ? '#fff' : mut(0.7), display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, fontWeight: 800 }}>{String.fromCharCode(65 + i)}</div>
+            <div style={{ width: 38, height: 38, flex: 'none', borderRadius: 11, background: todayState.get(d.id) === 'done' ? colors.green : d.id === nextDay?.id ? colors.accent : colors.surface2, color: todayState.get(d.id) === 'done' ? '#062' : d.id === nextDay?.id ? '#fff' : mut(0.7), display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, fontWeight: 800 }}>{String.fromCharCode(65 + i)}</div>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontSize: 13.5, fontWeight: 600 }}>{d.name}</div>
               <div style={{ fontSize: 11, color: mut(0.45), marginTop: 2 }}>{d.items.length} ejercicios{d.weekday != null ? ` · ${['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'][d.weekday]}` : ''}</div>
             </div>
-            <span style={{ fontSize: 11, fontWeight: 600, color: d.weekday === todayWd ? colors.accent : mut(0.4) }}>{d.weekday === todayWd ? 'Hoy' : '›'}</span>
+            <span style={{ fontSize: 11, fontWeight: 700, color: todayState.get(d.id) === 'done' ? colors.green : todayState.get(d.id) === 'open' ? colors.amber : d.weekday === todayWd ? colors.accent : mut(0.4) }}>{todayState.get(d.id) === 'done' ? '✓ Hecho hoy' : todayState.get(d.id) === 'open' ? 'A medias ›' : d.items.length === 0 ? 'Vacío' : d.weekday === todayWd ? 'Hoy' : '›'}</span>
           </button>
         ))}
       </div>
@@ -477,16 +518,18 @@ function VideoModal({ id, onClose }: { id: string; onClose: () => void }) {
 // ============================================================
 function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, onVideo, onFinish, onExit }: {
   clientId: string; routine: FullRoutine; day: FullDay; workout: WorkoutLog; bi: number; setBi: (f: (b: number) => number) => void
-  onHistory: (ex: FullItem['exercise']) => void; onVideo: (id: string) => void; onFinish: () => void; onExit: () => void
+  onHistory: (ex: FullItem['exercise']) => void; onVideo: (id: string) => void; onFinish: () => Promise<void>; onExit: () => void
 }) {
   const blocks = useMemo(() => blocksOf(day), [day])
   const [mode, setMode] = useState<IntMode>('RIR')
   const [rows, setRows] = useState<Map<string, SetRow[]>>(new Map())
   const [notes, setNotes] = useState<Map<string, string>>(new Map())
   const [last, setLast] = useState<Map<string, { date: string; sets: SetLog[]; note: string | null } | null>>(new Map())
-  const [rest, setRest] = useState<{ total: number; left: number } | null>(null)
+  // `end` es la hora real a la que acaba el descanso: el contador se calcula
+  // contra el reloj, así no se queda parado con la pantalla bloqueada.
+  const [rest, setRest] = useState<{ total: number; left: number; end: number } | null>(null)
   const [ready, setReady] = useState(false)
-  const timerRef = useRef<number | null>(null)
+  const [finishErr, setFinishErr] = useState<string | null>(null)
   void routine
 
   // Cola de guardado a prueba de cortes de conexión.
@@ -494,7 +537,7 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
   if (!queueRef.current) queueRef.current = new WorkoutQueue(workout.id)
   const queue = queueRef.current
   const logIds = useRef<Record<string, string>>({}) // uid de fila -> id de set_log
-  const [sync, setSync] = useState<SyncState>({ pending: 0, online: true, error: false })
+  const [sync, setSync] = useState<SyncState>({ pending: 0, online: true, error: false, dropped: 0 })
   const [finishing, setFinishing] = useState(false)
   useEffect(() => {
     const q = queueRef.current!
@@ -505,7 +548,16 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
   // Filas iniciales: lo pautado + lo que ya estuviera registrado (si se retoma).
   useEffect(() => {
     (async () => {
-      const logs = await listSetLogs(workout.id)
+      // Lo guardado en el servidor + lo que aún está en la cola del móvil. Sin
+      // esto, al volver a entrar las series pendientes parecían no existir y al
+      // marcarlas otra vez se duplicaban. Si no hay conexión se sigue con lo local.
+      const server = await listSetLogs(workout.id).catch(() => [] as SetLog[])
+      const pend = queue.snapshot()
+      const byId = new Map(server.map((l) => [l.id, l]))
+      for (const u of pend.upserts) byId.set(u.id, { ...(byId.get(u.id) ?? {}), ...u, created_at: byId.get(u.id)?.created_at ?? new Date().toISOString() } as unknown as SetLog)
+      for (const id of pend.deletes) byId.delete(id)
+      const logs = Array.from(byId.values())
+      const count = (v: unknown) => Math.max(0, Math.min(20, Math.round(Number(v) || 0)))
       const m = new Map<string, SetRow[]>()
       const n = new Map<string, string>()
       for (const it of day.items) {
@@ -514,7 +566,7 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
           kg: s.target_weight != null ? String(s.target_weight) : '', reps: s.reps != null ? String(s.reps) : s.reps_max != null ? String(s.reps_max) : '',
           int: s.rir != null ? String(s.rir) : s.rpe != null ? String(s.rpe) : '', secs: s.duration_s != null ? String(s.duration_s) : '',
           done: false, drops: (s.detail.drops ?? []).map((d) => ({ kg: d.target_weight != null ? String(d.target_weight) : '', reps: d.reps != null ? String(d.reps) : '' })),
-          minis: s.detail.myoreps ? Array(s.detail.myoreps.mini_sets).fill('') : s.detail.rest_pause ? Array(s.detail.rest_pause.pauses).fill('') : s.detail.cluster ? Array(s.detail.cluster.blocks).fill('') : [],
+          minis: s.detail.myoreps ? Array(count(s.detail.myoreps.mini_sets)).fill('') : s.detail.rest_pause ? Array(count(s.detail.rest_pause.pauses)).fill('') : s.detail.cluster ? Array(count(s.detail.cluster.blocks)).fill('') : [],
         }))
         const mine = logs.filter((l) => l.item_id === it.id).sort((a, b) => a.position - b.position)
         for (const l of mine) {
@@ -546,13 +598,21 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
     })()
   }, [day, workout.id, clientId])
 
-  // Temporizador de descanso.
+  // Temporizador de descanso: se recalcula contra la hora de fin (y al volver a
+  // la app), en vez de ir restando segundos, que se paraba con el móvil bloqueado.
+  const startRest = (secs: number) => setRest({ total: secs, left: secs, end: Date.now() + secs * 1000 })
+  const resting = !!rest
   useEffect(() => {
-    if (!rest || rest.left <= 0) { if (timerRef.current) window.clearInterval(timerRef.current); timerRef.current = null; return }
-    if (timerRef.current) return
-    timerRef.current = window.setInterval(() => setRest((r) => (r ? { ...r, left: Math.max(0, r.left - 1) } : r)), 1000)
-    return () => { if (timerRef.current) { window.clearInterval(timerRef.current); timerRef.current = null } }
-  }, [rest?.left === 0, !!rest]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (!resting) return
+    const tick = () => setRest((r) => {
+      if (!r) return r
+      const left = Math.max(0, Math.ceil((r.end - Date.now()) / 1000))
+      return left === r.left ? r : { ...r, left }
+    })
+    const iv = window.setInterval(tick, 400)
+    document.addEventListener('visibilitychange', tick)
+    return () => { window.clearInterval(iv); document.removeEventListener('visibilitychange', tick) }
+  }, [resting])
   useEffect(() => { if (rest && rest.left === 0) { try { navigator.vibrate?.(200) } catch { /* sin vibración */ } } }, [rest?.left]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const totalSets = day.items.reduce((s, it) => s + (rows.get(it.id)?.length ?? it.sets.length), 0)
@@ -572,11 +632,13 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
   // Guardado optimista: se escribe en la cola (que reintenta sola) y la interfaz
   // no se revierte aunque falle la red; se sincroniza al volver la conexión.
   const persist = (it: FullItem, idx: number, row: SetRow) => {
-    const planned = it.sets[idx]
-    const num = (v: string) => (v.trim() === '' ? null : Number(v.replace(',', '.')))
+    const num = (v: string) => { const x = v.trim() === '' ? null : Number(v.replace(',', '.')); return x != null && Number.isFinite(x) ? x : null }
+    // Repeticiones y segundos son enteros en la base de datos: se redondean aquí
+    // para que un "8,5" no haga que el servidor rechace la serie.
+    const int = (v: string) => { const x = num(v); return x == null ? null : Math.round(x) }
     const detail: SetRow extends never ? never : Record<string, unknown> = {}
-    if (row.drops.length) detail.drops = row.drops.map((d) => ({ reps: num(d.reps), target_weight: num(d.kg) }))
-    if (row.minis.length) detail.minis = row.minis.map((m) => num(m) ?? 0)
+    if (row.drops.length) detail.drops = row.drops.map((d) => ({ reps: int(d.reps), target_weight: num(d.kg) }))
+    if (row.minis.length) detail.minis = row.minis.map((m) => int(m) ?? 0)
     const note = notes.get(it.id)
     if (note) detail.note = note
     // Id estable por fila: no se regenera aunque el estado de React aún no haya cuajado.
@@ -585,10 +647,9 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
     queue.upsert({
       id, workout_log_id: workout.id, client_id: clientId, exercise_id: it.exercise_id, item_id: it.id, set_id: row.setId,
       position: idx, kind: row.kind, counts_for_progress: row.counts,
-      weight: num(row.kg), reps: num(row.reps), rir: mode === 'RIR' ? num(row.int) : null, rpe: mode === 'RPE' ? num(row.int) : null,
-      duration_s: num(row.secs), done: row.done, detail,
+      weight: num(row.kg), reps: int(row.reps), rir: mode === 'RIR' ? num(row.int) : null, rpe: mode === 'RPE' ? num(row.int) : null,
+      duration_s: int(row.secs), done: row.done, detail,
     })
-    if (row.done && planned?.rest_s) setRest({ total: planned.rest_s, left: planned.rest_s })
   }
 
   const toggle = (it: FullItem, idx: number) => {
@@ -596,6 +657,9 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
     const next = { ...row, done: !row.done }
     update(it.id, idx, next)
     persist(it, idx, next)
+    // El descanso arranca sólo al MARCAR la serie, no al editarla después.
+    const restS = it.sets[idx]?.rest_s
+    if (next.done && restS) startRest(restS)
   }
 
   const blur = (it: FullItem, idx: number) => {
@@ -605,9 +669,18 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
 
   const finishClick = async () => {
     setFinishing(true)
-    await queue.flush().catch(() => false) // intenta subir todo lo pendiente antes del resumen
-    setFinishing(false)
-    onFinish()
+    setFinishErr(null)
+    try {
+      // Primero sube todo lo pendiente. Si no se puede, NO se da por terminado:
+      // las series siguen guardadas en el móvil y se puede reintentar.
+      const clean = await queue.flush().catch(() => false)
+      if (!clean) { setFinishErr('Sin conexión: tus series están guardadas en el móvil, pero aún no se han podido enviar. Vuelve a pulsar cuando tengas cobertura.'); return }
+      await onFinish()
+    } catch {
+      setFinishErr('No se ha podido cerrar el entreno. Comprueba la conexión y vuelve a pulsar.')
+    } finally {
+      setFinishing(false)
+    }
   }
 
   const addSet = (it: FullItem) => {
@@ -624,7 +697,16 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
     setRows((m) => { const n = new Map(m); n.set(it.id, (n.get(it.id) ?? []).filter((_, i) => i !== idx)); return n })
   }
 
-  const safeBi = Math.min(bi, blocks.length - 1)
+  if (blocks.length === 0) {
+    return (
+      <div style={{ ...card, padding: '30px 20px', textAlign: 'center', marginTop: 20 }}>
+        <div style={{ fontSize: 15, fontWeight: 700 }}>Este día no tiene ejercicios</div>
+        <div style={{ fontSize: 12.5, color: mut(0.5), marginTop: 6 }}>Tu entrenador aún no lo ha completado.</div>
+        <button onClick={onExit} style={{ marginTop: 16, background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', color: colors.text, fontFamily: 'inherit', fontSize: 13, fontWeight: 600, cursor: 'pointer', padding: '9px 16px', borderRadius: 999 }}>‹ Volver</button>
+      </div>
+    )
+  }
+  const safeBi = Math.max(0, Math.min(bi, blocks.length - 1))
   const block = blocks[safeBi]
   const isSS = block.items.length > 1
   // La etiqueta del bloque la da la técnica de AGRUPACIÓN, no la de intensidad
@@ -657,6 +739,11 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
             <span style={{ width: 7, height: 7, borderRadius: '50%', background: sync.error ? '#f59e0b' : colors.accent, animation: 'ethosPulse 1.2s ease-in-out infinite' }} />
             {sync.error ? 'Sin conexión · se guardará solo' : 'Guardando…'}
           </div>
+        </div>
+      )}
+      {sync.dropped > 0 && (
+        <div style={{ marginTop: 8, fontSize: 11.5, color: '#fbbf24', background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.4)', borderRadius: 10, padding: '8px 11px', lineHeight: 1.4 }}>
+          {sync.dropped === 1 ? 'Una serie no se ha podido guardar' : `${sync.dropped} series no se han podido guardar`}. Revisa que los números sean correctos y vuelve a marcarla.
         </div>
       )}
       <ProgressRing pct={pct} done={doneSets} total={totalSets} name={day.name} />
@@ -866,7 +953,10 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
         </div>
       </div>
 
-      {rest && <RestTimer total={rest.total} left={rest.left} onSkip={() => setRest(null)} onAdd={() => setRest((r) => (r ? { ...r, left: r.left + 15, total: r.total + 15 } : r))} onReduce={() => setRest((r) => (r ? { ...r, left: Math.max(0, r.left - 15) } : r))} />}
+      {finishErr && (
+        <div style={{ position: 'sticky', bottom: 96, zIndex: 21, margin: '8px 0 0', fontSize: 12, color: '#fbbf24', background: 'rgba(40,28,6,0.97)', border: '1px solid rgba(245,158,11,0.45)', borderRadius: 11, padding: '10px 12px', lineHeight: 1.45 }}>{finishErr}</div>
+      )}
+      {rest && <RestTimer total={rest.total} left={rest.left} onSkip={() => setRest(null)} onAdd={() => setRest((r) => (r ? { ...r, left: r.left + 15, total: r.total + 15, end: r.end + 15000 } : r))} onReduce={() => setRest((r) => (r ? { ...r, left: Math.max(0, r.left - 15), end: r.end - 15000 } : r))} />}
     </div>
   )
 }
@@ -918,7 +1008,7 @@ function RestTimer({ total, left, onSkip, onAdd, onReduce }: { total: number; le
 // ============================================================
 //  DONE
 // ============================================================
-function DoneScreen({ clientId, day, workout, event, onClose }: { clientId: string; day: FullDay; workout: WorkoutLog; event: CalEvent | null; onClose: () => void }) {
+function DoneScreen({ clientId, day, workout, celebrate, onClose }: { clientId: string; day: FullDay; workout: WorkoutLog; celebrate: boolean; onClose: () => void }) {
   const [logs, setLogs] = useState<SetLog[]>([])
   const [prs, setPrs] = useState<{ name: string; val: string; delta: string }[]>([])
   const [rpe, setRpe] = useState<number | null>(null)
@@ -953,9 +1043,10 @@ function DoneScreen({ clientId, day, workout, event, onClose }: { clientId: stri
   const save = async () => {
     setBusy(true)
     try {
-      await finishWorkout(workout.id, note.trim() || null, rpe, event?.id ?? null)
+      // El entreno ya está terminado y contado; aquí sólo se añaden nota y esfuerzo.
+      if (note.trim() || rpe != null) await saveWorkoutNotes(workout.id, note.trim() || null, rpe)
       setSaved(true)
-      setTimeout(onClose, 1400)
+      setTimeout(onClose, 900)
     } finally {
       setBusy(false)
     }
@@ -963,12 +1054,17 @@ function DoneScreen({ clientId, day, workout, event, onClose }: { clientId: stri
 
   return (
     <div className="anim-fade" style={{ position: 'relative' }}>
-      {prs.length > 0 && <Confetti />}
+      {(celebrate || prs.length > 0) && <Confetti />}
+      {celebrate && (
+        <div className="enhorabuena" aria-live="polite">
+          <div className="enhorabuena-txt">¡ENHORABUENA!</div>
+        </div>
+      )}
       <div style={{ textAlign: 'center', padding: '8px 0 18px' }}>
-        <div className={`anim-pop${prs.length ? ' anim-pr' : ''}`} style={{ width: 64, height: 64, margin: '0 auto', borderRadius: '50%', background: colors.accent, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 10px 30px rgba(219,24,9,0.4)' }}>
+        <div className={`anim-pop${prs.length ? ' anim-pr' : ''}`} style={{ width: 64, height: 64, margin: '0 auto', borderRadius: '50%', background: colors.green, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 10px 30px rgba(74,222,128,0.35), 0 0 0 rgba(219,24,9,0.4)' }}>
           <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
         </div>
-        <div style={{ fontSize: 21, fontWeight: 800, marginTop: 14 }}>Entreno completado</div>
+        <div style={{ fontSize: 21, fontWeight: 800, marginTop: 14, color: colors.green }}>Entreno completado</div>
         <div style={{ fontSize: 12, color: mut(0.5), marginTop: 4 }}>{day.name} · {fullDate(workout.log_date)}</div>
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8 }}>
@@ -997,7 +1093,7 @@ function DoneScreen({ clientId, day, workout, event, onClose }: { clientId: stri
       </div>
       <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Mensaje para tu entrenador (opcional)" style={{ width: '100%', minHeight: 64, resize: 'none', marginTop: 12, ...card, borderRadius: 13, padding: '11px 13px', color: colors.text, fontFamily: 'inherit', fontSize: 13, lineHeight: 1.45, outline: 'none', display: 'block' }} />
       <button onClick={save} disabled={busy || saved} className="tap" style={{ width: '100%', marginTop: 14, background: saved ? colors.green : colors.accent, color: saved ? '#062' : '#fff', border: 'none', borderRadius: 14, padding: 15, fontFamily: 'inherit', fontSize: 14, fontWeight: 700, cursor: 'pointer', opacity: busy ? 0.6 : 1 }}>
-        {saved ? '✓ Enviado a tu entrenador' : 'Guardar y enviar a mi entrenador'}
+        {saved ? '✓ Guardado' : note.trim() || rpe != null ? 'Guardar nota y cerrar' : 'Cerrar'}
       </button>
     </div>
   )

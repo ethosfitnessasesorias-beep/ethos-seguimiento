@@ -27,6 +27,16 @@ export interface SyncState {
   pending: number
   online: boolean
   error: boolean // último intento de sincronizar falló (sigue reintentando)
+  dropped: number // series que el servidor rechazó de forma definitiva (no se reintentan)
+}
+
+// ¿El fallo es de red (hay que reintentar) o un rechazo del servidor que no va a
+// cambiar por reintentar (dato no válido, fila que ya no existe)? Sin esta
+// distinción una sola serie rechazada bloqueaba todas las siguientes.
+function isPermanent(status: number | undefined): boolean {
+  if (!status) return false // 0 / indefinido: no hubo respuesta → red
+  if (status === 401 || status === 408 || status === 429) return false // sesión caducada, tiempo agotado, demasiadas peticiones
+  return status >= 400 && status < 500
 }
 
 export class WorkoutQueue {
@@ -37,6 +47,7 @@ export class WorkoutQueue {
   private subs = new Set<(s: SyncState) => void>()
   private disposed = false
   private error = false
+  private dropped = 0
 
   constructor(workoutId: string) {
     this.key = `ethos.wq.${workoutId}`
@@ -76,6 +87,14 @@ export class WorkoutQueue {
     return this.ops.size === 0
   }
 
+  /** Lo que aún no ha llegado al servidor: para reconstruir la pantalla al volver a entrar. */
+  snapshot(): { upserts: QueuedPayload[]; deletes: string[] } {
+    const upserts: QueuedPayload[] = []
+    const deletes: string[] = []
+    for (const [id, op] of this.ops) { if (op.t === 'up') upserts.push(op.p); else deletes.push(id) }
+    return { upserts, deletes }
+  }
+
   subscribe(cb: (s: SyncState) => void): () => void {
     this.subs.add(cb)
     cb(this.state())
@@ -87,6 +106,7 @@ export class WorkoutQueue {
       pending: this.ops.size,
       online: typeof navigator !== 'undefined' ? navigator.onLine : true,
       error: this.error,
+      dropped: this.dropped,
     }
   }
 
@@ -123,21 +143,30 @@ export class WorkoutQueue {
       const entries = Array.from(this.ops.entries())
       let anyError = false
       for (const [id, op] of entries) {
+        let failedNet = false
         try {
           if (op.t === 'up') {
-            const { error } = await supabase.from('set_logs').upsert(op.p)
-            if (error) throw error
+            let { error, status } = await supabase.from('set_logs').upsert(op.p)
+            // La serie o el ejercicio pautado ya no existe (el entrenador lo cambió
+            // mientras se entrenaba): se guarda igual, sin ese vínculo.
+            if (error && (error as { code?: string }).code === '23503') {
+              const loose = { ...op.p, item_id: null, set_id: null }
+              ;({ error, status } = await supabase.from('set_logs').upsert(loose))
+            }
+            if (error) {
+              if (isPermanent(status)) this.dropped++ // rechazo definitivo: se aparta y se sigue
+              else failedNet = true
+            }
           } else {
-            const { error } = await supabase.from('set_logs').delete().eq('id', id)
-            if (error) throw error
+            const { error, status } = await supabase.from('set_logs').delete().eq('id', id)
+            if (error && !isPermanent(status)) failedNet = true
           }
-          // Solo quitamos la operación si no fue reemplazada por otra más nueva
-          // mientras sincronizábamos.
-          if (this.ops.get(id) === op) this.ops.delete(id)
         } catch {
-          anyError = true
-          break // red caída: paramos y reintentamos luego
+          failedNet = true // sin respuesta: red caída
         }
+        if (failedNet) { anyError = true; break } // se reintenta luego, en orden
+        // Sólo se quita si no fue reemplazada por otra más nueva mientras se enviaba.
+        if (this.ops.get(id) === op) this.ops.delete(id)
       }
       this.error = anyError
       this.persistStorage()
@@ -167,5 +196,25 @@ export class WorkoutQueue {
       if (this.ops.size === 0) localStorage.removeItem(this.key)
       else localStorage.setItem(this.key, JSON.stringify(Array.from(this.ops.entries())))
     } catch { /* storage no disponible */ }
+  }
+}
+
+/**
+ * Colas que quedaron en el móvil de sesiones anteriores (se cerró la app sin
+ * cobertura, se salió del entreno…). Se envían al abrir la pestaña de Entreno,
+ * aunque esa sesión ya no esté abierta, para que ninguna serie se quede sin subir.
+ */
+export async function flushOrphanQueues(exceptWorkoutId?: string | null): Promise<void> {
+  let keys: string[] = []
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i)
+      if (k && k.startsWith('ethos.wq.') && k !== `ethos.wq.${exceptWorkoutId ?? ''}`) keys.push(k)
+    }
+  } catch { keys = [] }
+  for (const k of keys) {
+    const q = new WorkoutQueue(k.slice('ethos.wq.'.length))
+    try { await q.flush() } catch { /* se reintentará la próxima vez */ }
+    q.dispose()
   }
 }

@@ -427,6 +427,11 @@ export default async function handler(req: Req, res: Res) {
   //    varios días sin registrar un entreno. Como mucho un aviso por semana.
   let nudges = 0
   const INACTIVE_DAYS = 6
+  // Las rutinas están en modo pruebas: sólo las ven las cuentas con "beta".
+  // Mientras sea así, el aviso de "sin entrenar" sólo va a esas cuentas; si no,
+  // llegaría a clientes que ni siquiera tienen la pestaña de Entreno.
+  // Al publicar las rutinas para todos, poner esto en false.
+  const ROUTINES_BETA_ONLY = true
   const NUDGE_EVERY_DAYS = 7
   const hour6 = Number(hhmm.slice(0, 2))
   if (withinBudget() && hour6 >= 9 && hour6 < 13) {
@@ -445,6 +450,7 @@ export default async function handler(req: Req, res: Res) {
           .select('client_id, log_date')
           .in('client_id', activeIds)
           .not('finished_at', 'is', null)
+          .gte('log_date', isoAddDays(today, -45)) // sólo lo reciente: basta para saber si entrenó esta semana
           .order('log_date', { ascending: false })
         const lastWorkout = new Map<string, string>()
         for (const w of (wl ?? []) as { client_id: string; log_date: string }[]) {
@@ -453,9 +459,10 @@ export default async function handler(req: Req, res: Res) {
         // Perfiles (nombre, estado, último aviso).
         const { data: profs } = await supabase
           .from('profiles')
-          .select('id, full_name, status, last_workout_nudge')
+          .select('id, full_name, status, beta, last_workout_nudge')
           .in('id', activeIds)
-        for (const c of (profs ?? []) as { id: string; full_name: string | null; status: string | null; last_workout_nudge: string | null }[]) {
+        for (const c of (profs ?? []) as { id: string; full_name: string | null; status: string | null; beta: boolean | null; last_workout_nudge: string | null }[]) {
+          if (ROUTINES_BETA_ONLY && !c.beta) continue
           if (!withinBudget()) break
           if ((c.status ?? 'active') !== 'active') continue
           // Referencia: último entreno o, si nunca ha entrenado, el inicio del plan.
