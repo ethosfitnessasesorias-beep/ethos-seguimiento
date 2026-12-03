@@ -1,10 +1,10 @@
 {
   "contrato": "ethos-rutina/v1",
   "cliente": "Nombre Apellido",
-  "nombre_rutina": "Fuerza · Bloque 1",
+  "nombre_rutina": "Plantilla de referencia · todas las técnicas",
   "semanas": 6,
   "inicio": "2026-12-08",
-  "notas": "Notas generales de la rutina (opcional).",
+  "notas": "Plantilla de ejemplo del contrato. Todos los ejercicios llevan ejercicio_id con el slug exacto del catálogo: la app los asigna por identificador y no interpreta el nombre.",
   "dias": [
     {
       "nombre": "Día A · Empuje",
@@ -12,7 +12,8 @@
       "notas": "Calentar hombro 5 min antes.",
       "ejercicios": [
         {
-          "nombre": "Press banca plano con barra",
+          "nombre": "Press banca con barra",
+          "ejercicio_id": "seed:press banca con barra",
           "grupo_muscular": "pecho",
           "orden": 1,
           "tecnica": "normal",
@@ -26,7 +27,8 @@
           ]
         },
         {
-          "nombre": "Aperturas en polea",
+          "nombre": "Cruce de poleas",
+          "ejercicio_id": "seed:cruce de poleas",
           "grupo_muscular": "pecho",
           "orden": 2,
           "tecnica": "superserie",
@@ -38,6 +40,7 @@
         },
         {
           "nombre": "Fondos en paralelas",
+          "ejercicio_id": "seed:fondos en paralelas",
           "grupo_muscular": "pecho",
           "orden": 3,
           "tecnica": "superserie",
@@ -49,6 +52,7 @@
         },
         {
           "nombre": "Extensión de tríceps en polea",
+          "ejercicio_id": "seed:extensión de tríceps en polea",
           "grupo_muscular": "triceps",
           "orden": 4,
           "tecnica": "dropset",
@@ -64,6 +68,7 @@
         },
         {
           "nombre": "Elevaciones laterales con mancuernas",
+          "ejercicio_id": "seed:elevaciones laterales con mancuernas",
           "grupo_muscular": "hombro",
           "orden": 5,
           "tecnica": "myoreps",
@@ -75,7 +80,8 @@
           ]
         },
         {
-          "nombre": "Press militar con mancuernas",
+          "nombre": "Press de hombros con mancuernas",
+          "ejercicio_id": "seed:press de hombros con mancuernas",
           "grupo_muscular": "hombro",
           "orden": 6,
           "tecnica": "rest_pause",
@@ -88,6 +94,7 @@
         },
         {
           "nombre": "Sentadilla con barra",
+          "ejercicio_id": "seed:sentadilla con barra",
           "grupo_muscular": "cuadriceps",
           "orden": 7,
           "tecnica": "cluster",
@@ -100,6 +107,7 @@
         },
         {
           "nombre": "Curl con barra",
+          "ejercicio_id": "seed:curl con barra",
           "grupo_muscular": "biceps",
           "orden": 8,
           "tecnica": "fallo",
@@ -108,7 +116,8 @@
           ]
         },
         {
-          "nombre": "Plancha frontal",
+          "nombre": "Plancha",
+          "ejercicio_id": "seed:plancha",
           "grupo_muscular": "abdomen",
           "orden": 9,
           "tecnica": "isometrico",
