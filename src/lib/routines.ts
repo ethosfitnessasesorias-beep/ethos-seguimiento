@@ -611,6 +611,29 @@ export async function workoutsOn(clientId: string, date: string): Promise<{ id: 
   return (data ?? []) as { id: string; day_id: string | null; finished_at: string | null }[]
 }
 
+/**
+ * Volumen (kg × reps de las series hechas) de la sesión anterior del MISMO día
+ * de rutina, para comparar al terminar. null si es la primera vez.
+ */
+export async function previousSessionVolume(clientId: string, dayId: string | null, excludeWorkoutId: string): Promise<{ date: string; volume: number } | null> {
+  if (!dayId) return null
+  const { data: prev } = await supabase
+    .from('workout_logs')
+    .select('id, log_date')
+    .eq('client_id', clientId)
+    .eq('day_id', dayId)
+    .neq('id', excludeWorkoutId)
+    .not('finished_at', 'is', null)
+    .order('log_date', { ascending: false })
+    .order('finished_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+  if (!prev) return null
+  const { data: sets } = await supabase.from('set_logs').select('weight, reps').eq('workout_log_id', prev.id).eq('done', true)
+  const volume = (sets ?? []).reduce((s, r) => s + Number(r.weight ?? 0) * Number(r.reps ?? 0), 0)
+  return { date: prev.log_date as string, volume }
+}
+
 /** Nota y esfuerzo de una sesión ya terminada (no cambia la hora de fin). */
 export async function saveWorkoutNotes(id: string, notes: string | null, sessionRpe: number | null): Promise<void> {
   const { error } = await supabase

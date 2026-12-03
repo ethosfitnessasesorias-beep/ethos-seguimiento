@@ -5,12 +5,13 @@ import { isoAddDays, listEvents, setEventCompleted, todayStr, weekdayOfISO, type
 import { GROUP_TECHNIQUES, TECHNIQUE_INFO, type Technique } from '../../lib/routineContract'
 import {
   e1rm, exerciseHistory, finishWorkout, getActiveRoutine, lastSetsForDay, liftSummaries, listSetLogs,
-  previousBests, saveWorkoutNotes, startWorkout, workoutsOn,
+  previousBests, previousSessionVolume, saveWorkoutNotes, startWorkout, workoutsOn,
   type ExerciseSession, type FullDay, type FullItem, type FullRoutine, type LiftSummary, type SetLog, type WorkoutLog,
 } from '../../lib/routines'
 import { WorkoutQueue, flushOrphanQueues, newSetLogId, type SyncState } from '../../lib/workoutSync'
 import { fullDate } from '../../lib/metrics'
 import ExerciseMedia from '../ExerciseMedia'
+import Celebration from './Celebration'
 import YouTubePlayer from '../YouTubePlayer'
 import MetricChart from '../MetricChart'
 import Modal from '../Modal'
@@ -316,7 +317,8 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
   }
 
   if (view === 'done' && day && workout) {
-    return <DoneScreen clientId={clientId} day={day} workout={workout} celebrate={justDone} onClose={() => { setJustDone(false); setView('home'); setWorkout(null); setDay(null); setBi(0); load() }} />
+    const weekN = routine.starts_on ? Math.floor((Date.parse(todayStr()) - Date.parse(isoAddDays(routine.starts_on, -weekdayOfISO(routine.starts_on)))) / (7 * 86400000)) + 1 : null
+    return <DoneScreen clientId={clientId} day={day} workout={workout} celebrate={justDone} weekN={weekN && weekN > 0 && (!routine.weeks || weekN <= routine.weeks) ? weekN : null} onClose={() => { setJustDone(false); setView('home'); setWorkout(null); setDay(null); setBi(0); load() }} />
   }
 
   // ---------------- HOME ----------------
@@ -1016,18 +1018,33 @@ function RestTimer({ total, left, onSkip, onAdd, onReduce }: { total: number; le
 // ============================================================
 //  DONE
 // ============================================================
-function DoneScreen({ clientId, day, workout, celebrate, onClose }: { clientId: string; day: FullDay; workout: WorkoutLog; celebrate: boolean; onClose: () => void }) {
+function DoneScreen({ clientId, day, workout, celebrate, weekN, onClose }: { clientId: string; day: FullDay; workout: WorkoutLog; celebrate: boolean; weekN: number | null; onClose: () => void }) {
   const [logs, setLogs] = useState<SetLog[]>([])
   const [prs, setPrs] = useState<{ name: string; val: string; delta: string }[]>([])
   const [rpe, setRpe] = useState<number | null>(null)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
+  // Celebración: se muestra en cuanto llegan los datos (o como mucho a los 1,5 s).
+  const [prevVol, setPrevVol] = useState<{ date: string; volume: number } | null>(null)
+  const [statsReady, setStatsReady] = useState(false)
+  const [showCeleb, setShowCeleb] = useState(false)
+  const [celebDone, setCelebDone] = useState(!celebrate)
+  useEffect(() => {
+    if (!celebrate) return
+    const t = window.setTimeout(() => setShowCeleb(true), 1500)
+    return () => clearTimeout(t)
+  }, [celebrate])
+  useEffect(() => { if (celebrate && statsReady) setShowCeleb(true) }, [celebrate, statsReady])
 
   useEffect(() => {
     (async () => {
-      const ls = await listSetLogs(workout.id)
+      const [ls, pv] = await Promise.all([
+        listSetLogs(workout.id).catch(() => [] as SetLog[]),
+        previousSessionVolume(clientId, day.id, workout.id).catch(() => null),
+      ])
       setLogs(ls)
+      setPrevVol(pv)
       const exIds = Array.from(new Set(ls.map((l) => l.exercise_id).filter(Boolean))) as string[]
       const prev = await previousBests(clientId, exIds, workout.id)
       const found: { name: string; val: string; delta: string }[] = []
@@ -1041,12 +1058,27 @@ function DoneScreen({ clientId, day, workout, celebrate, onClose }: { clientId: 
         else if (p && topW > p.weight && p.weight > 0) found.push({ name, val: `Peso máximo ${topW} kg`, delta: `+${Math.round((topW - p.weight) * 10) / 10} kg` })
       }
       setPrs(found)
-    })()
+      setStatsReady(true)
+    })().catch(() => setStatsReady(true))
   }, [workout.id, clientId, day])
 
   const done = logs.filter((l) => l.done)
   const volume = done.reduce((s, l) => s + Number(l.weight ?? 0) * Number(l.reps ?? 0), 0)
   const dur = workout.started_at ? Date.now() - new Date(workout.started_at).getTime() : 0
+  const celebData = (() => {
+    const s = Math.max(0, Math.round(dur / 1000))
+    const hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60
+    const duration = hh > 0 ? `${hh}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}` : `${mm}:${String(ss).padStart(2, '0')}`
+    const planned = day.items.reduce((n, it) => n + it.sets.length, 0)
+    const MES = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC']
+    const lastDate = prevVol ? `${prevVol.date.slice(8, 10)} ${MES[Number(prevVol.date.slice(5, 7)) - 1]}` : null
+    return {
+      duration, volume, setsDone: done.length, setsTotal: Math.max(planned, logs.length, done.length),
+      volDelta: prevVol && prevVol.volume > 0 ? ((volume - prevVol.volume) / prevVol.volume) * 100 : null,
+      lastDate, prs: prs.length,
+      subtitle: [day.name, weekN ? `Semana ${weekN}` : null].filter(Boolean).join(' · '),
+    }
+  })()
 
   const save = async () => {
     setBusy(true)
@@ -1062,12 +1094,8 @@ function DoneScreen({ clientId, day, workout, celebrate, onClose }: { clientId: 
 
   return (
     <div className="anim-fade" style={{ position: 'relative' }}>
-      {(celebrate || prs.length > 0) && <Confetti />}
-      {celebrate && (
-        <div className="enhorabuena" aria-live="polite">
-          <div className="enhorabuena-txt">¡ENHORABUENA!</div>
-        </div>
-      )}
+      {showCeleb && !celebDone && <Celebration data={celebData} onClose={() => setCelebDone(true)} />}
+      {prs.length > 0 && !celebrate && <Confetti />}
       <div style={{ textAlign: 'center', padding: '8px 0 18px' }}>
         <div className={`anim-pop${prs.length ? ' anim-pr' : ''}`} style={{ width: 64, height: 64, margin: '0 auto', borderRadius: '50%', background: colors.green, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 10px 30px rgba(74,222,128,0.35), 0 0 0 rgba(219,24,9,0.4)' }}>
           <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
