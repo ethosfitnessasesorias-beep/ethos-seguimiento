@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { colors, mut } from '../../theme'
 import type { Profile } from '../../lib/db'
 import { isoAddDays, listEvents, todayStr, weekdayOfISO, type CalEvent } from '../../lib/events'
-import { TECHNIQUE_INFO, type Technique } from '../../lib/routineContract'
+import { GROUP_TECHNIQUES, TECHNIQUE_INFO, type Technique } from '../../lib/routineContract'
 import {
   e1rm, exerciseHistory, finishWorkout, getActiveRoutine, lastSetsForDay, liftSummaries, listSetLogs,
   previousBests, startWorkout,
@@ -57,6 +57,30 @@ interface SetRow {
 }
 
 interface Block { items: FullItem[]; groupId: string | null }
+
+// Número de serie tal como lo ve el cliente (las aproximaciones no cuentan).
+function visibleSetNum(sets: { kind: string }[], idx: number): number {
+  return idx + 1 - sets.filter((s, j) => j < idx && s.kind === 'approach').length
+}
+
+// Técnicas cuyo trabajo extra vive en una serie concreta (no en el ejercicio).
+const DETAIL_KEY: Record<string, 'drops' | 'myoreps' | 'rest_pause' | 'cluster'> = {
+  dropset: 'drops', myoreps: 'myoreps', rest_pause: 'rest_pause', cluster: 'cluster',
+}
+
+/**
+ * Para una técnica de serie, dice en qué series se aplica de verdad y devuelve
+ * el texto para el encabezado ("solo en la última serie"). null = en todas.
+ */
+function techniqueScope(it: FullItem): { idxs: number[]; text: string | null } {
+  const key = DETAIL_KEY[it.technique]
+  if (!key) return { idxs: [], text: null }
+  const idxs = it.sets.map((s, i) => ((s.detail as Record<string, unknown>)[key] ? i : -1)).filter((i) => i >= 0)
+  if (idxs.length === 0 || idxs.length === it.sets.length) return { idxs, text: null }
+  if (idxs.length === 1 && idxs[0] === it.sets.length - 1) return { idxs, text: 'solo en la última serie' }
+  const nums = idxs.map((i) => visibleSetNum(it.sets, i))
+  return { idxs, text: `solo en ${nums.length === 1 ? 'la serie' : 'las series'} ${nums.join(' y ')}` }
+}
 
 function blocksOf(day: FullDay): Block[] {
   const out: Block[] = []
@@ -570,7 +594,9 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
   const safeBi = Math.min(bi, blocks.length - 1)
   const block = blocks[safeBi]
   const isSS = block.items.length > 1
-  const ssTech = TECHNIQUE_INFO[block.items[0].technique as Technique] ?? TECHNIQUE_INFO.superserie
+  // La etiqueta del bloque la da la técnica de AGRUPACIÓN, no la de intensidad
+  // que pueda llevar un ejercicio suelto (p. ej. superserie + myo-reps).
+  const ssTech = TECHNIQUE_INFO[(block.items.find((i) => GROUP_TECHNIQUES.includes(i.technique as Technique))?.technique ?? 'superserie') as Technique]
   const ssRest = block.items[0].sets.find((s) => s.rest_s)?.rest_s ?? null
 
   if (!ready) return <div style={{ fontSize: 12.5, color: mut(0.4), padding: 20 }}>Preparando la sesión…</div>
@@ -616,6 +642,7 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
         {block.items.map((it, k) => {
           const tech = TECHNIQUE_INFO[it.technique as Technique]
           const showTech = it.technique !== 'normal' && !['superserie', 'biserie', 'triserie', 'circuito'].includes(it.technique)
+          const scope = techniqueScope(it)
           const list = rows.get(it.id) ?? []
           const lst = last.get(it.id)
           const workSets = it.sets.filter((s) => s.counts_for_progress)
@@ -648,7 +675,7 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
                 <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', marginTop: 10, background: `${tech.color}14`, border: `1px solid ${tech.color}55`, borderRadius: 12, padding: '11px 12px' }}>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill={tech.color} style={{ flex: 'none', marginTop: 1 }}><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z" /></svg>
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 12.5, fontWeight: 700, color: tech.color }}>{tech.label}{planned?.tempo ? <span style={{ color: mut(0.55), fontWeight: 600 }}> · {planned.tempo}</span> : null}</div>
+                    <div style={{ fontSize: 12.5, fontWeight: 700, color: tech.color }}>{tech.label}{scope.text ? <span style={{ color: mut(0.6), fontWeight: 600 }}> · {scope.text}</span> : null}{planned?.tempo ? <span style={{ color: mut(0.55), fontWeight: 600 }}> · {planned.tempo}</span> : null}</div>
                     <div style={{ fontSize: 11.5, color: mut(0.72), marginTop: 3, lineHeight: 1.45 }}>{tech.desc}</div>
                   </div>
                 </div>
@@ -736,11 +763,17 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
                         )}
                         {r.minis.length > 0 && (
                           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', padding: '0 6px 8px 40px', alignItems: 'center' }}>
-                            <span style={{ fontSize: 10, fontWeight: 700, color: '#f5a623' }}>{it.technique === 'cluster' ? 'BLOQUES' : 'MINI-SERIES'}</span>
+                            <span style={{ fontSize: 10, fontWeight: 700, color: '#f5a623' }}>{it.technique === 'cluster' ? 'BLOQUES' : it.technique === 'rest_pause' ? 'REST-PAUSE' : it.technique === 'myoreps' ? 'MYO-REPS' : 'MINI-SERIES'}</span>
                             {r.minis.map((m, mi) => (
                               <input key={mi} value={m} onChange={(e) => update(it.id, idx, { minis: r.minis.map((x, j) => (j === mi ? e.target.value : x)) })} onBlur={() => blur(it, idx)} inputMode="numeric" placeholder="reps" style={{ ...inputStyle(r.done), width: 48, padding: '6px 2px', fontSize: 12 }} />
                             ))}
                             <button onClick={() => update(it.id, idx, { minis: [...r.minis, ''] })} style={{ background: 'none', border: '1px dashed rgba(255,255,255,0.2)', color: mut(0.5), borderRadius: 7, padding: '4px 8px', fontFamily: 'inherit', fontSize: 11, cursor: 'pointer' }}>+</button>
+                          </div>
+                        )}
+                        {it.sets[idx]?.notes && (
+                          <div style={{ display: 'flex', gap: 7, padding: '0 8px 9px 40px', alignItems: 'flex-start' }}>
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke={colors.accent} strokeWidth="2.4" style={{ flex: 'none', marginTop: 2 }}><circle cx="12" cy="12" r="10" /><path d="M12 16v-4M12 8h.01" /></svg>
+                            <div style={{ fontSize: 11.5, lineHeight: 1.4, color: mut(0.7) }}>{it.sets[idx].notes}</div>
                           </div>
                         )}
                       </div>
