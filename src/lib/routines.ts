@@ -663,7 +663,7 @@ export function computeGroups(
 }
 
 // ---- Edición de una rutina ya guardada (series, reps, técnica…) ----
-export async function updateSet(id: string, patch: Partial<Pick<RoutineSet, 'reps' | 'reps_min' | 'reps_max' | 'target_weight' | 'rir' | 'rpe' | 'tempo' | 'rest_s' | 'duration_s' | 'kind' | 'counts_for_progress'>>): Promise<void> {
+export async function updateSet(id: string, patch: Partial<Pick<RoutineSet, 'reps' | 'reps_min' | 'reps_max' | 'target_weight' | 'rir' | 'rpe' | 'tempo' | 'rest_s' | 'duration_s' | 'kind' | 'counts_for_progress' | 'detail' | 'notes'>>): Promise<void> {
   const { error } = await supabase.from('routine_sets').update(patch).eq('id', id)
   if (error) throw error
 }

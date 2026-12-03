@@ -101,6 +101,7 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
     repsMax: ps.reps_max != null ? String(ps.reps_max) : '', weight: ps.target_weight != null ? String(ps.target_weight) : '',
     rir: ps.rir != null ? String(ps.rir) : '', rpe: ps.rpe != null ? String(ps.rpe) : '', tempo: ps.tempo ?? '',
     rest: ps.rest_s != null ? String(ps.rest_s) : '', secs: ps.duration_s != null ? String(ps.duration_s) : '',
+    detail: ps.detail ?? {}, notes: ps.notes ?? '',
   })
   const setDayWeekday = (di: number, wd: number | null) => {
     setParsed((prev) => (prev ? { ...prev, days: prev.days.map((d, x) => (x === di ? { ...d, weekday: wd } : d)) } : prev))
@@ -130,6 +131,9 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
     if (patch.rpe !== undefined) s.rpe = num(patch.rpe)
     if (patch.rest !== undefined) s.rest_s = num(patch.rest)
     if (patch.secs !== undefined) s.duration_s = num(patch.secs)
+    if (patch.tempo !== undefined) s.tempo = patch.tempo.trim() || null
+    if (patch.detail !== undefined) s.detail = patch.detail
+    if (patch.notes !== undefined) s.notes = patch.notes.trim() || null
   })
   const addSetTo = (di: number, ii: number) => mutateItem(di, ii, (sets) => {
     const last = sets[sets.length - 1]

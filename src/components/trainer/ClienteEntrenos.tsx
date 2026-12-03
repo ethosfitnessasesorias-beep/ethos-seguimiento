@@ -83,7 +83,7 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
   }
 
   const num = (v: string): number | null => (v.trim() === '' ? null : Number(v.replace(',', '.')))
-  const toEdit = (s2: RoutineSet): EditSet => ({ kind: s2.kind, reps: s2.reps != null ? String(s2.reps) : '', repsMin: s2.reps_min != null ? String(s2.reps_min) : '', repsMax: s2.reps_max != null ? String(s2.reps_max) : '', weight: s2.target_weight != null ? String(s2.target_weight) : '', rir: s2.rir != null ? String(s2.rir) : '', rpe: s2.rpe != null ? String(s2.rpe) : '', tempo: s2.tempo ?? '', rest: s2.rest_s != null ? String(s2.rest_s) : '', secs: s2.duration_s != null ? String(s2.duration_s) : '' })
+  const toEdit = (s2: RoutineSet): EditSet => ({ kind: s2.kind, reps: s2.reps != null ? String(s2.reps) : '', repsMin: s2.reps_min != null ? String(s2.reps_min) : '', repsMax: s2.reps_max != null ? String(s2.reps_max) : '', weight: s2.target_weight != null ? String(s2.target_weight) : '', rir: s2.rir != null ? String(s2.rir) : '', rpe: s2.rpe != null ? String(s2.rpe) : '', tempo: s2.tempo ?? '', rest: s2.rest_s != null ? String(s2.rest_s) : '', secs: s2.duration_s != null ? String(s2.duration_s) : '', detail: s2.detail ?? {}, notes: s2.notes ?? '' })
 
   // Edición directa de la rutina guardada. Optimista: actualiza el estado y guarda.
   const patchSetLocal = (itemId: string, si: number, patch: Partial<RoutineSet>) => {
@@ -100,6 +100,9 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
     if (patch.rpe !== undefined) dbPatch.rpe = num(patch.rpe)
     if (patch.rest !== undefined) dbPatch.rest_s = num(patch.rest)
     if (patch.secs !== undefined) dbPatch.duration_s = num(patch.secs)
+    if (patch.tempo !== undefined) dbPatch.tempo = patch.tempo.trim() || null
+    if (patch.detail !== undefined) dbPatch.detail = patch.detail
+    if (patch.notes !== undefined) dbPatch.notes = patch.notes.trim() || null
     patchSetLocal(itemId, si, dbPatch)
     setSavingSet(true)
     updateSet(setId, dbPatch).catch(() => {}).finally(() => setSavingSet(false))
