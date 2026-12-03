@@ -13,6 +13,7 @@ import { fullDate } from '../../lib/metrics'
 import ExerciseMedia from '../ExerciseMedia'
 import Celebration from './Celebration'
 import RestTimer from './RestTimer'
+import { scrollAppToTop } from '../../lib/scroll'
 import YouTubePlayer from '../YouTubePlayer'
 import MetricChart from '../MetricChart'
 import Modal from '../Modal'
@@ -166,6 +167,9 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
   // Sesiones de HOY por día de rutina: 'done' = terminada y entregada, 'open' = a medias.
   const [todayState, setTodayState] = useState<Map<string, 'done' | 'open'>>(new Map())
   const [justDone, setJustDone] = useState(false) // acaba de terminar: muestra la enhorabuena
+  const introTimer = useRef<number | null>(null) // paso de la intro al entreno: se cancela al saltarla
+  const clearIntro = () => { if (introTimer.current) { clearTimeout(introTimer.current); introTimer.current = null } }
+  useEffect(() => clearIntro, [])
 
   const loadToday = async () => {
     const ws = await workoutsOn(clientId, todayStr()).catch(() => [])
@@ -230,7 +234,8 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
       setWorkout(w)
       setBi(0)
       // Deja que la animación de "¡Vamos!" se vea un momento antes de entrar.
-      setTimeout(() => { setView('live'); setStarting(null) }, 3600)
+      clearIntro()
+      introTimer.current = window.setTimeout(() => { introTimer.current = null; setView('live'); setStarting(null) }, 3600)
     } catch (e) {
       setStarting(null)
       setErr(e instanceof Error ? e.message : 'No se pudo empezar el entreno.')
@@ -240,7 +245,7 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
   if (routine === undefined) return <div style={{ fontSize: 12.5, color: mut(0.4), padding: 20 }}>Cargando tu rutina…</div>
 
   // Intro cinematográfica de arranque (cuenta atrás 3-2-1 y "¡A POR ELLO!").
-  const skipIntro = () => { if (day && workout) { setView('live'); setStarting(null) } }
+  const skipIntro = () => { if (day && workout) { clearIntro(); setView('live'); setStarting(null) } }
   const startSplash = starting ? (
     <div className="ix-root" role="dialog" aria-label="Preparando el entreno">
       <div className="ix-stage">
@@ -293,18 +298,19 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
             workout={workout}
             bi={bi}
             setBi={setBi}
-            onHistory={(ex) => { setHistEx(ex); setView('history'); window.scrollTo({ top: 0 }) }}
+            onHistory={(ex) => { setHistEx(ex); setView('history'); scrollAppToTop() }}
             onVideo={setVideo}
             onFinish={async () => {
               // Se da por terminado AQUÍ (no al guardar la nota del resumen): lo
               // registrado cuenta aunque después se cierre la app.
               await finishWorkout(workout.id, null, null, null)
+              clearIntro()
               if (event) await setEventCompleted(event.id, clientId, true).catch(() => {})
               setJustDone(true)
               setView('done')
-              window.scrollTo({ top: 0 })
+              scrollAppToTop()
             }}
-            onExit={() => { setView('home'); setBi(0); load() }}
+            onExit={() => { clearIntro(); setView('home'); setBi(0); load() }}
           />
         </div>
         {view === 'history' && histEx && <ExerciseHistory clientId={clientId} exercise={histEx} onBack={() => setView('live')} />}
@@ -366,7 +372,7 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
         selectedWd={featuredWd}
         onPrev={() => goWeek(-1)}
         onNext={() => goWeek(1)}
-        onPickDay={(d) => { setSelDayId(d.id); window.scrollTo({ top: 0, behavior: 'smooth' }) }}
+        onPickDay={(d) => { setSelDayId(d.id); scrollAppToTop(true) }}
       />
 
       {nextDay && (
@@ -710,7 +716,7 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
 
   if (blocks.length === 0) {
     return (
-      <div style={{ ...card, padding: '30px 20px', textAlign: 'center', marginTop: 20 }}>
+      <div style={{ ...card, padding: '30px 20px', textAlign: 'center', marginTop: 'calc(20px + env(safe-area-inset-top))' }}>
         <div style={{ fontSize: 15, fontWeight: 700 }}>Este día no tiene ejercicios</div>
         <div style={{ fontSize: 12.5, color: mut(0.5), marginTop: 6 }}>Tu entrenador aún no lo ha completado.</div>
         <button onClick={onExit} style={{ marginTop: 16, background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', color: colors.text, fontFamily: 'inherit', fontSize: 13, fontWeight: 600, cursor: 'pointer', padding: '9px 16px', borderRadius: 999 }}>‹ Volver</button>
@@ -955,9 +961,9 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
           {blocks.map((_, i) => <span key={i} onClick={() => setBi(() => i)} style={{ width: i === safeBi ? 18 : 6, height: 6, borderRadius: 999, background: i === safeBi ? colors.accent : mut(0.2), cursor: 'pointer', transition: 'width .2s' }} />)}
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
-          <button onClick={() => { setBi((b) => Math.max(0, b - 1)); window.scrollTo({ top: 0, behavior: 'smooth' }) }} disabled={safeBi === 0} style={{ flex: 1, background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', borderRadius: 13, padding: 12, color: safeBi === 0 ? mut(0.3) : colors.text, fontFamily: 'inherit', fontSize: 13, fontWeight: 700, cursor: safeBi === 0 ? 'default' : 'pointer' }}>‹</button>
+          <button onClick={() => { setBi((b) => Math.max(0, b - 1)); scrollAppToTop(true) }} disabled={safeBi === 0} style={{ flex: 1, background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', borderRadius: 13, padding: 12, color: safeBi === 0 ? mut(0.3) : colors.text, fontFamily: 'inherit', fontSize: 13, fontWeight: 700, cursor: safeBi === 0 ? 'default' : 'pointer' }}>‹</button>
           {safeBi < blocks.length - 1 ? (
-            <button onClick={() => { setBi((b) => b + 1); window.scrollTo({ top: 0, behavior: 'smooth' }) }} className="tap" style={{ flex: 3, background: colors.accent, border: 'none', borderRadius: 13, padding: 12, color: '#fff', fontFamily: 'inherit', fontSize: 13.5, fontWeight: 700, cursor: 'pointer' }}>Siguiente ejercicio ›</button>
+            <button onClick={() => { setBi((b) => b + 1); scrollAppToTop(true) }} className="tap" style={{ flex: 3, background: colors.accent, border: 'none', borderRadius: 13, padding: 12, color: '#fff', fontFamily: 'inherit', fontSize: 13.5, fontWeight: 700, cursor: 'pointer' }}>Siguiente ejercicio ›</button>
           ) : (
             <button onClick={finishClick} disabled={finishing} className="tap" style={{ flex: 3, background: colors.green, border: 'none', borderRadius: 13, padding: 12, color: '#062', fontFamily: 'inherit', fontSize: 13.5, fontWeight: 800, cursor: finishing ? 'default' : 'pointer', opacity: finishing ? 0.7 : 1 }}>{finishing ? 'Guardando…' : 'Terminar entreno ✓'}</button>
           )}
@@ -1068,8 +1074,9 @@ function DoneScreen({ clientId, day, workout, celebrate, weekN, onClose }: { cli
   }
 
   return (
-    <div className="anim-fade" style={{ position: 'relative' }}>
-      {showCeleb && !celebDone && <Celebration data={celebData} onClose={() => setCelebDone(true)} />}
+    // Hueco de la barra de estado del móvil: en el resumen no hay cabecera que lo deje.
+    <div className="anim-fade" style={{ position: 'relative', paddingTop: 'env(safe-area-inset-top)' }}>
+      {showCeleb && !celebDone && <Celebration data={celebData} onClose={() => { setCelebDone(true); scrollAppToTop() }} />}
       {prs.length > 0 && !celebrate && <Confetti />}
       <div style={{ textAlign: 'center', padding: '8px 0 18px' }}>
         <div className={`anim-pop${prs.length ? ' anim-pr' : ''}`} style={{ width: 64, height: 64, margin: '0 auto', borderRadius: '50%', background: colors.green, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 10px 30px rgba(74,222,128,0.35), 0 0 0 rgba(219,24,9,0.4)' }}>

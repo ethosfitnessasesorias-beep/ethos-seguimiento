@@ -156,7 +156,7 @@ export default function ClientApp({ profile, onSignOut }: Props) {
         )}
 
         {/* scroll body */}
-        <div className="om-scroll" style={{ flex: 1, overflowY: 'auto', padding: immersive ? '0 18px 0' : '4px 18px 26px' }}>
+        <div className="om-scroll" data-app-scroll style={{ flex: 1, overflowY: 'auto', padding: immersive ? '0 18px 0' : '4px 18px 26px' }}>
           <InstallPrompt />
           <NotifPrompt clientId={profile.id} />
           {cTab === 'perfil' && <Perfil profile={profile} onOpenForm={openForm} onOpenMetric={openMetric} onOpenWhatsApp={openWhatsApp} onAdherenceChange={refreshProfile} onOpenWorkout={showEntreno ? (dayId) => { setOpenDayId(dayId); setCTab('entreno') } : undefined} />}
