@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { colors, mut } from '../../theme'
 import { fullDate } from '../../lib/metrics'
 import { TECHNIQUE_INFO, type SetKind, type Technique } from '../../lib/routineContract'
-import { addSetRow, deleteRoutine, deleteSetRow, getRoutine, listRoutines, listSetLogs, listWorkouts, setRoutineStatus, swapItems, updateItem, updateSet, type FullRoutine, type Routine, type RoutineSet, type SetLog, type WorkoutLog } from '../../lib/routines'
+import { addSetRow, computeGroups, deleteRoutine, deleteSetRow, getRoutine, listRoutines, listSetLogs, listWorkouts, setRoutineStatus, swapItems, updateItem, updateSet, type FullRoutine, type Routine, type RoutineSet, type SetLog, type WorkoutLog } from '../../lib/routines'
 import ExerciseMedia from '../ExerciseMedia'
 import SetsEditor, { type EditSet } from './SetsEditor'
 
@@ -103,6 +103,28 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
     setFull((f) => f ? { ...f, days: f.days.map((d) => ({ ...d, items: d.items.map((x) => x.id === itemId ? { ...x, technique: t } : x) })) } : f)
     updateItem(itemId, { technique: t }).catch(() => {})
   }
+  const toggleLink = (dayId: string, i: number) => {
+    setFull((f) => {
+      if (!f) return f
+      const days = f.days.map((d) => {
+        if (d.id !== dayId) return d
+        const items = d.items
+        const links = items.slice(0, -1).map((it, k) => !!it.group_id && it.group_id === items[k + 1].group_id)
+        links[i] = !links[i]
+        const groups = computeGroups(items, links, () => crypto.randomUUID())
+        const next = items.map((it, k) => ({ ...it, group_id: groups[k].group_id, group_position: groups[k].group_position, technique: groups[k].technique }))
+        // persistir solo los que cambian
+        next.forEach((it, k) => {
+          const o = items[k]
+          if (o.group_id !== it.group_id || o.group_position !== it.group_position || o.technique !== it.technique) {
+            updateItem(it.id, { group_id: it.group_id, group_position: it.group_position, technique: it.technique }).catch(() => {})
+          }
+        })
+        return { ...d, items: next }
+      })
+      return { ...f, days }
+    })
+  }
   const moveItem = (dayId: string, idx: number, dir: -1 | 1) => {
     setFull((f) => {
       if (!f) return f
@@ -198,6 +220,17 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
                             <SetsEditor sets={it.sets.map(toEdit)} technique={it.technique} intMode={intMode} onSet={(si, patch) => onEditSet(it.id, si, it.sets[si].id, patch)} onAddSet={() => onAddSet(it.id)} onDelSet={(si) => onDelSet(it.id, si, it.sets[si].id)} onTechnique={(tt) => onTechnique(it.id, tt)} />
                           </div>
                         )}
+                        {i < day.items.length - 1 && (() => {
+                          const linked = !!it.group_id && it.group_id === day.items[i + 1].group_id
+                          return (
+                            <div style={{ display: 'flex', justifyContent: 'center', margin: '-4px 0 2px' }}>
+                              <button onClick={() => toggleLink(day.id, i)} title={linked ? 'Separar de la superserie' : 'Unir en superserie con el siguiente'} style={{ display: 'flex', alignItems: 'center', gap: 5, background: linked ? 'rgba(167,139,250,0.14)' : 'none', border: `1px ${linked ? 'solid' : 'dashed'} ${linked ? 'rgba(167,139,250,0.5)' : 'rgba(255,255,255,0.12)'}`, borderRadius: 999, padding: '3px 10px', color: linked ? '#c4b5fd' : mut(0.45), fontFamily: 'inherit', fontSize: 10.5, fontWeight: 700, cursor: 'pointer' }}>
+                                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M10 13a5 5 0 007.5.5l3-3a5 5 0 00-7-7l-1.7 1.7" /><path d="M14 11a5 5 0 00-7.5-.5l-3 3a5 5 0 007 7l1.7-1.7" /></svg>
+                                {linked ? 'Superserie — separar' : 'Unir en superserie'}
+                              </button>
+                            </div>
+                          )
+                        })()}
                       </div>
                     )
                   })}

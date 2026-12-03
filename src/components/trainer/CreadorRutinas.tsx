@@ -4,7 +4,7 @@ import { listClients, type Profile } from '../../lib/db'
 import { todayStr } from '../../lib/events'
 import { parseRoutineDoc, TECHNIQUE_INFO, type ParsedRoutine, type ParsedSet, type SetKind, type Technique } from '../../lib/routineContract'
 import { addAlias, listExercises, resolveExercise, seedCatalog, type Exercise } from '../../lib/exercises'
-import { importRoutine, itemKey, type ImportOptions } from '../../lib/routines'
+import { computeGroups, importRoutine, itemKey, type ImportOptions } from '../../lib/routines'
 import ExerciseMedia from '../ExerciseMedia'
 import ExercisePicker from './ExercisePicker'
 import SetsEditor, { type EditSet } from './SetsEditor'
@@ -155,6 +155,19 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
     setEditKey(null)
   }
   const setTechnique = (di: number, ii: number, t: Technique) => mutateItem(di, ii, (_s, it) => { it.technique = t })
+  const toggleLink = (di: number, i: number) => {
+    setParsed((prev) => {
+      if (!prev) return prev
+      const items = prev.days[di].items
+      const links = items.slice(0, -1).map((it, k) => !!it.group_key && it.group_key === items[k + 1].group_key)
+      links[i] = !links[i]
+      let n = 0
+      const groups = computeGroups(items, links, () => String.fromCharCode(65 + n++))
+      const newItems = items.map((it, k) => ({ ...it, group_key: groups[k].group_id, technique: groups[k].technique }))
+      const days = prev.days.map((d, x) => (x === di ? { ...d, items: newItems } : d))
+      return { ...prev, days }
+    })
+  }
   const assign = (key: string, exId: string | null) => {
     setResolved((rs) => rs.map((r) => (r.key === key ? { ...r, exerciseId: exId, level: exId ? 'seguro' : 'ninguno' } : r)))
     // Aprender el alias: la próxima vez será exacto.
@@ -307,6 +320,17 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
                           />
                         </div>
                       )}
+                      {r.itemIdx < day.items.length - 1 && (() => {
+                        const linked = !!it.group_key && it.group_key === day.items[r.itemIdx + 1].group_key
+                        return (
+                          <div style={{ display: 'flex', justifyContent: 'center', margin: '-2px 0 4px' }}>
+                            <button onClick={() => toggleLink(r.dayIdx, r.itemIdx)} title={linked ? 'Separar de la superserie' : 'Unir en superserie con el siguiente'} style={{ display: 'flex', alignItems: 'center', gap: 5, background: linked ? 'rgba(167,139,250,0.14)' : 'none', border: `1px ${linked ? 'solid' : 'dashed'} ${linked ? 'rgba(167,139,250,0.5)' : 'rgba(255,255,255,0.12)'}`, borderRadius: 999, padding: '3px 10px', color: linked ? '#c4b5fd' : mut(0.45), fontFamily: 'inherit', fontSize: 10.5, fontWeight: 700, cursor: 'pointer' }}>
+                              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M10 13a5 5 0 007.5.5l3-3a5 5 0 00-7-7l-1.7 1.7" /><path d="M14 11a5 5 0 00-7.5-.5l-3 3a5 5 0 007 7l1.7-1.7" /></svg>
+                              {linked ? 'Superserie — separar' : 'Unir en superserie'}
+                            </button>
+                          </div>
+                        )
+                      })()}
                     </div>
                   )
                 })}

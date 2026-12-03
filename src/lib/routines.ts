@@ -1,6 +1,6 @@
 import { supabase } from './supabase'
 import { isoAddDays, weekdayOfISO, todayStr } from './events'
-import type { ParsedRoutine, SetDetail, SetKind, Technique } from './routineContract'
+import { GROUP_TECHNIQUES, type ParsedRoutine, type SetDetail, type SetKind, type Technique } from './routineContract'
 import type { Exercise } from './exercises'
 
 // ============================================================
@@ -537,6 +537,37 @@ export async function liftSummaries(clientId: string, exerciseIds: string[]): Pr
   })
 }
 
+// ---- Superseries: unir / separar ejercicios ----
+// `links[i]` = el ejercicio i va encadenado con el i+1 (misma superserie).
+// Devuelve, por ejercicio, su grupo (id o null), posición en el grupo y la
+// técnica resultante. Las técnicas no-grupo (dropset, myoreps…) se conservan
+// en los ejercicios sueltos.
+export function computeGroups(
+  items: { technique: Technique }[],
+  links: boolean[],
+  makeId: () => string,
+): { group_id: string | null; group_position: number | null; technique: Technique }[] {
+  const out: { group_id: string | null; group_position: number | null; technique: Technique }[] = new Array(items.length)
+  let i = 0
+  while (i < items.length) {
+    let j = i
+    while (j < items.length - 1 && links[j]) j++
+    const runLen = j - i + 1
+    if (runLen >= 2) {
+      const id = makeId()
+      for (let k = i; k <= j; k++) {
+        const keepGroupTech = GROUP_TECHNIQUES.includes(items[k].technique) ? items[k].technique : 'superserie'
+        out[k] = { group_id: id, group_position: k - i, technique: keepGroupTech }
+      }
+    } else {
+      const tech = GROUP_TECHNIQUES.includes(items[i].technique) ? 'normal' : items[i].technique
+      out[i] = { group_id: null, group_position: null, technique: tech }
+    }
+    i = j + 1
+  }
+  return out
+}
+
 // ---- Edición de una rutina ya guardada (series, reps, técnica…) ----
 export async function updateSet(id: string, patch: Partial<Pick<RoutineSet, 'reps' | 'reps_min' | 'reps_max' | 'target_weight' | 'rir' | 'rpe' | 'tempo' | 'rest_s' | 'duration_s' | 'kind' | 'counts_for_progress'>>): Promise<void> {
   const { error } = await supabase.from('routine_sets').update(patch).eq('id', id)
@@ -558,7 +589,7 @@ export async function deleteSetRow(id: string): Promise<void> {
   if (error) throw error
 }
 
-export async function updateItem(id: string, patch: Partial<Pick<RoutineItem, 'technique' | 'notes' | 'raw_name' | 'position'>>): Promise<void> {
+export async function updateItem(id: string, patch: Partial<Pick<RoutineItem, 'technique' | 'notes' | 'raw_name' | 'position' | 'group_id' | 'group_position'>>): Promise<void> {
   const { error } = await supabase.from('routine_items').update(patch).eq('id', id)
   if (error) throw error
 }
