@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { colors, mut } from '../../theme'
 import { fullDate } from '../../lib/metrics'
 import { TECHNIQUE_INFO, type SetKind, type Technique } from '../../lib/routineContract'
-import { addDay, addItem, addSetRow, computeGroups, createEmptyRoutine, deleteDay, deleteItem, deleteRoutine, deleteSetRow, getRoutine, listRoutines, listSetLogs, listWorkouts, regenerateAgenda, reorderItems, setRoutineStatus, swapItems, updateDay, updateDayWeekday, updateItem, updateSet, WEEKDAY_LABELS, type FullRoutine, type Routine, type RoutineSet, type SetLog, type WorkoutLog } from '../../lib/routines'
-import { listExercises, type Exercise } from '../../lib/exercises'
+import { addDay, addItem, addSetRow, computeGroups, createEmptyRoutine, deleteDay, deleteItem, deleteRoutine, deleteSetRow, getRoutine, listRoutines, listSetLogs, listWorkouts, regenerateAgenda, reorderItems, setRoutineStatus, swapItems, updateDay, updateDayWeekday, updateItem, updateItemExercise, updateSet, WEEKDAY_LABELS, type FullRoutine, type Routine, type RoutineSet, type SetLog, type WorkoutLog } from '../../lib/routines'
+import { addAlias, listExercises, type Exercise } from '../../lib/exercises'
 import ExercisePicker from './ExercisePicker'
 import Modal from '../Modal'
 import ExerciseMedia from '../ExerciseMedia'
@@ -29,6 +29,7 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
   const [savingSet, setSavingSet] = useState(false)
   const [catalog, setCatalog] = useState<Exercise[]>([])
   const [addTo, setAddTo] = useState<string | null>(null) // dayId al que añadir ejercicio
+  const [swapFor, setSwapFor] = useState<{ id: string; rawName: string } | null>(null) // item al que cambiar/asignar ejercicio
   const [dragIdx, setDragIdx] = useState<number | null>(null)
   const [overIdx, setOverIdx] = useState<number | null>(null)
   const [renaming, setRenaming] = useState<string | null>(null)
@@ -40,15 +41,18 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
   const [scWeeks, setScWeeks] = useState('6')
   const [scStart, setScStart] = useState(new Date().toISOString().slice(0, 10))
 
-  const load = async () => {
-    setLoading(true)
+  // keepDay: recarga silenciosa tras una edición (no salta al día 1 ni desmonta el editor).
+  const load = async (keepDay = false) => {
+    if (!keepDay) setLoading(true)
     try {
       const [rs, ws] = await Promise.all([listRoutines(clientId), listWorkouts(clientId)])
       setRoutines(rs)
       setWorkouts(ws)
       const active = rs.find((r) => r.status === 'active')
-      setFull(active ? await getRoutine(active.id) : null)
-      setDayIdx(0)
+      const f = active ? await getRoutine(active.id) : null
+      setFull(f)
+      if (!keepDay) setDayIdx(0)
+      else setDayIdx((i) => Math.min(i, Math.max(0, (f?.days.length ?? 1) - 1)))
     } finally {
       setLoading(false)
     }
@@ -74,24 +78,41 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
     } finally { setStructBusy(false) }
   }
 
+  const noteTimers = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
+  const onItemNotes = (itemId: string, v: string) => {
+    setFull((f) => (f ? { ...f, days: f.days.map((x) => ({ ...x, items: x.items.map((it) => (it.id === itemId ? { ...it, notes: v } : it)) })) } : f))
+    clearTimeout(noteTimers.current[itemId])
+    noteTimers.current[itemId] = setTimeout(() => { updateItem(itemId, { notes: v.trim() || null }).catch(() => {}) }, 600)
+  }
+
   // ---- Edición estructural: ejercicios y días ----
   const addExercise = async (dayId: string, ex: Exercise | null, rawName: string) => {
     const dd = full?.days.find((x) => x.id === dayId)
     if (!dd) return
     setStructBusy(true)
     try {
-      await addItem(dayId, dd.items.length, { exerciseId: ex?.id ?? null, rawName })
-      await load()
+      await addItem(dayId, dd.items.length, { exerciseId: ex?.id ?? null, rawName: rawName || ex?.name || 'Ejercicio' })
+      await load(true)
     } finally {
       setStructBusy(false)
       setAddTo(null)
     }
   }
 
+  const assignExercise = async (itemId: string, rawName: string, ex: Exercise) => {
+    setSwapFor(null)
+    setStructBusy(true)
+    try {
+      await updateItemExercise(itemId, ex.id)
+      addAlias(ex, rawName).catch(() => {}) // la próxima vez ese nombre se reconoce solo
+      await load(true)
+    } finally { setStructBusy(false) }
+  }
+
   const removeExercise = async (itemId: string, name: string) => {
     if (!window.confirm(`¿Quitar "${name}" de este día? Se borran también sus series pautadas.`)) return
     setStructBusy(true)
-    try { await deleteItem(itemId); await load() } finally { setStructBusy(false) }
+    try { await deleteItem(itemId); await load(true) } finally { setStructBusy(false) }
   }
 
   const newDay = async () => {
@@ -99,8 +120,9 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
     setStructBusy(true)
     try {
       await addDay(full.id, full.days.length, `Día ${full.days.length + 1}`)
-      await load()
-      setDayIdx(full.days.length)
+      const n = full.days.length
+      await load(true)
+      setDayIdx(n)
     } finally { setStructBusy(false) }
   }
 
@@ -109,7 +131,7 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
     if (full.days.length <= 1) { window.alert('La rutina necesita al menos un día.'); return }
     if (!window.confirm(`¿Borrar el día "${name}"? Se borran sus ejercicios y sus entrenos de la agenda.`)) return
     setStructBusy(true)
-    try { await deleteDay(dayId); await load(); setDayIdx(0); await regenerateAgenda(full.id).catch(() => {}) } finally { setStructBusy(false) }
+    try { await deleteDay(dayId); await load(true); await regenerateAgenda(full.id).catch(() => {}) } finally { setStructBusy(false) }
   }
 
   const saveRename = async (dayId: string) => {
@@ -131,7 +153,7 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
     ids.splice(to, 0, moved)
     const byId = new Map(dd.items.map((x) => [x.id, x]))
     setFull((f) => (f ? { ...f, days: f.days.map((x) => (x.id !== dd.id ? x : { ...x, items: ids.map((id, k) => ({ ...byId.get(id)!, position: k })) })) } : f))
-    await reorderItems(ids).catch(() => load())
+    await reorderItems(ids).catch(() => load(true))
   }
 
   const [wdBusy, setWdBusy] = useState(false)
@@ -350,11 +372,15 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
                     const ss = !!it.group_id
                     return (
                       <div key={it.id}
-                        onDragOver={(e) => { e.preventDefault(); if (dragIdx != null && overIdx !== i) setOverIdx(i) }}
+                        draggable={editItem !== it.id}
+                        onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', it.id); setTimeout(() => setDragIdx(i), 0) }}
+                        onDragEnd={() => { setDragIdx(null); setOverIdx(null) }}
+                        onDragEnter={(e) => { if (dragIdx != null) { e.preventDefault(); setOverIdx(i) } }}
+                        onDragOver={(e) => { if (dragIdx != null) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (overIdx !== i) setOverIdx(i) } }}
                         onDrop={(e) => { e.preventDefault(); dropItem(i) }}
-                        style={{ borderTop: i ? '1px solid rgba(255,255,255,0.05)' : 'none', borderLeft: ss ? '3px solid #a78bfa' : '3px solid transparent', paddingLeft: 8, background: overIdx === i && dragIdx != null && dragIdx !== i ? 'rgba(219,24,9,0.08)' : 'transparent', opacity: dragIdx === i ? 0.45 : 1, outline: overIdx === i && dragIdx != null && dragIdx !== i ? `1px dashed ${colors.accent}` : 'none', borderRadius: 8 }}>
+                        style={{ borderTop: i ? '1px solid rgba(255,255,255,0.05)' : 'none', borderLeft: ss ? '3px solid #a78bfa' : '3px solid transparent', paddingLeft: 8, background: overIdx === i && dragIdx != null && dragIdx !== i ? 'rgba(219,24,9,0.08)' : 'transparent', opacity: dragIdx === i ? 0.4 : 1, boxShadow: overIdx === i && dragIdx != null && dragIdx !== i ? (dragIdx < i ? `inset 0 -3px 0 ${colors.accent}` : `inset 0 3px 0 ${colors.accent}`) : 'none', cursor: editItem !== it.id ? 'grab' : 'default' }}>
                         <div style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '10px 0' }}>
-                          <span draggable onDragStart={() => setDragIdx(i)} onDragEnd={() => { setDragIdx(null); setOverIdx(null) }} title="Arrastra para reordenar" style={{ flex: 'none', cursor: 'grab', color: mut(0.35), fontSize: 14, lineHeight: 1, padding: '0 2px', userSelect: 'none' }}>⠿</span>
+                          <span title="Arrastra la fila para reordenar" style={{ flex: 'none', cursor: 'grab', color: mut(0.35), fontSize: 14, lineHeight: 1, padding: '0 2px', userSelect: 'none' }}>⠿</span>
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 2, flex: 'none' }}>
                             <button onClick={() => moveItem(day.id, i, -1)} disabled={i === 0} title="Subir" style={{ background: 'none', border: 'none', color: i === 0 ? mut(0.2) : mut(0.55), cursor: i === 0 ? 'default' : 'pointer', fontSize: 12, padding: 0, lineHeight: 1 }}>▲</button>
                             <button onClick={() => moveItem(day.id, i, 1)} disabled={i === day.items.length - 1} title="Bajar" style={{ background: 'none', border: 'none', color: i === day.items.length - 1 ? mut(0.2) : mut(0.55), cursor: i === day.items.length - 1 ? 'default' : 'pointer', fontSize: 12, padding: 0, lineHeight: 1 }}>▼</button>
@@ -363,7 +389,7 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                               <span style={{ fontSize: 13.5, fontWeight: 600 }}>{it.exercise?.name ?? it.raw_name}</span>
-                              {!it.exercise && <span style={{ fontSize: 10, fontWeight: 700, color: colors.amber, background: 'rgba(245,166,35,0.14)', padding: '2px 8px', borderRadius: 999 }}>Sin asignar</span>}
+                              {!it.exercise && <button onClick={() => setSwapFor({ id: it.id, rawName: it.raw_name })} style={{ fontSize: 10, fontWeight: 700, color: colors.amber, background: 'rgba(245,166,35,0.14)', border: '1px solid rgba(245,166,35,0.4)', padding: '2px 8px', borderRadius: 999, fontFamily: 'inherit', cursor: 'pointer' }}>Sin asignar · asignar ›</button>}
                               {ss && <span style={{ fontSize: 10, fontWeight: 700, color: '#a78bfa', background: 'rgba(167,139,250,0.14)', padding: '2px 8px', borderRadius: 999 }}>{TECHNIQUE_INFO[it.technique as Technique]?.label ?? 'Superserie'}</span>}
                               {!ss && it.technique !== 'normal' && <span style={{ fontSize: 10, fontWeight: 700, color: t.color, background: `${t.color}22`, padding: '2px 8px', borderRadius: 999 }}>{t.label}</span>}
                             </div>
@@ -376,11 +402,12 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
                             </div>
                           </div>
                           <button onClick={() => setEditItem(editItem === it.id ? null : it.id)} style={{ flex: 'none', background: 'none', border: 'none', color: editItem === it.id ? colors.accent : mut(0.55), fontFamily: 'inherit', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}>{editItem === it.id ? '▴ Cerrar' : '✎ Editar'}</button>
+                          <button onClick={() => setSwapFor({ id: it.id, rawName: it.raw_name })} title="Cambiar este ejercicio por otro" style={{ flex: 'none', background: 'none', border: 'none', color: mut(0.55), fontFamily: 'inherit', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}>⇄ Cambiar</button>
                           <button onClick={() => removeExercise(it.id, it.exercise?.name ?? it.raw_name)} disabled={structBusy} title="Quitar este ejercicio del día" style={{ flex: 'none', background: 'none', border: 'none', color: mut(0.35), fontFamily: 'inherit', fontSize: 13, fontWeight: 700, cursor: structBusy ? 'default' : 'pointer', padding: '0 2px' }}>✕</button>
                         </div>
                         {editItem === it.id && (
                           <div style={{ paddingBottom: 10 }}>
-                            <SetsEditor sets={it.sets.map(toEdit)} technique={it.technique} intMode={intMode} onSet={(si, patch) => onEditSet(it.id, si, it.sets[si].id, patch)} onAddSet={() => onAddSet(it.id)} onDelSet={(si) => onDelSet(it.id, si, it.sets[si].id)} onTechnique={(tt) => onTechnique(it.id, tt)} />
+                            <SetsEditor sets={it.sets.map(toEdit)} technique={it.technique} intMode={intMode} onSet={(si, patch) => onEditSet(it.id, si, it.sets[si].id, patch)} onAddSet={() => onAddSet(it.id)} onDelSet={(si) => onDelSet(it.id, si, it.sets[si].id)} onTechnique={(tt) => onTechnique(it.id, tt)} notes={it.notes ?? ''} onNotes={(v) => onItemNotes(it.id, v)} />
                           </div>
                         )}
                         {i < day.items.length - 1 && (() => {
@@ -429,6 +456,16 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
               <button onClick={doScratch} disabled={structBusy} style={{ background: colors.accent, color: '#fff', border: 'none', borderRadius: 11, padding: 13, fontFamily: 'inherit', fontSize: 13.5, fontWeight: 700, cursor: structBusy ? 'default' : 'pointer', opacity: structBusy ? 0.6 : 1 }}>{structBusy ? 'Creando…' : 'Crear rutina vacía'}</button>
             </div>
           </Modal>
+        )}
+        {swapFor && (
+          <ExercisePicker
+            catalog={catalog}
+            rawName={swapFor.rawName}
+            muscleGroup={null}
+            onPick={(id) => { const ex = catalog.find((e) => e.id === id); if (ex) assignExercise(swapFor.id, swapFor.rawName, ex) }}
+            onCreated={(ex) => { setCatalog((c) => [...c, ex]); assignExercise(swapFor.id, swapFor.rawName, ex) }}
+            onClose={() => setSwapFor(null)}
+          />
         )}
         {addTo && (
           <ExercisePicker

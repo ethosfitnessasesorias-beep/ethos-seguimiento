@@ -86,7 +86,7 @@ export default function ExercisePicker({ catalog, rawName, muscleGroup, onPick, 
 
   return (
     <Modal title="Elegir ejercicio" onClose={onClose}>
-      <div style={{ fontSize: 12, color: mut(0.5), marginBottom: 10 }}>Pautado como <span style={{ color: colors.text, fontWeight: 600 }}>“{rawName}”</span>. Elige el del catálogo o crea uno nuevo.</div>
+      <div style={{ fontSize: 12, color: mut(0.5), marginBottom: 10 }}>{rawName ? <>Pautado como <span style={{ color: colors.text, fontWeight: 600 }}>“{rawName}”</span>. </> : null}Elige el del catálogo o crea uno nuevo.</div>
       {!creating ? (
         <>
           <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar ejercicio…" style={{ width: '100%', background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', borderRadius: 11, padding: '11px 13px', color: colors.text, fontFamily: 'inherit', fontSize: 13.5, outline: 'none', marginBottom: 8 }} />

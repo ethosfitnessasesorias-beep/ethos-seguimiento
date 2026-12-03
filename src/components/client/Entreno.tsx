@@ -63,23 +63,56 @@ function visibleSetNum(sets: { kind: string }[], idx: number): number {
   return idx + 1 - sets.filter((s, j) => j < idx && s.kind === 'approach').length
 }
 
-// Técnicas cuyo trabajo extra vive en una serie concreta (no en el ejercicio).
-const DETAIL_KEY: Record<string, 'drops' | 'myoreps' | 'rest_pause' | 'cluster'> = {
-  dropset: 'drops', myoreps: 'myoreps', rest_pause: 'rest_pause', cluster: 'cluster',
+// Las notas las lee el cliente. Por si una rutina trae avisos internos de
+// traspaso ("SIN SLUG — crear/verificar en la app"), no se muestran.
+function clientNote(s: string | null | undefined): string {
+  if (!s) return ''
+  return s
+    .replace(/SIN SLUG[^.]*\.?/gi, '')
+    .replace(/[^.]*crear\s*\/\s*verificar en la app[^.]*\.?/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
+}
+
+// Técnicas de alta intensidad: viven en una SERIE concreta, no en el ejercicio.
+type Tdai = 'drops' | 'myoreps' | 'rest_pause' | 'cluster'
+const TDAI_INFO: Record<Tdai, { technique: Technique; tag: string }> = {
+  drops: { technique: 'dropset', tag: 'DROPS' },
+  myoreps: { technique: 'myoreps', tag: 'MYO-REPS' },
+  rest_pause: { technique: 'rest_pause', tag: 'REST-PAUSE' },
+  cluster: { technique: 'cluster', tag: 'BLOQUES' },
+}
+const PER_SET_TECHNIQUES = ['dropset', 'myoreps', 'rest_pause', 'cluster']
+
+function tdaiOfSet(detail: unknown): Tdai | null {
+  const d = (detail ?? {}) as Record<string, unknown>
+  if (d.drops) return 'drops'
+  if (d.myoreps) return 'myoreps'
+  if (d.rest_pause) return 'rest_pause'
+  if (d.cluster) return 'cluster'
+  return null
 }
 
 /**
- * Para una técnica de serie, dice en qué series se aplica de verdad y devuelve
- * el texto para el encabezado ("solo en la última serie"). null = en todas.
+ * Técnicas de intensidad que lleva un ejercicio, leídas de sus series, con el
+ * texto de en cuáles se aplican ("solo en la última serie"). null = en todas.
  */
-function techniqueScope(it: FullItem): { idxs: number[]; text: string | null } {
-  const key = DETAIL_KEY[it.technique]
-  if (!key) return { idxs: [], text: null }
-  const idxs = it.sets.map((s, i) => ((s.detail as Record<string, unknown>)[key] ? i : -1)).filter((i) => i >= 0)
-  if (idxs.length === 0 || idxs.length === it.sets.length) return { idxs, text: null }
-  if (idxs.length === 1 && idxs[0] === it.sets.length - 1) return { idxs, text: 'solo en la última serie' }
-  const nums = idxs.map((i) => visibleSetNum(it.sets, i))
-  return { idxs, text: `solo en ${nums.length === 1 ? 'la serie' : 'las series'} ${nums.join(' y ')}` }
+function intensityOf(it: FullItem): { technique: Technique; text: string | null }[] {
+  const out: { technique: Technique; text: string | null }[] = []
+  for (const key of Object.keys(TDAI_INFO) as Tdai[]) {
+    const idxs = it.sets.map((s, i) => (tdaiOfSet(s.detail) === key ? i : -1)).filter((i) => i >= 0)
+    if (idxs.length === 0) continue
+    let text: string | null = null
+    if (idxs.length < it.sets.length) {
+      if (idxs.length === 1 && idxs[0] === it.sets.length - 1) text = 'solo en la última serie'
+      else {
+        const nums = idxs.map((i) => visibleSetNum(it.sets, i))
+        text = `solo en ${nums.length === 1 ? 'la serie' : 'las series'} ${nums.join(' y ')}`
+      }
+    }
+    out.push({ technique: TDAI_INFO[key].technique, text })
+  }
+  return out
 }
 
 function blocksOf(day: FullDay): Block[] {
@@ -641,8 +674,13 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
       <div style={{ display: 'flex', flexDirection: 'column', gap: 26, marginTop: 14 }}>
         {block.items.map((it, k) => {
           const tech = TECHNIQUE_INFO[it.technique as Technique]
-          const showTech = it.technique !== 'normal' && !['superserie', 'biserie', 'triserie', 'circuito'].includes(it.technique)
-          const scope = techniqueScope(it)
+          const intens = intensityOf(it)
+          const note = clientNote(it.notes)
+          // La técnica del ejercicio se muestra salvo que sea de agrupación o que
+          // ya esté representada por las series (las de intensidad van por serie).
+          const showTech = it.technique !== 'normal'
+            && !['superserie', 'biserie', 'triserie', 'circuito'].includes(it.technique)
+            && !(PER_SET_TECHNIQUES.includes(it.technique) && intens.some((x) => x.technique === it.technique))
           const list = rows.get(it.id) ?? []
           const lst = last.get(it.id)
           const workSets = it.sets.filter((s) => s.counts_for_progress)
@@ -675,22 +713,34 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
                 <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', marginTop: 10, background: `${tech.color}14`, border: `1px solid ${tech.color}55`, borderRadius: 12, padding: '11px 12px' }}>
                   <svg width="16" height="16" viewBox="0 0 24 24" fill={tech.color} style={{ flex: 'none', marginTop: 1 }}><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z" /></svg>
                   <div style={{ minWidth: 0 }}>
-                    <div style={{ fontSize: 12.5, fontWeight: 700, color: tech.color }}>{tech.label}{scope.text ? <span style={{ color: mut(0.6), fontWeight: 600 }}> · {scope.text}</span> : null}{planned?.tempo ? <span style={{ color: mut(0.55), fontWeight: 600 }}> · {planned.tempo}</span> : null}</div>
+                    <div style={{ fontSize: 12.5, fontWeight: 700, color: tech.color }}>{tech.label}{planned?.tempo ? <span style={{ color: mut(0.55), fontWeight: 600 }}> · {planned.tempo}</span> : null}</div>
                     <div style={{ fontSize: 11.5, color: mut(0.72), marginTop: 3, lineHeight: 1.45 }}>{tech.desc}</div>
                   </div>
                 </div>
               )}
+              {intens.map((x) => {
+                const ti = TECHNIQUE_INFO[x.technique]
+                return (
+                  <div key={x.technique} style={{ display: 'flex', gap: 10, alignItems: 'flex-start', marginTop: 10, background: `${ti.color}14`, border: `1px solid ${ti.color}55`, borderRadius: 12, padding: '11px 12px' }}>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill={ti.color} style={{ flex: 'none', marginTop: 1 }}><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z" /></svg>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontSize: 12.5, fontWeight: 700, color: ti.color }}>{ti.label}{x.text ? <span style={{ color: mut(0.6), fontWeight: 600 }}> · {x.text}</span> : null}</div>
+                      <div style={{ fontSize: 11.5, color: mut(0.72), marginTop: 3, lineHeight: 1.45 }}>{ti.desc}</div>
+                    </div>
+                  </div>
+                )
+              })}
 
-              {(it.notes || videoId) && (
+              {(note || videoId) && (
                 <div style={{ marginTop: 10, ...card, borderRadius: 12, padding: '11px 12px' }}>
-                  {it.notes && (
+                  {note && (
                     <div style={{ display: 'flex', gap: 10 }}>
                       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={colors.accent} strokeWidth="2" style={{ flex: 'none', marginTop: 1 }}><circle cx="12" cy="12" r="10" /><path d="M12 16v-4M12 8h.01" /></svg>
-                      <div style={{ fontSize: 12, lineHeight: 1.45, color: mut(0.75) }}><span style={{ fontWeight: 700, color: colors.text }}>Tu entrenador: </span>{it.notes}</div>
+                      <div style={{ fontSize: 12, lineHeight: 1.45, color: mut(0.75) }}><span style={{ fontWeight: 700, color: colors.text }}>Tu entrenador: </span>{note}</div>
                     </div>
                   )}
                   {videoId && (
-                    <button onClick={() => onVideo(videoId)} style={{ display: 'flex', alignItems: 'center', gap: 9, marginTop: it.notes ? 10 : 0, width: '100%', background: colors.surface2, border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10, padding: '8px 10px', color: colors.text, fontFamily: 'inherit', fontSize: 12, fontWeight: 600, cursor: 'pointer', textAlign: 'left' }}>
+                    <button onClick={() => onVideo(videoId)} style={{ display: 'flex', alignItems: 'center', gap: 9, marginTop: note ? 10 : 0, width: '100%', background: colors.surface2, border: '1px solid rgba(255,255,255,0.08)', borderRadius: 10, padding: '8px 10px', color: colors.text, fontFamily: 'inherit', fontSize: 12, fontWeight: 600, cursor: 'pointer', textAlign: 'left' }}>
                       <span style={{ width: 24, height: 24, flex: 'none', borderRadius: '50%', background: colors.accent, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><svg width="10" height="10" viewBox="0 0 24 24" fill="#fff"><path d="M7 4.5v15l13-7.5z" /></svg></span>
                       <span style={{ flex: 1 }}>Ver técnica en vídeo</span>
                     </button>
@@ -763,7 +813,7 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
                         )}
                         {r.minis.length > 0 && (
                           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', padding: '0 6px 8px 40px', alignItems: 'center' }}>
-                            <span style={{ fontSize: 10, fontWeight: 700, color: '#f5a623' }}>{it.technique === 'cluster' ? 'BLOQUES' : it.technique === 'rest_pause' ? 'REST-PAUSE' : it.technique === 'myoreps' ? 'MYO-REPS' : 'MINI-SERIES'}</span>
+                            <span style={{ fontSize: 10, fontWeight: 700, color: '#f5a623' }}>{(() => { const k = tdaiOfSet(it.sets[idx]?.detail); return k ? TDAI_INFO[k].tag : it.technique === 'cluster' ? 'BLOQUES' : 'MINI-SERIES' })()}</span>
                             {r.minis.map((m, mi) => (
                               <input key={mi} value={m} onChange={(e) => update(it.id, idx, { minis: r.minis.map((x, j) => (j === mi ? e.target.value : x)) })} onBlur={() => blur(it, idx)} inputMode="numeric" placeholder="reps" style={{ ...inputStyle(r.done), width: 48, padding: '6px 2px', fontSize: 12 }} />
                             ))}

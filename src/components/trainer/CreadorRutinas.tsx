@@ -325,6 +325,8 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
                             onAddSet={() => addSetTo(r.dayIdx, r.itemIdx)}
                             onDelSet={(si) => delSetFrom(r.dayIdx, r.itemIdx, si)}
                             onTechnique={(tt) => setTechnique(r.dayIdx, r.itemIdx, tt)}
+                            notes={it.notes ?? ''}
+                            onNotes={(v) => mutateItem(r.dayIdx, r.itemIdx, (_s, x) => { x.notes = v || null })}
                           />
                         </div>
                       )}
