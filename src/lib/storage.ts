@@ -124,19 +124,33 @@ export interface StorageReport {
   heavyDocBytes: number
 }
 
+/**
+ * Lee TODAS las filas de una tabla, de 1000 en 1000. Supabase devuelve como
+ * máximo 1000 filas por petición: sin esto, una tabla grande llegaría cortada
+ * y los archivos de las filas que faltan parecerían huérfanos (y se borrarían).
+ * Si una página falla, lanza: nunca se devuelve una lista parcial.
+ */
+async function fetchAllRows<T>(table: string, columns: string): Promise<T[]> {
+  const PAGE = 1000
+  const out: T[] = []
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase.from(table).select(columns).order('id').range(from, from + PAGE - 1)
+    if (error) throw new Error(`No se pudo leer ${table}: ${error.message}`)
+    const rows = (data ?? []) as unknown as T[]
+    out.push(...rows)
+    if (rows.length < PAGE) return out
+  }
+}
+
 /** Analiza todo el almacenamiento: qué ocupa, qué sobra y qué se puede optimizar. */
 export async function analyzeStorage(): Promise<StorageReport> {
-  const [photoObjs, docObjs, photoRows, docRows, profRows] = await Promise.all([
+  const [photoObjs, docObjs, photos, docs, profiles] = await Promise.all([
     listPrefix(PHOTO_BUCKET, ''),
     listPrefix(DOC_BUCKET, ''),
-    supabase.from('progress_photos').select('id, client_id, log_date, storage_path, thumb_path'),
-    supabase.from('documents').select('id, client_id, title, storage_path'),
-    supabase.from('profiles').select('id, full_name, status, role'),
+    fetchAllRows<PhotoRef>('progress_photos', 'id, client_id, log_date, storage_path, thumb_path'),
+    fetchAllRows<DocRef>('documents', 'id, client_id, title, storage_path'),
+    fetchAllRows<{ id: string; full_name: string | null; status: string | null; role: string }>('profiles', 'id, full_name, status, role'),
   ])
-
-  const photos = (photoRows.data ?? []) as PhotoRef[]
-  const docs = (docRows.data ?? []) as DocRef[]
-  const profiles = (profRows.data ?? []) as { id: string; full_name: string | null; status: string | null; role: string }[]
 
   const nameById = new Map(profiles.map((p) => [p.id, p.full_name || 'Sin nombre']))
   const activeById = new Map(profiles.map((p) => [p.id, (p.status ?? 'active') === 'active']))
