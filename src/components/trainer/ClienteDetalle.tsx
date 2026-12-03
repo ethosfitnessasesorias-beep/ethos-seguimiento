@@ -44,6 +44,7 @@ import Composicion from '../Composicion'
 import ProgressPhotos, { type ComparePair } from '../ProgressPhotos'
 import ClienteAgenda from './ClienteAgenda'
 import ClienteEntrenos from './ClienteEntrenos'
+import ClienteAcademia from './ClienteAcademia'
 import ClienteDocumentos from './ClienteDocumentos'
 import Checklist from './Checklist'
 import type { TrainerTab } from './TrainerApp'
@@ -80,6 +81,7 @@ export default function ClienteDetalle({ clientId, tTab, setTTab, goClientes, go
   const [loading, setLoading] = useState(true)
   const [editing, setEditing] = useState(false)
   const [comparePair, setComparePair] = useState<ComparePair | null>(null)
+  const [gestionTab, setGestionTab] = useState<'estado' | 'notas' | 'contacto' | 'regalos' | 'ofertas'>('estado')
 
   const load = () => {
     setLoading(true)
@@ -165,21 +167,6 @@ export default function ClienteDetalle({ clientId, tTab, setTTab, goClientes, go
         </div>
       )}
 
-      {/* alta / baja / eliminación */}
-      {profile && <ClientLifecycle profile={profile} onChanged={load} goClientes={goClientes} />}
-
-      {/* notas privadas del entrenador */}
-      <PrivateNotes clientId={clientId} />
-
-      {/* historial de contacto (llamadas, mensajes, incidencias…) */}
-      <ContactLog clientId={clientId} />
-
-      {/* regalos de fidelidad (gestión) */}
-      {profile && <GiftsManager profile={profile} />}
-
-      {/* ofertas Grand Slam (el cliente no las ve) */}
-      {profile && <OffersManager profile={profile} />}
-
       {/* ficha del cliente */}
       {profile && <FichaCard p={profile} />}
 
@@ -187,11 +174,13 @@ export default function ClienteDetalle({ clientId, tTab, setTTab, goClientes, go
       <div style={{ display: 'flex', gap: 8, borderBottom: '1px solid rgba(255,255,255,0.08)', margin: '20px 0 22px', flexWrap: 'wrap' }}>
         {subTab('evolucion', 'Evolución')}
         {subTab('entrenos', 'Entrenamientos')}
+        {subTab('academia', 'Academia')}
         {subTab('fotos', 'Control fotográfico')}
         {subTab('formularios', 'Formularios')}
         {subTab('agenda', 'Agenda')}
         {subTab('documentos', 'Documentos')}
         {subTab('checklist', 'Checklist')}
+        {subTab('gestion', 'Gestión')}
       </div>
 
       {loading ? (
@@ -200,6 +189,21 @@ export default function ClienteDetalle({ clientId, tTab, setTTab, goClientes, go
         <Evolucion weights={weights} perims={perims} steps={steps} target={target} profile={profile} onChanged={load} />
       ) : tTab === 'entrenos' ? (
         <ClienteEntrenos clientId={clientId} onCreate={() => goCreador?.(clientId)} />
+      ) : tTab === 'academia' ? (
+        <ClienteAcademia clientId={clientId} />
+      ) : tTab === 'gestion' ? (
+        <div>
+          <div className="om-scroll" style={{ display: 'flex', gap: 6, overflowX: 'auto', marginBottom: 16, paddingBottom: 2 }}>
+            {([['estado', 'Estado'], ['notas', 'Notas privadas'], ['contacto', 'Contacto'], ['regalos', 'Regalos'], ['ofertas', 'Ofertas']] as [typeof gestionTab, string][]).map(([k, l]) => (
+              <button key={k} onClick={() => setGestionTab(k)} style={{ flex: 'none', background: gestionTab === k ? colors.accent : colors.surface2, color: gestionTab === k ? '#fff' : mut(0.65), border: `1px solid ${gestionTab === k ? colors.accent : 'rgba(255,255,255,0.08)'}`, borderRadius: 999, padding: '8px 15px', fontFamily: 'inherit', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>{l}</button>
+            ))}
+          </div>
+          {gestionTab === 'estado' && profile && <ClientLifecycle profile={profile} onChanged={load} goClientes={goClientes} />}
+          {gestionTab === 'notas' && <PrivateNotes clientId={clientId} embedded />}
+          {gestionTab === 'contacto' && <ContactLog clientId={clientId} embedded />}
+          {gestionTab === 'regalos' && profile && <GiftsManager profile={profile} embedded />}
+          {gestionTab === 'ofertas' && profile && <OffersManager profile={profile} embedded />}
+        </div>
       ) : tTab === 'fotos' ? (
         <div style={{ ...card, padding: 22 }}>
           <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 4 }}>Control fotográfico</div>
@@ -418,10 +422,10 @@ function ClientLifecycle({ profile, onChanged, goClientes }: { profile: Profile;
 }
 
 // Notas privadas del entrenador (el cliente no las ve).
-function PrivateNotes({ clientId }: { clientId: string }) {
+function PrivateNotes({ clientId, embedded }: { clientId: string; embedded?: boolean }) {
   const [body, setBody] = useState('')
   const [loaded, setLoaded] = useState(false)
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(!!embedded)
   const [busy, setBusy] = useState(false)
   const [saved, setSaved] = useState(false)
 
@@ -430,7 +434,7 @@ function PrivateNotes({ clientId }: { clientId: string }) {
     getClientNote(clientId)
       .then((b) => {
         setBody(b)
-        setOpen(!!b)
+        setOpen(embedded || !!b)
       })
       .catch(() => {})
       .finally(() => setLoaded(true))
@@ -449,11 +453,11 @@ function PrivateNotes({ clientId }: { clientId: string }) {
 
   return (
     <div style={{ ...card, padding: '14px 20px', marginTop: 12 }}>
-      <button onClick={() => setOpen((o) => !o)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'inherit', padding: 0 }}>
+      {!embedded && <button onClick={() => setOpen((o) => !o)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'inherit', padding: 0 }}>
         <span style={{ color: mut(0.4), fontSize: 12 }}>{open ? '▾' : '▸'}</span>
         <span style={{ fontSize: 14, fontWeight: 700, color: colors.text, flex: 1, textAlign: 'left' }}>🔒 Notas privadas</span>
         <span style={{ fontSize: 10.5, color: mut(0.4) }}>solo tú las ves</span>
-      </button>
+      </button>}
       {open && (
         <div style={{ marginTop: 12 }}>
           <textarea
@@ -536,14 +540,14 @@ function Evolucion({ weights, perims, steps, target, profile, onChanged }: { wei
             <div style={{ fontSize: 16, fontWeight: 700 }}>Evolución · {opt.label}</div>
             <div style={{ fontSize: 11, color: mut(0.4), marginTop: 2 }}>{opt.unit} · registrado por el cliente</div>
           </div>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <div className="om-scroll" style={{ display: 'flex', gap: 6, overflowX: 'auto', maxWidth: '100%', paddingBottom: 2 }}>
             {allOptions.map((m) => {
               const active = m.key === metric
               return (
                 <button
                   key={m.key}
                   onClick={() => setMetric(m.key)}
-                  style={{ fontSize: 11, fontWeight: 600, background: active ? m.color : colors.surface2, color: active ? '#fff' : mut(0.6), border: active ? 'none' : '1px solid rgba(255,255,255,0.08)', padding: '6px 11px', borderRadius: 999, cursor: 'pointer', fontFamily: 'inherit' }}
+                  style={{ flex: 'none', fontSize: 11, fontWeight: 600, background: active ? m.color : colors.surface2, color: active ? '#fff' : mut(0.6), border: active ? 'none' : '1px solid rgba(255,255,255,0.08)', padding: '6px 11px', borderRadius: 999, cursor: 'pointer', fontFamily: 'inherit', whiteSpace: 'nowrap' }}
                 >
                   {m.label}
                 </button>
@@ -553,11 +557,12 @@ function Evolucion({ weights, perims, steps, target, profile, onChanged }: { wei
         </div>
         <MetricChart points={series} color={opt.color} unit={opt.unit} height={240} />
 
-        {/* el entrenador también puede registrar métricas del cliente */}
-        <div style={{ display: 'flex', gap: 8, marginTop: 14, flexWrap: 'wrap' }}>
-          <button onClick={() => setAddModal('weight')} style={{ background: colors.surface2, color: colors.text, border: '1px solid rgba(255,255,255,0.12)', borderRadius: 10, padding: '8px 14px', fontFamily: 'inherit', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>+ Registrar peso</button>
-          <button onClick={() => setAddModal('perim')} style={{ background: colors.surface2, color: colors.text, border: '1px solid rgba(255,255,255,0.12)', borderRadius: 10, padding: '8px 14px', fontFamily: 'inherit', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>+ Registrar perímetros</button>
-          <button onClick={() => setAddModal('steps')} style={{ background: colors.surface2, color: colors.text, border: '1px solid rgba(255,255,255,0.12)', borderRadius: 10, padding: '8px 14px', fontFamily: 'inherit', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>+ Registrar pasos</button>
+        {/* el entrenador también puede registrar métricas del cliente (carrusel deslizable) */}
+        <div style={{ fontSize: 11, letterSpacing: 1.2, color: mut(0.4), fontWeight: 600, margin: '16px 0 8px' }}>REGISTRAR MEDIDA</div>
+        <div className="om-scroll" style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 4 }}>
+          {([['weight', '⚖️ Peso'], ['perim', '📏 Perímetros'], ['steps', '👟 Pasos']] as ['weight' | 'perim' | 'steps', string][]).map(([k, l]) => (
+            <button key={k} onClick={() => setAddModal(k)} style={{ flex: 'none', background: colors.surface2, color: colors.text, border: '1px solid rgba(255,255,255,0.12)', borderRadius: 12, padding: '10px 16px', fontFamily: 'inherit', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', whiteSpace: 'nowrap' }}>{l}</button>
+          ))}
         </div>
 
         <button
@@ -1092,9 +1097,9 @@ function FormAccordion({ f, clientName, onToggleReviewed, onDelete }: { f: FormS
 }
 
 // ---------- Gestión de regalos de fidelidad (entrenador) ----------
-function GiftsManager({ profile }: { profile: Profile }) {
+function GiftsManager({ profile, embedded }: { profile: Profile; embedded?: boolean }) {
   const [claims, setClaims] = useState<GiftClaim[]>([])
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(!!embedded)
   const [busy, setBusy] = useState(false)
   const startISO = profile.start_date ?? profile.created_at
 
@@ -1118,11 +1123,11 @@ function GiftsManager({ profile }: { profile: Profile }) {
 
   return (
     <div style={{ ...card, padding: '14px 20px', marginTop: 12 }}>
-      <button onClick={() => setOpen((o) => !o)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'inherit', padding: 0 }}>
+      {!embedded && <button onClick={() => setOpen((o) => !o)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'inherit', padding: 0 }}>
         <span style={{ color: mut(0.4), fontSize: 12 }}>{open ? '▾' : '▸'}</span>
         <span style={{ fontSize: 14, fontWeight: 700, color: colors.text, flex: 1, textAlign: 'left' }}>🎁 Regalos de fidelidad</span>
         <span style={{ fontSize: 10.5, color: mut(0.4) }}>{profile.start_date ? `desde ${profile.start_date}` : 'sin fecha de inicio'}</span>
-      </button>
+      </button>}
       {open && (
         <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 8 }}>
           {!profile.start_date && (
@@ -1180,8 +1185,8 @@ function monthsSince(iso: string | null): number | null {
   return Math.max(0, months)
 }
 
-function OffersManager({ profile }: { profile: Profile }) {
-  const [open, setOpen] = useState(false)
+function OffersManager({ profile, embedded }: { profile: Profile; embedded?: boolean }) {
+  const [open, setOpen] = useState(!!embedded)
   const [offers, setOffers] = useState<ClientOffer[]>([])
   const [title, setTitle] = useState('')
   const [notes, setNotes] = useState('')
@@ -1246,14 +1251,14 @@ function OffersManager({ profile }: { profile: Profile }) {
 
   return (
     <div style={{ ...card, padding: '14px 20px', marginTop: 12 }}>
-      <button onClick={() => setOpen((o) => !o)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'inherit', padding: 0 }}>
+      {!embedded && <button onClick={() => setOpen((o) => !o)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'inherit', padding: 0 }}>
         <span style={{ color: mut(0.4), fontSize: 12 }}>{open ? '▾' : '▸'}</span>
         <span style={{ fontSize: 14, fontWeight: 700, color: colors.text, flex: 1, textAlign: 'left' }}>🎯 Ofertas Grand Slam</span>
         <span style={{ fontSize: 10.5, color: offers.length && launched < offers.length ? colors.amber : mut(0.4) }}>
           {offers.length === 0 ? 'sin ofertas' : `${launched}/${offers.length} lanzadas`}
           {months != null ? ` · lleva ${months} ${months === 1 ? 'mes' : 'meses'}` : ''}
         </span>
-      </button>
+      </button>}
       {open && (
         <div style={{ marginTop: 12 }}>
           <div style={{ fontSize: 11.5, color: mut(0.5), background: colors.surface2, borderRadius: 9, padding: '8px 11px', lineHeight: 1.5, marginBottom: 10 }}>

@@ -37,8 +37,8 @@ function LogRow({ l, onArchive, onDelete, archived }: { l: ClientLog; onArchive:
  * borran, quedan guardadas en "Archivadas". Así el historial no crece sin
  * control con el paso de los meses y no hace falta eliminar nada.
  */
-export default function ContactLog({ clientId }: { clientId: string }) {
-  const [open, setOpen] = useState(false)
+export default function ContactLog({ clientId, embedded }: { clientId: string; embedded?: boolean }) {
+  const [open, setOpen] = useState(!!embedded)
   const [logs, setLogs] = useState<ClientLog[]>([])
   const [arch, setArch] = useState<ClientLog[]>([])
   const [kind, setKind] = useState<LogKind>('llamada')
@@ -100,7 +100,7 @@ export default function ContactLog({ clientId }: { clientId: string }) {
 
   return (
     <div style={{ ...card, padding: '14px 20px', marginTop: 12 }}>
-      <button onClick={() => setOpen((o) => !o)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'inherit', padding: 0 }}>
+      {!embedded && <button onClick={() => setOpen((o) => !o)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'inherit', padding: 0 }}>
         <span style={{ color: mut(0.4), fontSize: 12 }}>{open ? '▾' : '▸'}</span>
         <span style={{ fontSize: 14, fontWeight: 700, color: colors.text, flex: 1, textAlign: 'left' }}>🗒 Historial de contacto</span>
         <span style={{ fontSize: 10.5, color: mut(0.4) }}>
@@ -108,7 +108,7 @@ export default function ContactLog({ clientId }: { clientId: string }) {
             ? 'sin anotaciones'
             : `${logs.length}${arch.length > 0 ? ` (+${arch.length} archiv.)` : ''}${last ? ` · último ${last.log_date}` : ''}`}
         </span>
-      </button>
+      </button>}
 
       {open && (
         <div style={{ marginTop: 12 }}>

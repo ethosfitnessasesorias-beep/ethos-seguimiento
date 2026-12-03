@@ -14,7 +14,7 @@ import AcademiaTrainer from './AcademiaTrainer'
 import ClientSearch from './ClientSearch'
 
 export type TrainerView = 'resumen' | 'clientes' | 'cliente' | 'biblioteca' | 'rutinas' | 'academia' | 'formularios' | 'equipo'
-export type TrainerTab = 'evolucion' | 'entrenos' | 'fotos' | 'formularios' | 'agenda' | 'documentos' | 'checklist'
+export type TrainerTab = 'evolucion' | 'entrenos' | 'academia' | 'fotos' | 'formularios' | 'agenda' | 'documentos' | 'checklist' | 'gestion'
 
 interface Props {
   profile: Profile
