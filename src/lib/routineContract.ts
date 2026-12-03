@@ -312,11 +312,9 @@ export function parseRoutineDoc(text: string): ParseResult {
           if (detail.rest_pause.pauses <= 0) errors.push(`${sp}: rest_pause necesita "pausas" mayor que 0.`)
         }
 
-        // Coherencia técnica ↔ sub-estructura: avisa, no bloquea.
-        if (technique === 'dropset' && !detail.drops?.length) warnings.push(`${sp}: el ejercicio es dropset pero esta serie no trae "drops".`)
-        if (technique === 'myoreps' && !detail.myoreps) warnings.push(`${sp}: el ejercicio es myoreps pero esta serie no trae "myoreps".`)
-        if (technique === 'rest_pause' && !detail.rest_pause) warnings.push(`${sp}: el ejercicio es rest_pause pero esta serie no trae "rest_pause".`)
-        if (technique === 'cluster' && !detail.cluster) warnings.push(`${sp}: el ejercicio es cluster pero esta serie no trae "cluster".`)
+        // Las técnicas de intensidad (drop set, myo-reps, rest-pause, cluster) van
+        // por serie: que una serie no lleve el sub-objeto es lo normal (p. ej.
+        // sólo la última), así que no se avisa de ello.
         if (technique === 'tempo' && !str(s.tempo)) warnings.push(`${sp}: el ejercicio es tempo pero esta serie no trae "tempo" (p. ej. "3-1-1-0").`)
 
         const rir = num(s.rir, `${sp} · rir`, errors)

@@ -413,28 +413,24 @@ Antes de entregar, verifica **una por una** y declara el resultado:
 No declares superada ninguna de estas comprobaciones que no hayas hecho de
 verdad.
 
-#### Avisos esperables que no son fallos
+#### Técnicas de intensidad: van por serie
 
-La app distingue entre **errores** (impiden importar) y **avisos** (sólo
-conviene revisarlos).
+Drop set, myo-reps, rest-pause y cluster se aplican **serie a serie**: el
+sub-objeto (`drops`, `myoreps`, `rest_pause`, `cluster`) va únicamente en la
+serie que lo lleva, nunca repetido en todas. Lo habitual es sólo en la última.
 
-Hay un aviso que aparece de forma legítima y **correcta**: cuando un ejercicio
-está marcado como `dropset`, `myoreps`, `rest_pause` o `cluster` pero el
-sub-objeto va **sólo en la última serie**, la app avisa de las series que no lo
-traen. Eso es exactamente lo que debes hacer cuando la técnica se aplica sólo a
-la serie final: **el sub-objeto va únicamente en la serie que lo lleva**, nunca
-repetido en todas.
+La app lee la técnica de cada serie, no del ejercicio: muestra al cliente
+"Myo-reps · solo en la última serie" y las casillas correspondientes sólo en
+esa serie. El campo `tecnica` del ejercicio puede quedarse en `normal` (o en el
+valor que toque: `tempo`, `parciales`…); no hace falta repetir ahí la técnica
+de intensidad, y la app ya no avisa por ello.
 
-La app lo refleja así: el encabezado del ejercicio dice "Myo-reps · solo en la
-última serie" y las casillas de mini-series aparecen únicamente en esa serie.
-Así que el aviso está señalando una diferencia real y buscada, no un error.
+Usa el campo `notas` de esa serie para explicárselo al cliente con sus
+palabras (p. ej. "En esta última: 3 mini-series de 4 con 15 s").
 
-Aprovecha además el campo `notas` de esa serie para decírselo al cliente con
-sus palabras (p. ej. "En esta última: 3 mini-series de 4 con 15 s"), porque las
-notas de serie se muestran bajo la serie correspondiente.
-
-Lo que nunca es aceptable es un **error**: la rutina no se importa y hay que
-corregir el JSON.
+La app distingue entre **errores** (impiden importar) y **avisos** (conviene
+revisarlos). Un **error** nunca es aceptable: la rutina no se importa y hay
+que corregir el JSON.
 
 #### Informe de traspaso
 

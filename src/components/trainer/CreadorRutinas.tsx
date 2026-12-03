@@ -28,6 +28,9 @@ interface Resolved {
   exerciseId: string | null
   level: 'exacto' | 'seguro' | 'sugerencia' | 'ninguno'
   options: { id: string; name: string; score: number }[]
+  /** Asignado por parecido (no por identificador ni por nombre exacto), o el
+   *  identificador del JSON no existe: hay que confirmarlo a ojo. */
+  check?: boolean
 }
 
 export default function CreadorRutinas({ initialClientId, onAssigned }: { initialClientId?: string | null; onAssigned?: (clientId: string) => void }) {
@@ -45,6 +48,11 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
   const [resolved, setResolved] = useState<Resolved[]>([])
   const [dayIdx, setDayIdx] = useState(0)
   const [picker, setPicker] = useState<string | null>(null) // key del item
+  const [adding, setAdding] = useState(false) // selector para añadir un ejercicio al día
+  const [dragIdx, setDragIdx] = useState<number | null>(null)
+  const [overIdx, setOverIdx] = useState<number | null>(null)
+  const [renamingDay, setRenamingDay] = useState<number | null>(null)
+  const [renameVal, setRenameVal] = useState('')
   const [editKey, setEditKey] = useState<string | null>(null) // item expandido para editar series
   const [intMode, setIntMode] = useState<'rir' | 'rpe'>('rir')
   const [seeding, setSeeding] = useState(false)
@@ -83,6 +91,9 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
           key: itemKey(di, ii), dayIdx: di, itemIdx: ii, rawName: it.raw_name, muscleGroup: it.muscle_group,
           exerciseId: preset?.id ?? (m.level === 'exacto' || m.level === 'seguro' ? m.best?.id ?? null : null),
           level: m.level,
+          // Por identificador o por nombre exacto no hay duda. Por parecido, o si
+          // el identificador del JSON no existe en el catálogo, se pide confirmar.
+          check: !preset && ((m.level === 'seguro') || (!!it.exercise_slug && m.level === 'exacto')),
           options: m.options.map((o) => ({ id: o.candidate.id, name: o.candidate.name, score: o.score })),
         })
       })
@@ -162,6 +173,70 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
     })
     setEditKey(null)
   }
+  // Reordena, quita o añade ejercicios de un día. `order` es la lista de
+  // índices ANTIGUOS en su nuevo orden (-1 = el ejercicio nuevo). La rutina y la
+  // tabla de ejercicios asignados se recolocan con la MISMA lista, así que una
+  // asignación nunca puede acabar en otro ejercicio.
+  const applyDayOrder = (di: number, order: number[], added?: { item: ParsedRoutine['days'][number]['items'][number]; res: Pick<Resolved, 'rawName' | 'muscleGroup' | 'exerciseId' | 'level' | 'options'> }) => {
+    setParsed((prev) => {
+      if (!prev) return prev
+      const old = prev.days[di].items
+      const items = order.map((o, i) => ({ ...(o === -1 ? added!.item : old[o]), position: i + 1 }))
+      return { ...prev, days: prev.days.map((dd, x) => (x === di ? { ...dd, items } : dd)) }
+    })
+    setResolved((rs) => {
+      const inDay = rs.filter((r) => r.dayIdx === di).sort((a, b) => a.itemIdx - b.itemIdx)
+      const next = order.map((o, i) => ({ ...(o === -1 ? added!.res : inDay[o]), dayIdx: di, itemIdx: i, key: itemKey(di, i) })) as Resolved[]
+      return [...rs.filter((r) => r.dayIdx !== di), ...next]
+    })
+    setEditKey(null)
+  }
+  const dropItem = (di: number, to: number) => {
+    const from = dragIdx
+    setDragIdx(null)
+    setOverIdx(null)
+    if (from == null || !parsed || from === to) return
+    const order = parsed.days[di].items.map((_x, i) => i)
+    const [m] = order.splice(from, 1)
+    order.splice(to, 0, m)
+    applyDayOrder(di, order)
+  }
+  const removeItem = (di: number, ii: number, name: string) => {
+    if (!parsed) return
+    if (!window.confirm(`¿Quitar "${name}" de este día?`)) return
+    applyDayOrder(di, parsed.days[di].items.map((_x, i) => i).filter((i) => i !== ii))
+  }
+  const addItemToDay = (di: number, ex: Exercise) => {
+    if (!parsed) return
+    const mkSet = (): ParsedSet => ({ kind: 'normal', counts_for_progress: true, reps: 10, reps_min: null, reps_max: null, target_weight: null, rir: null, rpe: null, tempo: null, rest_s: 90, duration_s: null, detail: {}, notes: null })
+    applyDayOrder(di, [...parsed.days[di].items.map((_x, i) => i), -1], {
+      item: { raw_name: ex.name, muscle_group: ex.muscle_group, exercise_slug: null, position: 0, technique: 'normal', group_key: null, notes: null, sets: [mkSet(), mkSet(), mkSet()] },
+      res: { rawName: ex.name, muscleGroup: ex.muscle_group, exerciseId: ex.id, level: 'exacto', options: [] },
+    })
+    setAdding(false)
+  }
+  // ---- días ----
+  const addDayToRoutine = () => {
+    if (!parsed) return
+    const n = parsed.days.length
+    setParsed((prev) => (prev ? { ...prev, days: [...prev.days, { name: `Día ${prev.days.length + 1}`, weekday: null, notes: null, items: [] }] } : prev))
+    setDayIdx(n)
+    setEditKey(null)
+  }
+  const removeDay = (di: number) => {
+    if (!parsed) return
+    if (parsed.days.length <= 1) { window.alert('La rutina necesita al menos un día.'); return }
+    if (!window.confirm(`¿Borrar el día "${parsed.days[di].name}" con todos sus ejercicios?`)) return
+    setParsed((prev) => (prev ? { ...prev, days: prev.days.filter((_x, i) => i !== di) } : prev))
+    setResolved((rs) => rs.filter((r) => r.dayIdx !== di).map((r) => (r.dayIdx > di ? { ...r, dayIdx: r.dayIdx - 1, key: itemKey(r.dayIdx - 1, r.itemIdx) } : r)))
+    setDayIdx(0)
+    setEditKey(null)
+  }
+  const saveDayName = (di: number) => {
+    const nm = renameVal.trim()
+    setRenamingDay(null)
+    if (nm) setParsed((prev) => (prev ? { ...prev, days: prev.days.map((dd, x) => (x === di ? { ...dd, name: nm } : dd)) } : prev))
+  }
   const setTechnique = (di: number, ii: number, t: Technique) => mutateItem(di, ii, (_s, it) => { it.technique = t })
   const toggleLink = (di: number, i: number) => {
     setParsed((prev) => {
@@ -177,7 +252,7 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
     })
   }
   const assign = (key: string, exId: string | null) => {
-    setResolved((rs) => rs.map((r) => (r.key === key ? { ...r, exerciseId: exId, level: exId ? 'seguro' : 'ninguno' } : r)))
+    setResolved((rs) => rs.map((r) => (r.key === key ? { ...r, exerciseId: exId, level: exId ? 'seguro' : 'ninguno', check: false } : r)))
     // Aprender el alias: la próxima vez será exacto.
     const r = resolved.find((x) => x.key === key)
     const ex = exId ? exById.get(exId) : null
@@ -186,6 +261,8 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
   }
 
   const unassignedCount = resolved.filter((r) => !r.exerciseId).length
+  const checkCount = resolved.filter((r) => r.exerciseId && r.check).length
+  const confirmMatch = (key: string) => setResolved((rs) => rs.map((r) => (r.key === key ? { ...r, check: false } : r)))
   const canAssign = !!clientId && !!parsed && !assigning
 
   const doAssign = async () => {
@@ -233,7 +310,7 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
 
   // ---------------- PASO 2: revisión ----------------
   if (step === 'review' && parsed) {
-    const dayResolved = resolved.filter((r) => r.dayIdx === dayIdx)
+    const dayResolved = resolved.filter((r) => r.dayIdx === dayIdx).sort((a, b) => a.itemIdx - b.itemIdx)
     const day = parsed.days[dayIdx]
     const techCount = new Map<string, number>()
     parsed.days.forEach((d) => d.items.forEach((it) => { if (it.technique !== 'normal') techCount.set(it.technique, (techCount.get(it.technique) ?? 0) + 1) }))
@@ -263,12 +340,18 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
             <div style={{ ...card, padding: '6px 16px 18px' }}>
               <div style={{ display: 'flex', gap: 4, borderBottom: '1px solid rgba(255,255,255,0.07)', marginBottom: 10, overflowX: 'auto' }} className="om-scroll">
                 {parsed.days.map((d, i) => {
-                  const bad = resolved.some((r) => r.dayIdx === i && !r.exerciseId)
-                  return <button key={i} onClick={() => setDayIdx(i)} style={{ flex: 'none', whiteSpace: 'nowrap', background: 'none', border: 'none', borderBottom: `2px solid ${i === dayIdx ? colors.accent : 'transparent'}`, color: i === dayIdx ? colors.text : mut(0.5), fontFamily: 'inherit', fontSize: 13.5, fontWeight: 600, padding: '13px 10px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}>{d.name}{bad ? <span style={{ width: 7, height: 7, borderRadius: '50%', background: colors.amber }} /> : null}</button>
+                  const bad = resolved.some((r) => r.dayIdx === i && (!r.exerciseId || r.check))
+                  if (renamingDay === i) return <input key={i} autoFocus value={renameVal} onChange={(e) => setRenameVal(e.target.value)} onBlur={() => saveDayName(i)} onKeyDown={(e) => { if (e.key === 'Enter') saveDayName(i); if (e.key === 'Escape') setRenamingDay(null) }} style={{ flex: 'none', width: 190, background: colors.surface2, border: `1px solid ${colors.accent}`, borderRadius: 8, padding: '7px 9px', color: colors.text, fontFamily: 'inherit', fontSize: 13, fontWeight: 600, outline: 'none', margin: '6px 0' }} />
+                  return <button key={i} onClick={() => setDayIdx(i)} onDoubleClick={() => { setRenamingDay(i); setRenameVal(d.name) }} title="Doble clic para renombrar" style={{ flex: 'none', whiteSpace: 'nowrap', background: 'none', border: 'none', borderBottom: `2px solid ${i === dayIdx ? colors.accent : 'transparent'}`, color: i === dayIdx ? colors.text : mut(0.5), fontFamily: 'inherit', fontSize: 13.5, fontWeight: 600, padding: '13px 10px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6 }}>{d.name}{bad ? <span style={{ width: 7, height: 7, borderRadius: '50%', background: colors.amber }} /> : null}</button>
                 })}
+                <button onClick={addDayToRoutine} title="Añadir un día" style={{ flex: 'none', background: 'none', border: '1px dashed rgba(255,255,255,0.18)', borderRadius: 8, color: mut(0.55), fontFamily: 'inherit', fontSize: 12, fontWeight: 700, padding: '6px 11px', margin: '7px 4px', cursor: 'pointer' }}>+ Día</button>
               </div>
               {day.notes && <div style={{ fontSize: 12, color: mut(0.55), fontStyle: 'italic', padding: '0 0 10px' }}>{day.notes}</div>}
-              <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 6, paddingBottom: 6 }}>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 6, paddingBottom: 6, flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 11.5, color: mut(0.45) }}>{day.items.length} ejercicios · arrastra una fila para reordenar</span>
+                <span style={{ flex: 1 }} />
+                <button onClick={() => { setRenamingDay(dayIdx); setRenameVal(day.name) }} style={{ background: 'none', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, color: mut(0.6), fontFamily: 'inherit', fontSize: 11, fontWeight: 600, padding: '5px 10px', cursor: 'pointer' }}>✎ Renombrar día</button>
+                <button onClick={() => removeDay(dayIdx)} style={{ background: 'none', border: '1px solid rgba(219,24,9,0.3)', borderRadius: 8, color: '#f5a99f', fontFamily: 'inherit', fontSize: 11, fontWeight: 600, padding: '5px 10px', cursor: 'pointer' }}>Borrar día</button>
                 <span style={{ fontSize: 11, color: mut(0.45) }}>Intensidad:</span>
                 <div style={{ display: 'flex', gap: 3, background: colors.surface2, borderRadius: 999, padding: 3 }}>
                   {(['rir', 'rpe'] as const).map((m) => <button key={m} onClick={() => setIntMode(m)} style={{ background: intMode === m ? colors.accent : 'transparent', color: intMode === m ? '#fff' : mut(0.55), border: 'none', borderRadius: 999, padding: '4px 10px', fontFamily: 'inherit', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>{m.toUpperCase()}</button>)}
@@ -282,8 +365,16 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
                   const ss = !!it.group_key
                   const editing = editKey === r.key
                   return (
-                    <div key={r.key} style={{ borderTop: '1px solid rgba(255,255,255,0.05)', borderLeft: ss ? '3px solid #a78bfa' : '3px solid transparent', paddingLeft: 8 }}>
+                    <div key={r.key}
+                      draggable={!editing}
+                      onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', r.key); const i = r.itemIdx; setTimeout(() => setDragIdx(i), 0) }}
+                      onDragEnd={() => { setDragIdx(null); setOverIdx(null) }}
+                      onDragEnter={(e) => { if (dragIdx != null) { e.preventDefault(); setOverIdx(r.itemIdx) } }}
+                      onDragOver={(e) => { if (dragIdx != null) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (overIdx !== r.itemIdx) setOverIdx(r.itemIdx) } }}
+                      onDrop={(e) => { e.preventDefault(); dropItem(r.dayIdx, r.itemIdx) }}
+                      style={{ borderTop: '1px solid rgba(255,255,255,0.05)', borderLeft: ss ? '3px solid #a78bfa' : '3px solid transparent', paddingLeft: 8, cursor: editing ? 'default' : 'grab', opacity: dragIdx === r.itemIdx ? 0.4 : 1, background: overIdx === r.itemIdx && dragIdx != null && dragIdx !== r.itemIdx ? 'rgba(219,24,9,0.08)' : 'transparent', boxShadow: overIdx === r.itemIdx && dragIdx != null && dragIdx !== r.itemIdx ? (dragIdx < r.itemIdx ? `inset 0 -3px 0 ${colors.accent}` : `inset 0 3px 0 ${colors.accent}`) : 'none' }}>
                       <div style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '11px 0' }}>
+                        <span title="Arrastra la fila para reordenar" style={{ flex: 'none', color: mut(0.35), fontSize: 14, lineHeight: 1, userSelect: 'none' }}>⠿</span>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 2, flex: 'none' }}>
                           <button onClick={() => moveItem(r.dayIdx, r.itemIdx, -1)} disabled={r.itemIdx === 0} title="Subir" style={{ background: 'none', border: 'none', color: r.itemIdx === 0 ? mut(0.2) : mut(0.55), cursor: r.itemIdx === 0 ? 'default' : 'pointer', fontSize: 12, padding: 0, lineHeight: 1 }}>▲</button>
                           <button onClick={() => moveItem(r.dayIdx, r.itemIdx, 1)} disabled={r.itemIdx === day.items.length - 1} title="Bajar" style={{ background: 'none', border: 'none', color: r.itemIdx === day.items.length - 1 ? mut(0.2) : mut(0.55), cursor: r.itemIdx === day.items.length - 1 ? 'default' : 'pointer', fontSize: 12, padding: 0, lineHeight: 1 }}>▼</button>
@@ -300,6 +391,13 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
                             {it.sets[0]?.target_weight != null ? ` · ${it.sets.find((sx) => sx.counts_for_progress)?.target_weight ?? it.sets[0].target_weight} kg` : ''}
                             {!ex && <span style={{ color: colors.amber, fontWeight: 600 }}> · pautado como “{r.rawName}”</span>}
                           </div>
+                          {ex && r.check && (
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 6, fontSize: 11.5, color: '#fbbf24', background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.4)', borderRadius: 9, padding: '6px 9px' }}>
+                              <span style={{ flex: 1, minWidth: 160, lineHeight: 1.4 }}>⚠ Reconocido por parecido: pautaste <b>“{r.rawName}”</b>. ¿Es el mismo ejercicio?</span>
+                              <button onClick={() => confirmMatch(r.key)} style={{ background: 'rgba(245,158,11,0.18)', border: '1px solid rgba(245,158,11,0.5)', color: '#fde68a', borderRadius: 7, padding: '4px 9px', fontFamily: 'inherit', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>Sí, es este</button>
+                              <button onClick={() => setPicker(r.key)} style={{ background: 'none', border: '1px solid rgba(255,255,255,0.15)', color: mut(0.7), borderRadius: 7, padding: '4px 9px', fontFamily: 'inherit', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>No, elegir otro</button>
+                            </div>
+                          )}
                         </div>
                         <div style={{ flex: 'none', textAlign: 'right', display: 'flex', flexDirection: 'column', gap: 4, alignItems: 'flex-end' }}>
                           {ex ? (
@@ -313,6 +411,7 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
                             <button onClick={() => setPicker(r.key)} style={{ background: colors.accent, border: 'none', color: '#fff', borderRadius: 9, padding: '6px 11px', fontFamily: 'inherit', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}>Asignar</button>
                           )}
                           <button onClick={() => setEditKey(editing ? null : r.key)} style={{ background: 'none', border: 'none', color: editing ? colors.accent : mut(0.55), fontFamily: 'inherit', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>{editing ? '▴ Cerrar series' : '✎ Editar series'}</button>
+                          <button onClick={() => removeItem(r.dayIdx, r.itemIdx, ex?.name ?? r.rawName)} title="Quitar este ejercicio del día" style={{ background: 'none', border: 'none', color: mut(0.4), fontFamily: 'inherit', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>✕ Quitar</button>
                         </div>
                       </div>
                       {editing && (
@@ -344,6 +443,8 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
                     </div>
                   )
                 })}
+                {day.items.length === 0 && <div style={{ fontSize: 12.5, color: mut(0.4), padding: '18px 4px', textAlign: 'center' }}>Este día está vacío. Añade su primer ejercicio.</div>}
+                <button onClick={() => setAdding(true)} style={{ width: '100%', marginTop: 10, background: 'rgba(219,24,9,0.08)', border: '1px dashed rgba(219,24,9,0.35)', borderRadius: 12, padding: 12, color: colors.accent, fontFamily: 'inherit', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}>+ Añadir ejercicio a este día</button>
               </div>
             </div>
           </div>
@@ -352,8 +453,8 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
           <div style={{ flex: '1 1 300px', display: 'flex', flexDirection: 'column', gap: 16 }}>
             <div style={{ ...card, padding: 20 }}>
               <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 12 }}>Asignación</div>
-              {[['Cliente', selClient?.full_name ?? '—'], ['Rutina', parsed.name], ['Días', String(parsed.days.length)], ['Ejercicios', String(resolved.length)], ['Sin asignar', unassignedCount ? `${unassignedCount} ⚠` : 'ninguno'], ['Inicio', addToAgenda ? startsOn : '—'], ['Semanas', weeks || '—']].map(([l, v]) => (
-                <div key={l} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 12.5, padding: '5px 0' }}><span style={{ color: mut(0.5) }}>{l}</span><span style={{ fontWeight: 600, textAlign: 'right', color: l === 'Sin asignar' && unassignedCount ? colors.amber : colors.text }}>{v}</span></div>
+              {[['Cliente', selClient?.full_name ?? '—'], ['Rutina', parsed.name], ['Días', String(parsed.days.length)], ['Ejercicios', String(resolved.length)], ['Sin asignar', unassignedCount ? `${unassignedCount} ⚠` : 'ninguno'], ['Por comprobar', checkCount ? `${checkCount} ⚠` : 'ninguno'], ['Inicio', addToAgenda ? startsOn : '—'], ['Semanas', weeks || '—']].map(([l, v]) => (
+                <div key={l} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 12.5, padding: '5px 0' }}><span style={{ color: mut(0.5) }}>{l}</span><span style={{ fontWeight: 600, textAlign: 'right', color: (l === 'Sin asignar' && unassignedCount) || (l === 'Por comprobar' && checkCount) ? colors.amber : colors.text }}>{v}</span></div>
               ))}
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 10 }}>
                 <label style={{ fontSize: 11, color: mut(0.55) }}>Inicio<input type="date" value={startsOn} onChange={(e) => setStartsOn(e.target.value)} style={{ width: '100%', marginTop: 4, background: colors.surface2, border: '1px solid rgba(255,255,255,0.08)', borderRadius: 8, padding: '7px 8px', color: colors.text, fontFamily: 'inherit', fontSize: 12, outline: 'none' }} /></label>
@@ -394,10 +495,16 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
               </div>
             )}
             {assignErr && <div style={{ fontSize: 12, color: '#f5a99f' }}>{assignErr}</div>}
-            <button onClick={doAssign} disabled={!canAssign} style={{ background: canAssign ? colors.accent : colors.surface2, color: canAssign ? '#fff' : mut(0.4), border: 'none', borderRadius: 13, padding: 16, fontFamily: 'inherit', fontSize: 14, fontWeight: 700, cursor: canAssign ? 'pointer' : 'default' }}>{assigning ? 'Asignando…' : unassignedCount ? `Asignar igualmente (${unassignedCount} sin ejercicio)` : 'Asignar rutina al cliente'}</button>
+            <button onClick={doAssign} disabled={!canAssign} style={{ background: canAssign ? colors.accent : colors.surface2, color: canAssign ? '#fff' : mut(0.4), border: 'none', borderRadius: 13, padding: 16, fontFamily: 'inherit', fontSize: 14, fontWeight: 700, cursor: canAssign ? 'pointer' : 'default' }}>{assigning ? 'Asignando…' : checkCount ? `Asignar igualmente (${checkCount} por comprobar)` : unassignedCount ? `Asignar igualmente (${unassignedCount} sin ejercicio)` : 'Asignar rutina al cliente'}</button>
             <button onClick={() => setStep('input')} style={{ background: 'none', border: 'none', color: mut(0.5), fontFamily: 'inherit', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>‹ Volver a la pauta</button>
           </div>
         </div>
+        {adding && (
+          <ExercisePicker catalog={catalog} rawName="" muscleGroup={null}
+            onPick={(id) => { const e2 = exById.get(id); if (e2) addItemToDay(dayIdx, e2) }}
+            onCreated={(e2) => { setCatalog((c) => [...c, e2]); addItemToDay(dayIdx, e2) }}
+            onClose={() => setAdding(false)} />
+        )}
         {picker && (() => {
           const r = resolved.find((x) => x.key === picker)!
           return <ExercisePicker catalog={catalog} rawName={r.rawName} muscleGroup={r.muscleGroup} onPick={(id) => assign(picker, id)} onCreated={(ex) => { setCatalog((c) => [...c, ex]); assign(picker, ex.id) }} onClose={() => setPicker(null)} />
