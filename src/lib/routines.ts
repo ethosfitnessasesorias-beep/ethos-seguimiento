@@ -440,6 +440,54 @@ export async function lastSetsForExercise(clientId: string, exerciseId: string, 
   return { date: rows[0].workout_logs.log_date, sets, note }
 }
 
+/**
+ * Igual que lastSetsForExercise pero para TODOS los ejercicios de un día en
+ * una sola consulta (evita el N+1 al abrir la sesión). Devuelve, por
+ * exercise_id, las series de su última sesión terminada.
+ */
+export async function lastSetsForDay(
+  clientId: string,
+  exerciseIds: string[],
+  beforeWorkoutId?: string | null,
+): Promise<Map<string, { date: string; sets: SetLog[]; note: string | null }>> {
+  const out = new Map<string, { date: string; sets: SetLog[]; note: string | null }>()
+  const ids = Array.from(new Set(exerciseIds))
+  if (ids.length === 0) return out
+  let q = supabase
+    .from('set_logs')
+    .select('*, workout_logs!inner(log_date, finished_at)')
+    .eq('client_id', clientId)
+    .in('exercise_id', ids)
+    .eq('done', true)
+    .not('workout_logs.finished_at', 'is', null)
+    .order('created_at', { ascending: false })
+    .limit(800)
+  if (beforeWorkoutId) q = q.neq('workout_log_id', beforeWorkoutId)
+  const { data, error } = await q
+  if (error) throw error
+  const rows = (data ?? []) as unknown as (SetLog & { workout_logs: { log_date: string } })[]
+  // Para cada ejercicio, su workout más reciente = el del primer row (orden desc).
+  const latestWorkout = new Map<string, string>()
+  for (const r of rows) {
+    if (!r.exercise_id) continue
+    if (!latestWorkout.has(r.exercise_id)) latestWorkout.set(r.exercise_id, r.workout_log_id)
+  }
+  const bucket = new Map<string, (SetLog & { workout_logs: { log_date: string } })[]>()
+  for (const r of rows) {
+    if (!r.exercise_id) continue
+    if (latestWorkout.get(r.exercise_id) !== r.workout_log_id) continue
+    const arr = bucket.get(r.exercise_id) ?? []
+    arr.push(r)
+    bucket.set(r.exercise_id, arr)
+  }
+  for (const [exId, arr] of bucket) {
+    const sets = arr.sort((a, b) => a.position - b.position)
+    const note = sets.find((s) => s.detail?.note)?.detail.note ?? null
+    out.set(exId, { date: arr[0].workout_logs.log_date, sets, note })
+  }
+  return out
+}
+
 export interface ExerciseSession {
   date: string
   workout_id: string

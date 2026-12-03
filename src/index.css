@@ -165,6 +165,10 @@ select:focus {
   70% { box-shadow: 0 0 0 14px rgba(219,24,9,0); }
   100% { box-shadow: 0 0 0 0 rgba(219,24,9,0); }
 }
+@keyframes ethosPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.3; }
+}
 @keyframes confetti-fall {
   0% { transform: translateY(-10px) rotate(0deg); opacity: 1; }
   100% { transform: translateY(90px) rotate(260deg); opacity: 0; }

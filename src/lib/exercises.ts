@@ -180,6 +180,50 @@ export function resolveExercise(rawName: string, catalog: Exercise[], muscleGrou
 
 export const MUSCLE_GROUPS = ['pecho', 'espalda', 'hombro', 'trapecio', 'biceps', 'triceps', 'antebrazo', 'cuadriceps', 'femoral', 'gluteo', 'gemelo', 'abdomen', 'cardio', 'otro']
 
+// ============================================================
+//  Biblioteca completa (1323 ejercicios) a demanda
+// ============================================================
+// El catálogo de la app son los ~138 ejercicios curados + los que crea el
+// entrenador. Cuando pauta algo raro que no está, puede buscar en TODA la base
+// de GIFs (API estática en español del repo). No se importan las 1323 filas a
+// Supabase: solo se crea en la BD el ejercicio que elige de verdad.
+
+export interface LibraryItem {
+  name: string
+  slug: string
+  muscle_group: string
+  media_path: string // "carpeta/archivo" sin .gif → media_source 'repo'
+}
+
+const REPO_MUSCLE_MAP: Record<string, string> = {
+  pectorals: 'pecho', lats: 'espalda', 'upper-back': 'espalda', spine: 'espalda',
+  delts: 'hombro', 'serratus-anterior': 'hombro', traps: 'trapecio', 'levator-scapulae': 'trapecio',
+  biceps: 'biceps', triceps: 'triceps', forearms: 'antebrazo',
+  quads: 'cuadriceps', hamstrings: 'femoral', glutes: 'gluteo', calves: 'gemelo',
+  abs: 'abdomen', cardio: 'cardio', abductors: 'gluteo', adductors: 'cuadriceps',
+}
+
+let libraryCache: LibraryItem[] | null = null
+let libraryPromise: Promise<LibraryItem[]> | null = null
+
+/** Carga (una vez) y cachea la biblioteca completa de ejercicios del repo. */
+export async function fetchFullLibrary(): Promise<LibraryItem[]> {
+  if (libraryCache) return libraryCache
+  if (!libraryPromise) {
+    libraryPromise = (async () => {
+      const res = await fetch(GIF_BASE + 'api/es/exercises.json')
+      if (!res.ok) throw new Error('No se pudo cargar la biblioteca')
+      const data = (await res.json()) as { exercises: { id: string; slug: string; name: string; muscle: string }[] }
+      const items: LibraryItem[] = data.exercises.map((e) => ({
+        name: e.name, slug: e.slug, muscle_group: REPO_MUSCLE_MAP[e.muscle] ?? 'otro', media_path: e.id,
+      }))
+      libraryCache = items
+      return items
+    })().catch((e) => { libraryPromise = null; throw e })
+  }
+  return libraryPromise
+}
+
 export function groupLabel(g: string | null): string {
   const L: Record<string, string> = { pecho: 'Pecho', espalda: 'Espalda', hombro: 'Hombro', trapecio: 'Trapecio', biceps: 'Bíceps', triceps: 'Tríceps', antebrazo: 'Antebrazo', cuadriceps: 'Cuádriceps', femoral: 'Femoral', gluteo: 'Glúteo', gemelo: 'Gemelo', abdomen: 'Abdomen', cardio: 'Cardio', otro: 'Otro' }
   return g ? L[g] ?? g : '—'

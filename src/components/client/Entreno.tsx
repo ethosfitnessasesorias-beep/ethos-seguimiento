@@ -4,10 +4,11 @@ import type { Profile } from '../../lib/db'
 import { isoAddDays, listEvents, todayStr, weekdayOfISO, type CalEvent } from '../../lib/events'
 import { TECHNIQUE_INFO, type Technique } from '../../lib/routineContract'
 import {
-  e1rm, exerciseHistory, finishWorkout, getActiveRoutine, lastSetsForExercise, liftSummaries, listSetLogs,
-  previousBests, startWorkout, upsertSetLog, deleteSetLog,
+  e1rm, exerciseHistory, finishWorkout, getActiveRoutine, lastSetsForDay, liftSummaries, listSetLogs,
+  previousBests, startWorkout,
   type ExerciseSession, type FullDay, type FullItem, type FullRoutine, type LiftSummary, type SetLog, type WorkoutLog,
 } from '../../lib/routines'
+import { WorkoutQueue, newSetLogId, type SyncState } from '../../lib/workoutSync'
 import { fullDate } from '../../lib/metrics'
 import ExerciseMedia from '../ExerciseMedia'
 import YouTubePlayer from '../YouTubePlayer'
@@ -41,6 +42,7 @@ type View = 'home' | 'live' | 'done' | 'history'
 type IntMode = 'RIR' | 'RPE'
 
 interface SetRow {
+  uid: string // identificador local estable (para no duplicar filas al sincronizar)
   setId: string | null
   logId: string | null
   kind: SetLog['kind']
@@ -430,6 +432,19 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
   const timerRef = useRef<number | null>(null)
   void routine
 
+  // Cola de guardado a prueba de cortes de conexión.
+  const queueRef = useRef<WorkoutQueue | null>(null)
+  if (!queueRef.current) queueRef.current = new WorkoutQueue(workout.id)
+  const queue = queueRef.current
+  const logIds = useRef<Record<string, string>>({}) // uid de fila -> id de set_log
+  const [sync, setSync] = useState<SyncState>({ pending: 0, online: true, error: false })
+  const [finishing, setFinishing] = useState(false)
+  useEffect(() => {
+    const q = queueRef.current!
+    const unsub = q.subscribe(setSync)
+    return () => { unsub(); q.dispose() }
+  }, [])
+
   // Filas iniciales: lo pautado + lo que ya estuviera registrado (si se retoma).
   useEffect(() => {
     (async () => {
@@ -438,7 +453,7 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
       const n = new Map<string, string>()
       for (const it of day.items) {
         const planned: SetRow[] = it.sets.map((s) => ({
-          setId: s.id, logId: null, kind: s.kind, counts: s.counts_for_progress,
+          uid: s.id, setId: s.id, logId: null, kind: s.kind, counts: s.counts_for_progress,
           kg: s.target_weight != null ? String(s.target_weight) : '', reps: s.reps != null ? String(s.reps) : s.reps_max != null ? String(s.reps_max) : '',
           int: s.rir != null ? String(s.rir) : s.rpe != null ? String(s.rpe) : '', secs: s.duration_s != null ? String(s.duration_s) : '',
           done: false, drops: (s.detail.drops ?? []).map((d) => ({ kg: d.target_weight != null ? String(d.target_weight) : '', reps: d.reps != null ? String(d.reps) : '' })),
@@ -447,7 +462,7 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
         const mine = logs.filter((l) => l.item_id === it.id).sort((a, b) => a.position - b.position)
         for (const l of mine) {
           const row: SetRow = {
-            setId: l.set_id, logId: l.id, kind: l.kind, counts: l.counts_for_progress,
+            uid: l.set_id ?? l.id, setId: l.set_id, logId: l.id, kind: l.kind, counts: l.counts_for_progress,
             kg: l.weight != null ? String(l.weight) : '', reps: l.reps != null ? String(l.reps) : '', int: l.rir != null ? String(l.rir) : l.rpe != null ? String(l.rpe) : '',
             secs: l.duration_s != null ? String(l.duration_s) : '', done: l.done,
             drops: (l.detail.drops ?? []).map((d) => ({ kg: d.target_weight != null ? String(d.target_weight) : '', reps: d.reps != null ? String(d.reps) : '' })),
@@ -462,11 +477,13 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
       }
       setRows(m)
       setNotes(n)
-      // Última vez, por ejercicio.
+      // Última vez, por ejercicio (una sola consulta para todo el día).
+      const exIds = day.items.filter((i) => i.exercise_id).map((i) => i.exercise_id!)
+      const byEx = await lastSetsForDay(clientId, exIds, workout.id).catch(() => new Map())
       const lm = new Map<string, { date: string; sets: SetLog[]; note: string | null } | null>()
-      await Promise.all(day.items.filter((i) => i.exercise_id).map(async (i) => {
-        lm.set(i.id, await lastSetsForExercise(clientId, i.exercise_id!, workout.id).catch(() => null))
-      }))
+      for (const i of day.items) {
+        if (i.exercise_id) lm.set(i.id, byEx.get(i.exercise_id) ?? null)
+      }
       setLast(lm)
       setReady(true)
     })()
@@ -495,7 +512,9 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
     })
   }
 
-  const persist = async (it: FullItem, idx: number, row: SetRow) => {
+  // Guardado optimista: se escribe en la cola (que reintenta sola) y la interfaz
+  // no se revierte aunque falle la red; se sincroniza al volver la conexión.
+  const persist = (it: FullItem, idx: number, row: SetRow) => {
     const planned = it.sets[idx]
     const num = (v: string) => (v.trim() === '' ? null : Number(v.replace(',', '.')))
     const detail: SetRow extends never ? never : Record<string, unknown> = {}
@@ -503,13 +522,15 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
     if (row.minis.length) detail.minis = row.minis.map((m) => num(m) ?? 0)
     const note = notes.get(it.id)
     if (note) detail.note = note
-    const saved = await upsertSetLog({
-      workout_log_id: workout.id, client_id: clientId, exercise_id: it.exercise_id, item_id: it.id, set_id: row.setId,
+    // Id estable por fila: no se regenera aunque el estado de React aún no haya cuajado.
+    let id = row.logId ?? logIds.current[row.uid]
+    if (!id) { id = newSetLogId(); logIds.current[row.uid] = id; update(it.id, idx, { logId: id }) }
+    queue.upsert({
+      id, workout_log_id: workout.id, client_id: clientId, exercise_id: it.exercise_id, item_id: it.id, set_id: row.setId,
       position: idx, kind: row.kind, counts_for_progress: row.counts,
       weight: num(row.kg), reps: num(row.reps), rir: mode === 'RIR' ? num(row.int) : null, rpe: mode === 'RPE' ? num(row.int) : null,
       duration_s: num(row.secs), done: row.done, detail,
-    }, row.logId)
-    update(it.id, idx, { logId: saved.id })
+    })
     if (row.done && planned?.rest_s) setRest({ total: planned.rest_s, left: planned.rest_s })
   }
 
@@ -517,24 +538,32 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
     const row = rows.get(it.id)![idx]
     const next = { ...row, done: !row.done }
     update(it.id, idx, next)
-    persist(it, idx, next).catch(() => update(it.id, idx, row))
+    persist(it, idx, next)
   }
 
   const blur = (it: FullItem, idx: number) => {
     const row = rows.get(it.id)![idx]
-    if (row.logId || row.done) persist(it, idx, row).catch(() => {})
+    if (row.logId || row.done || logIds.current[row.uid]) persist(it, idx, row)
+  }
+
+  const finishClick = async () => {
+    setFinishing(true)
+    await queue.flush().catch(() => false) // intenta subir todo lo pendiente antes del resumen
+    setFinishing(false)
+    onFinish()
   }
 
   const addSet = (it: FullItem) => {
     const list = rows.get(it.id) ?? []
     const prev = list[list.length - 1]
-    update(it.id, list.length, { setId: null, logId: null, kind: 'normal', counts: true, kg: prev?.kg ?? '', reps: prev?.reps ?? '', int: prev?.int ?? '', secs: '', done: false, drops: [], minis: [] })
+    update(it.id, list.length, { uid: newSetLogId(), setId: null, logId: null, kind: 'normal', counts: true, kg: prev?.kg ?? '', reps: prev?.reps ?? '', int: prev?.int ?? '', secs: '', done: false, drops: [], minis: [] })
   }
 
-  const removeSet = async (it: FullItem, idx: number) => {
+  const removeSet = (it: FullItem, idx: number) => {
     const row = rows.get(it.id)![idx]
     if (row.setId) return // las pautadas no se quitan
-    if (row.logId) await deleteSetLog(row.logId).catch(() => {})
+    const id = row.logId ?? logIds.current[row.uid]
+    if (id) queue.remove(id)
     setRows((m) => { const n = new Map(m); n.set(it.id, (n.get(it.id) ?? []).filter((_, i) => i !== idx)); return n })
   }
 
@@ -560,6 +589,17 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
           </div>
         </div>
       </div>
+      {sync.pending > 0 && (
+        <div style={{ display: 'flex', justifyContent: 'center', marginTop: 8 }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 7, fontSize: 11, fontWeight: 600, padding: '5px 12px', borderRadius: 999,
+            background: sync.error ? 'rgba(245,158,11,0.12)' : 'rgba(255,255,255,0.05)',
+            border: `1px solid ${sync.error ? 'rgba(245,158,11,0.4)' : 'rgba(255,255,255,0.08)'}`,
+            color: sync.error ? '#fbbf24' : mut(0.6) }}>
+            <span style={{ width: 7, height: 7, borderRadius: '50%', background: sync.error ? '#f59e0b' : colors.accent, animation: 'ethosPulse 1.2s ease-in-out infinite' }} />
+            {sync.error ? 'Sin conexión · se guardará solo' : 'Guardando…'}
+          </div>
+        </div>
+      )}
       <ProgressRing pct={pct} done={doneSets} total={totalSets} name={day.name} />
 
       {isSS && (
@@ -718,7 +758,7 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
               <textarea
                 value={notes.get(it.id) ?? ''}
                 onChange={(e) => setNotes((m) => new Map(m).set(it.id, e.target.value))}
-                onBlur={() => { const l = list.findIndex((r) => r.logId || r.done); if (l >= 0) persist(it, l, list[l]).catch(() => {}) }}
+                onBlur={() => { const l = list.findIndex((r) => r.logId || r.done); if (l >= 0) persist(it, l, list[l]) }}
                 placeholder="Sensaciones, molestias, ajustes de máquina…"
                 style={{ width: '100%', minHeight: 64, resize: 'none', ...card, borderRadius: 13, padding: '11px 13px', color: colors.text, fontFamily: 'inherit', fontSize: 13, lineHeight: 1.45, outline: 'none', display: 'block' }}
               />
@@ -738,7 +778,7 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
           {safeBi < blocks.length - 1 ? (
             <button onClick={() => { setBi((b) => b + 1); window.scrollTo({ top: 0, behavior: 'smooth' }) }} className="tap" style={{ flex: 3, background: colors.accent, border: 'none', borderRadius: 13, padding: 12, color: '#fff', fontFamily: 'inherit', fontSize: 13.5, fontWeight: 700, cursor: 'pointer' }}>Siguiente ejercicio ›</button>
           ) : (
-            <button onClick={onFinish} className="tap" style={{ flex: 3, background: colors.green, border: 'none', borderRadius: 13, padding: 12, color: '#062', fontFamily: 'inherit', fontSize: 13.5, fontWeight: 800, cursor: 'pointer' }}>Terminar entreno ✓</button>
+            <button onClick={finishClick} disabled={finishing} className="tap" style={{ flex: 3, background: colors.green, border: 'none', borderRadius: 13, padding: 12, color: '#062', fontFamily: 'inherit', fontSize: 13.5, fontWeight: 800, cursor: finishing ? 'default' : 'pointer', opacity: finishing ? 0.7 : 1 }}>{finishing ? 'Guardando…' : 'Terminar entreno ✓'}</button>
           )}
         </div>
       </div>
