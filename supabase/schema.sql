@@ -1117,3 +1117,10 @@ alter table public.set_logs add column if not exists done boolean not null defau
 -- ============================================================
 alter table public.academy_lessons add column if not exists kind text not null default 'video';
 alter table public.academy_lessons alter column video_id drop not null;
+
+-- ============================================================
+--  v40 · Aviso automático de inactividad (sin entrenar)
+--  Guarda la última vez que se avisó al cliente por no entrenar,
+--  para no repetir el aviso más de una vez por semana.
+-- ============================================================
+alter table public.profiles add column if not exists last_workout_nudge date;

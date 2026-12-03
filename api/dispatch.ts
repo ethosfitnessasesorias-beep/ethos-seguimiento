@@ -423,5 +423,66 @@ export default async function handler(req: Req, res: Res) {
     }
   }
 
-  return res.status(200).json({ ok: true, date: today, time: hhmm, emails, pushes, reminders, agenda, greetings, truncated: !withinBudget(), ms: Date.now() - startedAt, errors, channels: { email: EMAIL_ENABLED, push: PUSH_ENABLED } })
+  // 6) Aviso automático de inactividad: clientes con rutina activa que llevan
+  //    varios días sin registrar un entreno. Como mucho un aviso por semana.
+  let nudges = 0
+  const INACTIVE_DAYS = 6
+  const NUDGE_EVERY_DAYS = 7
+  const hour6 = Number(hhmm.slice(0, 2))
+  if (withinBudget() && hour6 >= 9 && hour6 < 13) {
+    try {
+      // Clientes con rutina activa.
+      const { data: actRoutines } = await supabase.from('routines').select('client_id, starts_on').eq('status', 'active')
+      const routineStart = new Map<string, string | null>()
+      for (const r of (actRoutines ?? []) as { client_id: string; starts_on: string | null }[]) {
+        if (!routineStart.has(r.client_id)) routineStart.set(r.client_id, r.starts_on ?? null)
+      }
+      const activeIds = Array.from(routineStart.keys())
+      if (activeIds.length > 0) {
+        // Último entreno terminado de cada uno.
+        const { data: wl } = await supabase
+          .from('workout_logs')
+          .select('client_id, log_date')
+          .in('client_id', activeIds)
+          .not('finished_at', 'is', null)
+          .order('log_date', { ascending: false })
+        const lastWorkout = new Map<string, string>()
+        for (const w of (wl ?? []) as { client_id: string; log_date: string }[]) {
+          if (!lastWorkout.has(w.client_id)) lastWorkout.set(w.client_id, w.log_date)
+        }
+        // Perfiles (nombre, estado, último aviso).
+        const { data: profs } = await supabase
+          .from('profiles')
+          .select('id, full_name, status, last_workout_nudge')
+          .in('id', activeIds)
+        for (const c of (profs ?? []) as { id: string; full_name: string | null; status: string | null; last_workout_nudge: string | null }[]) {
+          if (!withinBudget()) break
+          if ((c.status ?? 'active') !== 'active') continue
+          // Referencia: último entreno o, si nunca ha entrenado, el inicio del plan.
+          const ref = lastWorkout.get(c.id) ?? routineStart.get(c.id) ?? null
+          if (!ref) continue
+          const daysSince = Math.floor((new Date(today).getTime() - new Date(ref).getTime()) / 86400000)
+          if (daysSince < INACTIVE_DAYS) continue
+          // No repetir el aviso en menos de una semana.
+          if (c.last_workout_nudge && Math.floor((new Date(today).getTime() - new Date(c.last_workout_nudge).getTime()) / 86400000) < NUDGE_EVERY_DAYS) continue
+          const name = (c.full_name ?? '').split(' ')[0] || ''
+          const body = `${name ? name + ', ' : ''}llevas ${daysSince} días sin registrar un entreno 💪 Tu rutina te está esperando en la app. ¡A por ello, un paso cada día!`
+          try {
+            const ok = await deliver(c.id, body)
+            if (ok) {
+              await supabase.from('messages').insert({ client_id: c.id, body, send_date: today, notified_at: new Date().toISOString() })
+              await supabase.from('profiles').update({ last_workout_nudge: today }).eq('id', c.id)
+              nudges++
+            }
+          } catch (e) {
+            errors.push(`nudge ${c.id}: ${e instanceof Error ? e.message : e}`)
+          }
+        }
+      }
+    } catch (e) {
+      errors.push(`nudges: ${e instanceof Error ? e.message : e}`)
+    }
+  }
+
+  return res.status(200).json({ ok: true, date: today, time: hhmm, emails, pushes, reminders, agenda, greetings, nudges, truncated: !withinBudget(), ms: Date.now() - startedAt, errors, channels: { email: EMAIL_ENABLED, push: PUSH_ENABLED } })
 }
