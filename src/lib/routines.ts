@@ -327,6 +327,109 @@ export async function regenerateAgenda(routineId: string): Promise<number> {
   return rows.length
 }
 
+// ---- Edición estructural de una rutina guardada ----
+
+/** Renombrar la rutina, cambiar semanas o fecha de inicio. */
+export async function updateRoutine(id: string, patch: Partial<Pick<Routine, 'name' | 'weeks' | 'starts_on' | 'notes'>>): Promise<void> {
+  const { error } = await supabase.from('routines').update(patch).eq('id', id)
+  if (error) throw error
+}
+
+/** Renombrar un día, cambiar sus notas o su día de la semana. */
+export async function updateDay(dayId: string, patch: Partial<Pick<RoutineDay, 'name' | 'notes' | 'weekday'>>): Promise<void> {
+  const { error } = await supabase.from('routine_days').update(patch).eq('id', dayId)
+  if (error) throw error
+}
+
+/** Añade un día al final de la rutina. */
+export async function addDay(routineId: string, position: number, name: string): Promise<RoutineDay> {
+  const { data, error } = await supabase
+    .from('routine_days')
+    .insert({ routine_id: routineId, position, name, weekday: null, notes: null })
+    .select('*')
+    .single()
+  if (error) throw error
+  return data as RoutineDay
+}
+
+/** Borra un día con sus ejercicios y series, y sus entrenos de la agenda. */
+export async function deleteDay(dayId: string): Promise<void> {
+  await supabase.from('events').delete().eq('detail', dayId)
+  const { error } = await supabase.from('routine_days').delete().eq('id', dayId)
+  if (error) throw error
+}
+
+/** Añade un ejercicio a un día, con unas series por defecto editables. */
+export async function addItem(
+  dayId: string,
+  position: number,
+  opts: { exerciseId: string | null; rawName: string; sets?: number; reps?: number; rest?: number },
+): Promise<string> {
+  const { data, error } = await supabase
+    .from('routine_items')
+    .insert({ day_id: dayId, exercise_id: opts.exerciseId, raw_name: opts.rawName, position, technique: 'normal' })
+    .select('id')
+    .single()
+  if (error) throw error
+  const itemId = data.id as string
+  const nSets = Math.max(1, opts.sets ?? 3)
+  const rows = Array.from({ length: nSets }, (_, i) => ({
+    item_id: itemId, position: i, kind: 'normal', counts_for_progress: true,
+    reps: opts.reps ?? 10, rest_s: opts.rest ?? 90, detail: {},
+  }))
+  const { error: e2 } = await supabase.from('routine_sets').insert(rows)
+  if (e2) throw e2
+  return itemId
+}
+
+/** Borra un ejercicio del día (sus series caen en cascada). */
+export async function deleteItem(itemId: string): Promise<void> {
+  const { error } = await supabase.from('routine_items').delete().eq('id', itemId)
+  if (error) throw error
+}
+
+/**
+ * Reordena los ejercicios de un día: recibe los ids en el orden deseado y
+ * reescribe sus posiciones. Para arrastrar y soltar.
+ */
+export async function reorderItems(orderedIds: string[]): Promise<void> {
+  for (let i = 0; i < orderedIds.length; i++) {
+    const { error } = await supabase.from('routine_items').update({ position: i }).eq('id', orderedIds[i])
+    if (error) throw error
+  }
+}
+
+/** Crea una rutina vacía (sin pasar por el JSON) con los días indicados. */
+export async function createEmptyRoutine(opts: {
+  clientId: string
+  name: string
+  dayNames: string[]
+  weeks: number | null
+  startsOn: string | null
+  archivePrevious: boolean
+}): Promise<string> {
+  const { data: u } = await supabase.auth.getUser()
+  if (opts.archivePrevious) {
+    await supabase.from('routines').update({ status: 'archived' }).eq('client_id', opts.clientId).eq('status', 'active')
+  }
+  const { data: r, error } = await supabase
+    .from('routines')
+    .insert({
+      client_id: opts.clientId, trainer_id: u.user?.id ?? null, name: opts.name, status: 'active',
+      weeks: opts.weeks, starts_on: opts.startsOn, contract_version: null, source_json: null,
+    })
+    .select('id')
+    .single()
+  if (error) throw error
+  const routineId = r.id as string
+  const names = opts.dayNames.length ? opts.dayNames : ['Día 1']
+  const { error: e2 } = await supabase
+    .from('routine_days')
+    .insert(names.map((nm, i) => ({ routine_id: routineId, position: i, name: nm, weekday: null, notes: null })))
+  if (e2) throw e2
+  return routineId
+}
+
 // Cambios puntuales desde la revisión del entrenador (ya guardada).
 export async function updateItemExercise(itemId: string, exerciseId: string | null): Promise<void> {
   const { error } = await supabase.from('routine_items').update({ exercise_id: exerciseId }).eq('id', itemId)

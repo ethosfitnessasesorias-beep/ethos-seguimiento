@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react'
 import { colors, mut } from '../../theme'
 import { fullDate } from '../../lib/metrics'
 import { TECHNIQUE_INFO, type SetKind, type Technique } from '../../lib/routineContract'
-import { addSetRow, computeGroups, deleteRoutine, deleteSetRow, getRoutine, listRoutines, listSetLogs, listWorkouts, regenerateAgenda, setRoutineStatus, swapItems, updateDayWeekday, updateItem, updateSet, WEEKDAY_LABELS, type FullRoutine, type Routine, type RoutineSet, type SetLog, type WorkoutLog } from '../../lib/routines'
+import { addDay, addItem, addSetRow, computeGroups, deleteDay, deleteItem, deleteRoutine, deleteSetRow, getRoutine, listRoutines, listSetLogs, listWorkouts, regenerateAgenda, reorderItems, setRoutineStatus, swapItems, updateDay, updateDayWeekday, updateItem, updateSet, WEEKDAY_LABELS, type FullRoutine, type Routine, type RoutineSet, type SetLog, type WorkoutLog } from '../../lib/routines'
+import { listExercises, type Exercise } from '../../lib/exercises'
+import ExercisePicker from './ExercisePicker'
 import ExerciseMedia from '../ExerciseMedia'
 import SetsEditor, { type EditSet } from './SetsEditor'
 
@@ -24,6 +26,13 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
   const [showOldRoutines, setShowOldRoutines] = useState(false)
   const [intMode, setIntMode] = useState<'rir' | 'rpe'>('rir')
   const [savingSet, setSavingSet] = useState(false)
+  const [catalog, setCatalog] = useState<Exercise[]>([])
+  const [addTo, setAddTo] = useState<string | null>(null) // dayId al que añadir ejercicio
+  const [dragIdx, setDragIdx] = useState<number | null>(null)
+  const [overIdx, setOverIdx] = useState<number | null>(null)
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const [renameVal, setRenameVal] = useState('')
+  const [structBusy, setStructBusy] = useState(false)
 
   const load = async () => {
     setLoading(true)
@@ -39,6 +48,67 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
     }
   }
   useEffect(() => { load() }, [clientId]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { listExercises().then(setCatalog).catch(() => setCatalog([])) }, [])
+
+  // ---- Edición estructural: ejercicios y días ----
+  const addExercise = async (dayId: string, ex: Exercise | null, rawName: string) => {
+    const dd = full?.days.find((x) => x.id === dayId)
+    if (!dd) return
+    setStructBusy(true)
+    try {
+      await addItem(dayId, dd.items.length, { exerciseId: ex?.id ?? null, rawName })
+      await load()
+    } finally {
+      setStructBusy(false)
+      setAddTo(null)
+    }
+  }
+
+  const removeExercise = async (itemId: string, name: string) => {
+    if (!window.confirm(`¿Quitar "${name}" de este día? Se borran también sus series pautadas.`)) return
+    setStructBusy(true)
+    try { await deleteItem(itemId); await load() } finally { setStructBusy(false) }
+  }
+
+  const newDay = async () => {
+    if (!full) return
+    setStructBusy(true)
+    try {
+      await addDay(full.id, full.days.length, `Día ${full.days.length + 1}`)
+      await load()
+      setDayIdx(full.days.length)
+    } finally { setStructBusy(false) }
+  }
+
+  const removeDay = async (dayId: string, name: string) => {
+    if (!full) return
+    if (full.days.length <= 1) { window.alert('La rutina necesita al menos un día.'); return }
+    if (!window.confirm(`¿Borrar el día "${name}"? Se borran sus ejercicios y sus entrenos de la agenda.`)) return
+    setStructBusy(true)
+    try { await deleteDay(dayId); await load(); setDayIdx(0); await regenerateAgenda(full.id).catch(() => {}) } finally { setStructBusy(false) }
+  }
+
+  const saveRename = async (dayId: string) => {
+    const nm = renameVal.trim()
+    setRenaming(null)
+    if (!nm) return
+    await updateDay(dayId, { name: nm }).catch(() => {})
+    setFull((f) => (f ? { ...f, days: f.days.map((x) => (x.id === dayId ? { ...x, name: nm } : x)) } : f))
+  }
+
+  const dropItem = async (to: number) => {
+    const dd = full?.days[dayIdx]
+    const from = dragIdx
+    setDragIdx(null)
+    setOverIdx(null)
+    if (from == null || !dd || from === to) return
+    const ids = dd.items.map((x) => x.id)
+    const [moved] = ids.splice(from, 1)
+    ids.splice(to, 0, moved)
+    const byId = new Map(dd.items.map((x) => [x.id, x]))
+    setFull((f) => (f ? { ...f, days: f.days.map((x) => (x.id !== dd.id ? x : { ...x, items: ids.map((id, k) => ({ ...byId.get(id)!, position: k })) })) } : f))
+    await reorderItems(ids).catch(() => load())
+  }
 
   const [wdBusy, setWdBusy] = useState(false)
   const [wdMsg, setWdMsg] = useState<string | null>(null)
@@ -225,8 +295,13 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, borderBottom: '1px solid rgba(255,255,255,0.07)', margin: '14px 0 4px' }}>
                 <div style={{ display: 'flex', gap: 4, overflowX: 'auto', flex: 1 }} className="om-scroll">
                   {full.days.map((d, i) => (
-                    <button key={d.id} onClick={() => setDayIdx(i)} style={{ flex: 'none', whiteSpace: 'nowrap', background: 'none', border: 'none', borderBottom: `2px solid ${i === dayIdx ? colors.accent : 'transparent'}`, color: i === dayIdx ? colors.text : mut(0.5), fontFamily: 'inherit', fontSize: 13, fontWeight: 600, padding: '11px 10px', cursor: 'pointer' }}>{d.name}</button>
+                    renaming === d.id ? (
+                      <input key={d.id} autoFocus value={renameVal} onChange={(e) => setRenameVal(e.target.value)} onBlur={() => saveRename(d.id)} onKeyDown={(e) => { if (e.key === 'Enter') saveRename(d.id); if (e.key === 'Escape') setRenaming(null) }} style={{ flex: 'none', width: 170, background: colors.surface2, border: `1px solid ${colors.accent}`, borderRadius: 8, padding: '7px 9px', color: colors.text, fontFamily: 'inherit', fontSize: 13, fontWeight: 600, outline: 'none', margin: '4px 0' }} />
+                    ) : (
+                      <button key={d.id} onClick={() => setDayIdx(i)} onDoubleClick={() => { setRenaming(d.id); setRenameVal(d.name) }} title="Doble clic para renombrar" style={{ flex: 'none', whiteSpace: 'nowrap', background: 'none', border: 'none', borderBottom: `2px solid ${i === dayIdx ? colors.accent : 'transparent'}`, color: i === dayIdx ? colors.text : mut(0.5), fontFamily: 'inherit', fontSize: 13, fontWeight: 600, padding: '11px 10px', cursor: 'pointer' }}>{d.name}{d.weekday != null ? <span style={{ color: mut(0.4), fontWeight: 600 }}> · {WEEKDAY_LABELS[d.weekday].slice(0, 3)}</span> : null}</button>
+                    )
                   ))}
+                  <button onClick={newDay} disabled={structBusy} title="Añadir un día" style={{ flex: 'none', background: 'none', border: '1px dashed rgba(255,255,255,0.18)', borderRadius: 8, color: mut(0.55), fontFamily: 'inherit', fontSize: 12, fontWeight: 700, padding: '6px 11px', margin: '5px 4px', cursor: structBusy ? 'default' : 'pointer' }}>+ Día</button>
                 </div>
                 <div style={{ display: 'flex', gap: 3, background: colors.surface2, borderRadius: 999, padding: 3, flex: 'none' }}>
                   {(['rir', 'rpe'] as const).map((m) => <button key={m} onClick={() => setIntMode(m)} style={{ background: intMode === m ? colors.accent : 'transparent', color: intMode === m ? '#fff' : mut(0.55), border: 'none', borderRadius: 999, padding: '4px 10px', fontFamily: 'inherit', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>{m.toUpperCase()}</button>)}
@@ -234,13 +309,25 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
                 {savingSet && <span style={{ fontSize: 10.5, color: mut(0.4), flex: 'none' }}>guardando…</span>}
               </div>
               {day && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 2px 2px', flexWrap: 'wrap' }}>
+                  <span style={{ fontSize: 11.5, color: mut(0.45) }}>{day.items.length} ejercicios · arrastra ⠿ para reordenar</span>
+                  <span style={{ flex: 1 }} />
+                  <button onClick={() => { setRenaming(day.id); setRenameVal(day.name) }} style={{ background: 'none', border: '1px solid rgba(255,255,255,0.1)', borderRadius: 8, color: mut(0.6), fontFamily: 'inherit', fontSize: 11, fontWeight: 600, padding: '5px 10px', cursor: 'pointer' }}>✎ Renombrar día</button>
+                  <button onClick={() => removeDay(day.id, day.name)} disabled={structBusy} style={{ background: 'none', border: '1px solid rgba(219,24,9,0.3)', borderRadius: 8, color: '#f5a99f', fontFamily: 'inherit', fontSize: 11, fontWeight: 600, padding: '5px 10px', cursor: structBusy ? 'default' : 'pointer' }}>Borrar día</button>
+                </div>
+              )}
+              {day && (
                 <div style={{ display: 'flex', flexDirection: 'column' }}>
                   {day.items.map((it, i) => {
                     const t = TECHNIQUE_INFO[it.technique as Technique]
                     const ss = !!it.group_id
                     return (
-                      <div key={it.id} style={{ borderTop: i ? '1px solid rgba(255,255,255,0.05)' : 'none', borderLeft: ss ? '3px solid #a78bfa' : '3px solid transparent', paddingLeft: 8 }}>
+                      <div key={it.id}
+                        onDragOver={(e) => { e.preventDefault(); if (dragIdx != null && overIdx !== i) setOverIdx(i) }}
+                        onDrop={(e) => { e.preventDefault(); dropItem(i) }}
+                        style={{ borderTop: i ? '1px solid rgba(255,255,255,0.05)' : 'none', borderLeft: ss ? '3px solid #a78bfa' : '3px solid transparent', paddingLeft: 8, background: overIdx === i && dragIdx != null && dragIdx !== i ? 'rgba(219,24,9,0.08)' : 'transparent', opacity: dragIdx === i ? 0.45 : 1, outline: overIdx === i && dragIdx != null && dragIdx !== i ? `1px dashed ${colors.accent}` : 'none', borderRadius: 8 }}>
                         <div style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '10px 0' }}>
+                          <span draggable onDragStart={() => setDragIdx(i)} onDragEnd={() => { setDragIdx(null); setOverIdx(null) }} title="Arrastra para reordenar" style={{ flex: 'none', cursor: 'grab', color: mut(0.35), fontSize: 14, lineHeight: 1, padding: '0 2px', userSelect: 'none' }}>⠿</span>
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 2, flex: 'none' }}>
                             <button onClick={() => moveItem(day.id, i, -1)} disabled={i === 0} title="Subir" style={{ background: 'none', border: 'none', color: i === 0 ? mut(0.2) : mut(0.55), cursor: i === 0 ? 'default' : 'pointer', fontSize: 12, padding: 0, lineHeight: 1 }}>▲</button>
                             <button onClick={() => moveItem(day.id, i, 1)} disabled={i === day.items.length - 1} title="Bajar" style={{ background: 'none', border: 'none', color: i === day.items.length - 1 ? mut(0.2) : mut(0.55), cursor: i === day.items.length - 1 ? 'default' : 'pointer', fontSize: 12, padding: 0, lineHeight: 1 }}>▼</button>
@@ -262,6 +349,7 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
                             </div>
                           </div>
                           <button onClick={() => setEditItem(editItem === it.id ? null : it.id)} style={{ flex: 'none', background: 'none', border: 'none', color: editItem === it.id ? colors.accent : mut(0.55), fontFamily: 'inherit', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}>{editItem === it.id ? '▴ Cerrar' : '✎ Editar'}</button>
+                          <button onClick={() => removeExercise(it.id, it.exercise?.name ?? it.raw_name)} disabled={structBusy} title="Quitar este ejercicio del día" style={{ flex: 'none', background: 'none', border: 'none', color: mut(0.35), fontFamily: 'inherit', fontSize: 13, fontWeight: 700, cursor: structBusy ? 'default' : 'pointer', padding: '0 2px' }}>✕</button>
                         </div>
                         {editItem === it.id && (
                           <div style={{ paddingBottom: 10 }}>
@@ -282,11 +370,25 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
                       </div>
                     )
                   })}
+                  {day.items.length === 0 && (
+                    <div style={{ fontSize: 12.5, color: mut(0.4), padding: '18px 4px', textAlign: 'center' }}>Este día está vacío. Añade su primer ejercicio.</div>
+                  )}
+                  <button onClick={() => setAddTo(day.id)} disabled={structBusy} style={{ width: '100%', marginTop: 10, background: 'rgba(219,24,9,0.08)', border: '1px dashed rgba(219,24,9,0.35)', borderRadius: 12, padding: 12, color: colors.accent, fontFamily: 'inherit', fontSize: 12.5, fontWeight: 700, cursor: structBusy ? 'default' : 'pointer' }}>{structBusy ? 'Guardando…' : '+ Añadir ejercicio a este día'}</button>
                 </div>
               )}
             </>
           )}
         </div>
+        {addTo && (
+          <ExercisePicker
+            catalog={catalog}
+            rawName=""
+            muscleGroup={null}
+            onPick={(id) => addExercise(addTo, catalog.find((e) => e.id === id) ?? null, catalog.find((e) => e.id === id)?.name ?? 'Ejercicio')}
+            onCreated={(ex) => { setCatalog((c) => [...c, ex]); addExercise(addTo, ex, ex.name) }}
+            onClose={() => setAddTo(null)}
+          />
+        )}
 
         {/* sesiones (agrupadas por mes, plegables) */}
         <div style={{ ...card, padding: 20 }}>
