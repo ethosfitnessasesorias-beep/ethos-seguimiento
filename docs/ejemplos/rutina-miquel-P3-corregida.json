@@ -1,0 +1,791 @@
+{
+  "contrato": "ethos-rutina/v1",
+  "cliente": "Miquel Martínez Galván",
+  "nombre_rutina": "Intensidad + Definición 4 días · P3",
+  "semanas": 4,
+  "inicio": "2026-12-01",
+  "notas": "Fase 3 (definición en déficit). Rotación secuencial A→B→C→D sin día fijo (turnos SEAT). Doble progresión: sube peso al tocar el techo del rango con el RIR pautado. Básicos a RIR 1-2 limpios; técnicas de intensidad solo en la última serie de accesorios. Semana de turno de noche o mal sueño: series base, sin técnicas de intensidad. Las superseries van declaradas en la estructura de la rutina.",
+  "dias": [
+    {
+      "nombre": "Sesión A · Pecho manda (torso)",
+      "notas": "Empieza con el calentamiento estándar de 8 min + 2 series de aproximación del primer ejercicio (50% y 80%). Rotación A→B→C→D, sin día fijo.",
+      "ejercicios": [
+        {
+          "nombre": "Press banca en multipower",
+          "ejercicio_id": "seed:press banca en multipower",
+          "grupo_muscular": "pecho",
+          "orden": 1,
+          "tecnica": "normal",
+          "notas": "Básico pesado: limpio, sin técnicas de intensidad. Escápulas retraídas.",
+          "series": [
+            {
+              "tipo": "normal",
+              "reps_min": 6,
+              "reps_max": 8,
+              "rir": 2,
+              "descanso": 150
+            },
+            {
+              "tipo": "normal",
+              "reps_min": 6,
+              "reps_max": 8,
+              "rir": 2,
+              "descanso": 150
+            },
+            {
+              "tipo": "normal",
+              "reps_min": 6,
+              "reps_max": 8,
+              "rir": 1,
+              "descanso": 150
+            }
+          ]
+        },
+        {
+          "nombre": "Press inclinado en multipower",
+          "ejercicio_id": "seed:press inclinado en multipower",
+          "grupo_muscular": "pecho",
+          "orden": 2,
+          "tecnica": "normal",
+          "notas": "Banco a 30°. Parte alta del pecho.",
+          "series": [
+            {
+              "tipo": "normal",
+              "reps_min": 8,
+              "reps_max": 10,
+              "rir": 1,
+              "descanso": 120
+            },
+            {
+              "tipo": "normal",
+              "reps_min": 8,
+              "reps_max": 10,
+              "rir": 1,
+              "descanso": 120
+            }
+          ]
+        },
+        {
+          "nombre": "Remo con barra",
+          "ejercicio_id": "seed:remo con barra",
+          "grupo_muscular": "espalda",
+          "orden": 3,
+          "tecnica": "normal",
+          "notas": "Tronco a ~45°. Barra al ombligo, tira el codo.",
+          "series": [
+            {
+              "tipo": "normal",
+              "reps_min": 8,
+              "reps_max": 10,
+              "rir": 1,
+              "descanso": 120
+            },
+            {
+              "tipo": "normal",
+              "reps_min": 8,
+              "reps_max": 10,
+              "rir": 1,
+              "descanso": 120
+            }
+          ]
+        },
+        {
+          "nombre": "Press de hombros con mancuernas",
+          "ejercicio_id": "seed:press de hombros con mancuernas",
+          "grupo_muscular": "hombro",
+          "orden": 4,
+          "tecnica": "normal",
+          "notas": "Press militar con mancuernas. Costillas abajo.",
+          "series": [
+            {
+              "tipo": "normal",
+              "reps_min": 8,
+              "reps_max": 10,
+              "rir": 1,
+              "descanso": 0
+            },
+            {
+              "tipo": "normal",
+              "reps_min": 8,
+              "reps_max": 10,
+              "rir": 1,
+              "descanso": 0
+            }
+          ],
+          "grupo_superserie": "A"
+        },
+        {
+          "nombre": "Elevaciones laterales con mancuernas",
+          "ejercicio_id": "seed:elevaciones laterales con mancuernas",
+          "grupo_muscular": "hombro",
+          "orden": 5,
+          "tecnica": "myoreps",
+          "notas": "",
+          "series": [
+            {
+              "tipo": "normal",
+              "reps_min": 12,
+              "reps_max": 15,
+              "rir": 1,
+              "descanso": 90
+            },
+            {
+              "tipo": "normal",
+              "reps_min": 12,
+              "reps_max": 15,
+              "rir": 1,
+              "descanso": 90
+            },
+            {
+              "tipo": "normal",
+              "reps_min": 12,
+              "reps_max": 15,
+              "rir": 0,
+              "descanso": 90,
+              "myoreps": {
+                "mini_series": 3,
+                "reps_por_mini": 4,
+                "pausa": 15
+              },
+              "notas": "Sólo en esta serie: 3 mini-series de 4 con 15 s de pausa."
+            }
+          ],
+          "grupo_superserie": "A"
+        },
+        {
+          "nombre": "Extensión de tríceps en polea con cuerda",
+          "ejercicio_id": "seed:extensión de tríceps en polea con cuerda",
+          "grupo_muscular": "triceps",
+          "orden": 6,
+          "tecnica": "rest_pause",
+          "notas": "Codo pegado.",
+          "series": [
+            {
+              "tipo": "normal",
+              "reps_min": 10,
+              "reps_max": 12,
+              "rir": 1,
+              "descanso": 0
+            },
+            {
+              "tipo": "normal",
+              "reps_min": 10,
+              "reps_max": 12,
+              "rir": 1,
+              "descanso": 0
+            },
+            {
+              "tipo": "normal",
+              "reps_min": 10,
+              "reps_max": 12,
+              "rir": 0,
+              "descanso": 0,
+              "rest_pause": {
+                "pausas": 2,
+                "pausa": 15
+              },
+              "notas": "Sólo en esta serie: llega cerca del fallo y haz 2 pausas de 15 s con el mismo peso."
+            }
+          ],
+          "grupo_superserie": "B"
+        },
+        {
+          "nombre": "Curl con mancuernas",
+          "ejercicio_id": "seed:curl con mancuernas",
+          "grupo_muscular": "biceps",
+          "orden": 7,
+          "tecnica": "dropset",
+          "notas": "Agarre supino.",
+          "series": [
+            {
+              "tipo": "normal",
+              "reps_min": 10,
+              "reps_max": 12,
+              "rir": 1,
+              "descanso": 75
+            },
+            {
+              "tipo": "normal",
+              "reps_min": 10,
+              "reps_max": 12,
+              "rir": 1,
+              "descanso": 75
+            },
+            {
+              "tipo": "normal",
+              "reps_min": 10,
+              "reps_max": 12,
+              "rir": 0,
+              "descanso": 75,
+              "drops": [
+                {
+                  "reps": 8
+                }
+              ],
+              "notas": "Sólo en esta serie: al acabar baja ~30 % el peso y sigue al fallo, sin descansar."
+            }
+          ],
+          "grupo_superserie": "B"
+        }
+      ],
+      "dia_semana": "lunes"
+    },
+    {
+      "nombre": "Sesión B · Rodilla dominante (pierna)",
+      "notas": "Calentamiento 8 min + 2 aproximaciones del primer ejercicio. Rotación A→B→C→D.",
+      "ejercicios": [
+        {
+          "nombre": "Sentadilla en multipower",
+          "ejercicio_id": "seed:sentadilla en multipower",
+          "grupo_muscular": "cuadriceps",
+          "orden": 1,
+          "tecnica": "normal",
+          "notas": "Básico: limpio, sin técnicas de intensidad. Pies algo adelantados, pasa la paralela.",
+          "series": [
+            {
+              "tipo": "normal",
+              "reps_min": 6,
+              "reps_max": 8,
+              "rir": 2,
+              "descanso": 150
+            },
+            {
+              "tipo": "normal",
+              "reps_min": 6,
+              "reps_max": 8,
+              "rir": 2,
+              "descanso": 150
+            },
+            {
+              "tipo": "normal",
+              "reps_min": 6,
+              "reps_max": 8,
+              "rir": 1,
+              "descanso": 150
+            }
+          ]
+        },
+        {
+          "nombre": "Zancadas con mancuernas",
+          "ejercicio_id": "seed:zancadas con mancuernas",
+          "grupo_muscular": "cuadriceps",
+          "orden": 2,
+          "tecnica": "normal",
+          "notas": "Alternas, en el sitio. 10 reps POR PIERNA.",
+          "series": [
+            {
+              "tipo": "normal",
+              "reps": 10,
+              "rir": 1,
+              "descanso": 120
+            },
+            {
+              "tipo": "normal",
+              "reps": 10,
+              "rir": 1,
+              "descanso": 120
+            }
+          ]
+        },
+        {
+          "nombre": "Peso muerto rumano",
+          "ejercicio_id": "seed:peso muerto rumano",
+          "grupo_muscular": "femoral",
+          "orden": 3,
+          "tecnica": "normal",
+          "notas": "Con barra. Patrón > peso: sin técnicas de intensidad. Construye la bisagra.",
+          "series": [
+            {
+              "tipo": "normal",
+              "reps_min": 8,
+              "reps_max": 10,
+              "rir": 2,
+              "descanso": 120
+            },
+            {
+              "tipo": "normal",
+              "reps_min": 8,
+              "reps_max": 10,
+              "rir": 2,
+              "descanso": 120
+            }
+          ]
+        },
+        {
+          "nombre": "Curl femoral en TRX",
+          "grupo_muscular": "femoral",
+          "orden": 4,
+          "tecnica": "tempo",
+          "notas": "Excéntrica acentuada: 4 s en la bajada (tempo 4-0-1-0). Cadera alta.",
+          "series": [
+            {
+              "tipo": "normal",
+              "reps_min": 10,
+              "reps_max": 12,
+              "rir": 1,
+              "tempo": "4-0-1-0",
+              "descanso": 0
+            },
+            {
+              "tipo": "normal",
+              "reps_min": 10,
+              "reps_max": 12,
+              "rir": 1,
+              "tempo": "4-0-1-0",
+              "descanso": 0
+            }
+          ],
+          "grupo_superserie": "A"
+        },
+        {
+          "nombre": "Elevación de talones en multipower",
+          "grupo_muscular": "gemelo",
+          "orden": 5,
+          "tecnica": "myoreps",
+          "notas": "Pausa de 1 s arriba.",
+          "series": [
+            {
+              "tipo": "normal",
+              "reps_min": 12,
+              "reps_max": 15,
+              "rir": 1,
+              "descanso": 90
+            },
+            {
+              "tipo": "normal",
+              "reps_min": 12,
+              "reps_max": 15,
+              "rir": 0,
+              "descanso": 90,
+              "myoreps": {
+                "mini_series": 3,
+                "reps_por_mini": 4,
+                "pausa": 15
+              },
+              "notas": "Sólo en esta serie: 3 mini-series de 4 con 15 s de pausa."
+            }
+          ],
+          "grupo_superserie": "A"
+        },
+        {
+          "nombre": "Rueda abdominal",
+          "ejercicio_id": "seed:rueda abdominal",
+          "grupo_muscular": "abdomen",
+          "orden": 6,
+          "tecnica": "normal",
+          "notas": "Desde rodillas. Anti-extensión: no arquees la lumbar.",
+          "series": [
+            {
+              "tipo": "normal",
+              "reps_min": 8,
+              "reps_max": 10,
+              "rir": 1,
+              "descanso": 60
+            },
+            {
+              "tipo": "normal",
+              "reps_min": 8,
+              "reps_max": 10,
+              "rir": 1,
+              "descanso": 60
+            }
+          ]
+        }
+      ],
+      "dia_semana": "miercoles"
+    },
+    {
+      "nombre": "Sesión C · Camino a la primera dominada (torso)",
+      "notas": "Calentamiento 8 min + 2 aproximaciones del primer ejercicio. Rotación A→B→C→D.",
+      "ejercicios": [
+        {
+          "nombre": "Dominadas asistidas",
+          "ejercicio_id": "seed:dominadas asistidas",
+          "grupo_muscular": "espalda",
+          "orden": 1,
+          "tecnica": "tempo",
+          "notas": "Asistida con goma. Excéntrica acentuada: 3-4 s en la bajada (tempo 3-0-1-0). Afloja la goma cuando llegues limpio a 8.",
+          "series": [
+            {
+              "tipo": "normal",
+              "reps_min": 6,
+              "reps_max": 8,
+              "rir": 1,
+              "tempo": "3-0-1-0",
+              "descanso": 150
+            },
+            {
+              "tipo": "normal",
+              "reps_min": 6,
+              "reps_max": 8,
+              "rir": 1,
+              "tempo": "3-0-1-0",
+              "descanso": 150
+            },
+            {
+              "tipo": "normal",
+              "reps_min": 6,
+              "reps_max": 8,
+              "rir": 1,
+              "tempo": "3-0-1-0",
+              "descanso": 150
+            }
+          ]
+        },
+        {
+          "nombre": "Jalón unilateral en polea",
+          "ejercicio_id": "seed:jalón unilateral en polea",
+          "grupo_muscular": "espalda",
+          "orden": 2,
+          "tecnica": "rest_pause",
+          "notas": "10-12 POR LADO. Pecho fuera, codo a la cadera.",
+          "series": [
+            {
+              "tipo": "normal",
+              "reps_min": 10,
+              "reps_max": 12,
+              "rir": 1,
+              "descanso": 90
+            },
+            {
+              "tipo": "normal",
+              "reps_min": 10,
+              "reps_max": 12,
+              "rir": 1,
+              "descanso": 90,
+              "rest_pause": {
+                "pausas": 2,
+                "pausa": 15
+              },
+              "notas": "Sólo en esta serie: llega cerca del fallo y haz 2 pausas de 15 s con el mismo peso."
+            }
+          ]
+        },
+        {
+          "nombre": "Flexiones",
+          "ejercicio_id": "seed:flexiones",
+          "grupo_muscular": "pecho",
+          "orden": 3,
+          "tecnica": "normal",
+          "notas": "Pies elevados. Llévalas hasta dejar 1-2 repeticiones en recámara (RIR 1-2); el rango 12-20 es orientativo. A 15+ limpias, añade lastre.",
+          "series": [
+            {
+              "tipo": "normal",
+              "reps_min": 12,
+              "reps_max": 20,
+              "rir": 2,
+              "descanso": 120
+            },
+            {
+              "tipo": "normal",
+              "reps_min": 12,
+              "reps_max": 20,
+              "rir": 1,
+              "descanso": 120
+            }
+          ]
+        },
+        {
+          "nombre": "Remo invertido en TRX",
+          "grupo_muscular": "espalda",
+          "orden": 4,
+          "tecnica": "normal",
+          "notas": "Mismo patrón que la dominada, horizontal.",
+          "series": [
+            {
+              "tipo": "normal",
+              "reps_min": 10,
+              "reps_max": 12,
+              "rir": 1,
+              "descanso": 0
+            },
+            {
+              "tipo": "normal",
+              "reps_min": 10,
+              "reps_max": 12,
+              "rir": 1,
+              "descanso": 0
+            }
+          ],
+          "grupo_superserie": "A"
+        },
+        {
+          "nombre": "Elevaciones laterales con mancuernas",
+          "ejercicio_id": "seed:elevaciones laterales con mancuernas",
+          "grupo_muscular": "hombro",
+          "orden": 5,
+          "tecnica": "myoreps",
+          "notas": "Segunda dosis semanal (4 series).",
+          "series": [
+            {
+              "tipo": "normal",
+              "reps_min": 12,
+              "reps_max": 15,
+              "rir": 1,
+              "descanso": 90
+            },
+            {
+              "tipo": "normal",
+              "reps_min": 12,
+              "reps_max": 15,
+              "rir": 1,
+              "descanso": 90
+            },
+            {
+              "tipo": "normal",
+              "reps_min": 12,
+              "reps_max": 15,
+              "rir": 1,
+              "descanso": 90
+            },
+            {
+              "tipo": "normal",
+              "reps_min": 12,
+              "reps_max": 15,
+              "rir": 0,
+              "descanso": 90,
+              "myoreps": {
+                "mini_series": 3,
+                "reps_por_mini": 4,
+                "pausa": 15
+              },
+              "notas": "Sólo en esta serie: 3 mini-series de 4 con 15 s de pausa."
+            }
+          ],
+          "grupo_superserie": "A"
+        },
+        {
+          "nombre": "Curl martillo",
+          "ejercicio_id": "seed:curl martillo",
+          "grupo_muscular": "biceps",
+          "orden": 6,
+          "tecnica": "normal",
+          "notas": "Con mancuernas. Engrosa braquial y antebrazo.",
+          "series": [
+            {
+              "tipo": "normal",
+              "reps_min": 10,
+              "reps_max": 12,
+              "rir": 1,
+              "descanso": 0
+            },
+            {
+              "tipo": "normal",
+              "reps_min": 10,
+              "reps_max": 12,
+              "rir": 1,
+              "descanso": 0
+            },
+            {
+              "tipo": "normal",
+              "reps_min": 10,
+              "reps_max": 12,
+              "rir": 0,
+              "descanso": 0
+            }
+          ],
+          "grupo_superserie": "B"
+        },
+        {
+          "nombre": "Extensión de tríceps en polea unilateral",
+          "ejercicio_id": "seed:extensión de tríceps en polea unilateral",
+          "grupo_muscular": "triceps",
+          "orden": 7,
+          "tecnica": "normal",
+          "notas": "12-15 POR BRAZO. De espaldas a la polea (tríceps en estiramiento). SIN técnica de intensidad: es el test del codo, poco peso y control.",
+          "series": [
+            {
+              "tipo": "normal",
+              "reps_min": 12,
+              "reps_max": 15,
+              "rir": 1,
+              "descanso": 60
+            },
+            {
+              "tipo": "normal",
+              "reps_min": 12,
+              "reps_max": 15,
+              "rir": 1,
+              "descanso": 60
+            }
+          ],
+          "grupo_superserie": "B"
+        }
+      ],
+      "dia_semana": "viernes"
+    },
+    {
+      "nombre": "Sesión D · Cadera y potencia (pierna)",
+      "notas": "Calentamiento 8 min + 2 aproximaciones del primer ejercicio. Rotación A→B→C→D.",
+      "ejercicios": [
+        {
+          "nombre": "Hip thrust",
+          "ejercicio_id": "seed:hip thrust",
+          "grupo_muscular": "gluteo",
+          "orden": 1,
+          "tecnica": "normal",
+          "notas": "Con barra. Básico limpio. Aprieta 1 s arriba; no te pases de recorrido.",
+          "series": [
+            {
+              "tipo": "normal",
+              "reps_min": 8,
+              "reps_max": 10,
+              "rir": 2,
+              "descanso": 150
+            },
+            {
+              "tipo": "normal",
+              "reps_min": 8,
+              "reps_max": 10,
+              "rir": 2,
+              "descanso": 150
+            },
+            {
+              "tipo": "normal",
+              "reps_min": 8,
+              "reps_max": 10,
+              "rir": 1,
+              "descanso": 150
+            }
+          ]
+        },
+        {
+          "nombre": "Cyclist squat en multipower",
+          "grupo_muscular": "cuadriceps",
+          "orden": 2,
+          "tecnica": "dropset",
+          "notas": "Talones elevados, todo al cuádriceps.",
+          "series": [
+            {
+              "tipo": "normal",
+              "reps_min": 10,
+              "reps_max": 12,
+              "rir": 1,
+              "descanso": 120
+            },
+            {
+              "tipo": "normal",
+              "reps_min": 10,
+              "reps_max": 12,
+              "rir": 1,
+              "descanso": 120,
+              "drops": [
+                {
+                  "reps": 8
+                }
+              ],
+              "notas": "Sólo en esta serie: al acabar baja ~30 % el peso y sigue al fallo, sin descansar."
+            }
+          ]
+        },
+        {
+          "nombre": "Peso muerto rumano con mancuernas",
+          "ejercicio_id": "seed:peso muerto rumano con mancuernas",
+          "grupo_muscular": "femoral",
+          "orden": 3,
+          "tecnica": "normal",
+          "notas": "Segunda exposición a la bisagra. Sin técnicas de intensidad.",
+          "series": [
+            {
+              "tipo": "normal",
+              "reps_min": 10,
+              "reps_max": 12,
+              "rir": 1,
+              "descanso": 90
+            },
+            {
+              "tipo": "normal",
+              "reps_min": 10,
+              "reps_max": 12,
+              "rir": 1,
+              "descanso": 90
+            }
+          ]
+        },
+        {
+          "nombre": "Abducción de cadera en máquina",
+          "ejercicio_id": "seed:abducción de cadera en máquina",
+          "grupo_muscular": "gluteo",
+          "orden": 4,
+          "tecnica": "parciales",
+          "notas": "15 POR LADO. Tronco quieto.",
+          "series": [
+            {
+              "tipo": "normal",
+              "reps": 15,
+              "rir": 1,
+              "descanso": 0
+            },
+            {
+              "tipo": "normal",
+              "reps": 15,
+              "rir": 0,
+              "descanso": 0,
+              "notas": "Sólo en esta serie: al no poder completar el recorrido, sigue con repeticiones parciales."
+            }
+          ],
+          "grupo_superserie": "A"
+        },
+        {
+          "nombre": "Elevación de talones en multipower",
+          "grupo_muscular": "gemelo",
+          "orden": 5,
+          "tecnica": "myoreps",
+          "notas": "Rango completo.",
+          "series": [
+            {
+              "tipo": "normal",
+              "reps": 15,
+              "rir": 1,
+              "descanso": 60
+            },
+            {
+              "tipo": "normal",
+              "reps": 15,
+              "rir": 0,
+              "descanso": 60,
+              "myoreps": {
+                "mini_series": 3,
+                "reps_por_mini": 4,
+                "pausa": 15
+              },
+              "notas": "Sólo en esta serie: 3 mini-series de 4 con 15 s de pausa."
+            }
+          ],
+          "grupo_superserie": "A"
+        },
+        {
+          "nombre": "Curl Copenhague (rodilla apoyada)",
+          "grupo_muscular": "otro",
+          "orden": 6,
+          "tecnica": "normal",
+          "notas": "8-10 POR LADO. Sin técnicas de intensidad: progresa de rodilla apoyada a pierna estirada.",
+          "series": [
+            {
+              "tipo": "normal",
+              "reps_min": 8,
+              "reps_max": 10,
+              "rir": 1,
+              "descanso": 60
+            },
+            {
+              "tipo": "normal",
+              "reps_min": 8,
+              "reps_max": 10,
+              "rir": 1,
+              "descanso": 60
+            },
+            {
+              "tipo": "normal",
+              "reps_min": 8,
+              "reps_max": 10,
+              "rir": 1,
+              "descanso": 60
+            }
+          ]
+        }
+      ],
+      "dia_semana": "sabado"
+    }
+  ]
+}

@@ -133,6 +133,24 @@ Una vez decidido el ejercicio conforme a la jerarquía anterior:
    slug: elige la que el cliente puede ejecutar y que de verdad quieres
    prescribir, y escríbela completa.
 
+#### Aviso crítico: todas las notas las lee el cliente
+
+Todo lo que escribas en un campo `notas` —de la rutina, del día, del ejercicio
+o de la serie— **se muestra tal cual en la app del cliente**. En el ejercicio
+aparece encabezado por "Tu entrenador:".
+
+Por tanto, **nunca** metas en `notas` información interna de traspaso. Nada de
+"SIN SLUG — crear/verificar en la app", "pendiente de mapear", "revisar con
+Luis" ni marcas de proceso. El cliente lo leería en mitad de su entrenamiento.
+
+Todo eso va **exclusivamente** en la lista "EJERCICIOS A CREAR O VERIFICAR EN
+LA APP" y en la tabla de traspaso, que son documentos para Luis y no viajan
+dentro del JSON.
+
+Las `notas` son para el cliente: técnica de ejecución, sensaciones, por qué se
+hace así, qué vigilar. Escríbelas pensando en quien va a leerlas en el
+gimnasio.
+
 ---
 
 ### 11.3. El campo `ejercicio_id`: lo que elimina el riesgo
@@ -236,7 +254,7 @@ exactamente como se indican. Cualquier campo no listado aquí se ignora.
 | Campo | Obligatorio | Valor |
 |---|---|---|
 | `nombre` | Recomendado | Nombre del día (p. ej. "Empuje A", "Pierna completa") |
-| `dia_semana` | No | **Atención: 0 = lunes, 1 = martes … 6 = domingo.** También acepta las palabras `lunes`…`domingo` |
+| `dia_semana` | **Sí, si entrena días fijos** | **Atención: 0 = lunes, 1 = martes … 6 = domingo.** También acepta las palabras `lunes`…`domingo`. Si lo omites, las sesiones se reparten de lunes en adelante (día 1 → lunes, día 2 → martes…), que casi nunca es lo que se quiere. Déjalo sin poner **sólo** si el cliente entrena por rotación sin día fijo (turnos), y en ese caso dilo en las `notas` del día. Luis puede ajustarlo después en la app |
 | `notas` | No | Notas del día |
 | `ejercicios` | **Sí** | Lista de ejercicios. Mínimo uno |
 
@@ -321,6 +339,26 @@ Valores exactos del campo `tecnica`:
 - Las letras se reinician en cada día: el grupo "A" del día 1 no tiene relación
   con el grupo "A" del día 2.
 
+#### Combinar una superserie con una técnica de intensidad
+
+Un ejercicio sólo tiene **un** campo `tecnica`, así que no se puede poner
+`superserie` y `myoreps` a la vez en él. La solución **no** es renunciar a la
+superserie ni describirla en las notas: es que **`grupo_superserie` funciona
+por sí solo**, sin necesidad de que `tecnica` sea una técnica de agrupación.
+
+Para "superserie de A y B, y en B myo-reps en la última serie":
+
+- En el ejercicio A: `"tecnica": "normal"` y `"grupo_superserie": "A"`.
+- En el ejercicio B: `"tecnica": "myoreps"` y `"grupo_superserie": "A"`.
+- El objeto `myoreps` va sólo en la última serie de B.
+
+La app agrupa los dos ejercicios como superserie (los encadena, los marca con
+su letra y gestiona el descanso de la ronda) y además muestra los myo-reps en
+la serie concreta de B que los lleva. **Siempre que haya una superserie debes
+declararla con `grupo_superserie`**, aunque los ejercicios lleven técnicas de
+intensidad propias. Describir una superserie sólo en las notas es un fallo: el
+cliente no la vería encadenada y no tendría el descanso correcto.
+
 ---
 
 ### 11.8. Dónde va el JSON y autocontrol obligatorio
@@ -378,13 +416,22 @@ verdad.
 #### Avisos esperables que no son fallos
 
 La app distingue entre **errores** (impiden importar) y **avisos** (sólo
-conviene revisarlos). Hay un aviso que aparece de forma legítima y que **no
-debes "corregir"**: cuando un ejercicio está marcado como `dropset` pero sólo
-la última serie lleva `drops`, la app avisa de las series que no las traen. Eso
-es correcto si la prescripción es "caídas sólo en la última serie": déjalo así,
-indícalo en `notas` del ejercicio y menciónalo en la tabla de traspaso. Lo
-mismo aplica a `myoreps`, `rest_pause` y `cluster` cuando la técnica se aplica
-sólo a la serie final.
+conviene revisarlos).
+
+Hay un aviso que aparece de forma legítima y **correcta**: cuando un ejercicio
+está marcado como `dropset`, `myoreps`, `rest_pause` o `cluster` pero el
+sub-objeto va **sólo en la última serie**, la app avisa de las series que no lo
+traen. Eso es exactamente lo que debes hacer cuando la técnica se aplica sólo a
+la serie final: **el sub-objeto va únicamente en la serie que lo lleva**, nunca
+repetido en todas.
+
+La app lo refleja así: el encabezado del ejercicio dice "Myo-reps · solo en la
+última serie" y las casillas de mini-series aparecen únicamente en esa serie.
+Así que el aviso está señalando una diferencia real y buscada, no un error.
+
+Aprovecha además el campo `notas` de esa serie para decírselo al cliente con
+sus palabras (p. ej. "En esta última: 3 mini-series de 4 con 15 s"), porque las
+notas de serie se muestran bajo la serie correspondiente.
 
 Lo que nunca es aceptable es un **error**: la rutina no se importa y hay que
 corregir el JSON.
@@ -790,15 +837,22 @@ trabajo por tiempo. Todos los slugs son reales del anexo.
 3. Dar por supuesto el material del que dispone un cliente en lugar de
    preguntarlo.
 4. Escribir el PDF y el JSON por separado o de memoria.
-5. Un ejercicio escrito de forma distinta en el PDF y en el JSON.
-6. Nombres ambiguos sin material ni variante ("Press banca", "Remo", "Curl").
-7. Omitir `ejercicio_id` en un ejercicio que sí está en el catálogo.
-8. Inventar, deducir o "arreglar" un slug en lugar de copiarlo del anexo.
-9. Sustituir en silencio un ejercicio no catalogado por otro parecido.
-10. Meter varias series en un solo objeto (`"4x8"`) en lugar de una por serie.
-11. Usar una técnica de agrupación sin `grupo_superserie`, o con un solo
+5. Escribir avisos internos de traspaso en cualquier campo `notas`: los lee
+   el cliente en su app.
+6. Describir una superserie sólo en las notas en lugar de declararla con
+   `grupo_superserie` (se combina con cualquier técnica de intensidad).
+7. Repetir el sub-objeto de una técnica en todas las series cuando sólo se
+   aplica a la última.
+8. Omitir `dia_semana` cuando el cliente entrena días fijos.
+9. Un ejercicio escrito de forma distinta en el PDF y en el JSON.
+10. Nombres ambiguos sin material ni variante ("Press banca", "Remo", "Curl").
+11. Omitir `ejercicio_id` en un ejercicio que sí está en el catálogo.
+12. Inventar, deducir o "arreglar" un slug en lugar de copiarlo del anexo.
+13. Sustituir en silencio un ejercicio no catalogado por otro parecido.
+14. Meter varias series en un solo objeto (`"4x8"`) en lugar de una por serie.
+15. Usar una técnica de agrupación sin `grupo_superserie`, o con un solo
    ejercicio en el grupo.
-12. Olvidar que en `dia_semana` el **0 es lunes**.
-13. Dejar más de un bloque JSON con `"contrato"` en el documento.
-14. Declarar superada una comprobación del punto 11.8 que no se ha hecho.
-15. Afirmar que la rutina está subida, importada o activa en la app.
+16. Olvidar que en `dia_semana` el **0 es lunes**.
+17. Dejar más de un bloque JSON con `"contrato"` en el documento.
+18. Declarar superada una comprobación del punto 11.8 que no se ha hecho.
+19. Afirmar que la rutina está subida, importada o activa en la app.
