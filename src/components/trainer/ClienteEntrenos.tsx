@@ -2,9 +2,10 @@ import { useEffect, useState } from 'react'
 import { colors, mut } from '../../theme'
 import { fullDate } from '../../lib/metrics'
 import { TECHNIQUE_INFO, type SetKind, type Technique } from '../../lib/routineContract'
-import { addDay, addItem, addSetRow, computeGroups, deleteDay, deleteItem, deleteRoutine, deleteSetRow, getRoutine, listRoutines, listSetLogs, listWorkouts, regenerateAgenda, reorderItems, setRoutineStatus, swapItems, updateDay, updateDayWeekday, updateItem, updateSet, WEEKDAY_LABELS, type FullRoutine, type Routine, type RoutineSet, type SetLog, type WorkoutLog } from '../../lib/routines'
+import { addDay, addItem, addSetRow, computeGroups, createEmptyRoutine, deleteDay, deleteItem, deleteRoutine, deleteSetRow, getRoutine, listRoutines, listSetLogs, listWorkouts, regenerateAgenda, reorderItems, setRoutineStatus, swapItems, updateDay, updateDayWeekday, updateItem, updateSet, WEEKDAY_LABELS, type FullRoutine, type Routine, type RoutineSet, type SetLog, type WorkoutLog } from '../../lib/routines'
 import { listExercises, type Exercise } from '../../lib/exercises'
 import ExercisePicker from './ExercisePicker'
+import Modal from '../Modal'
 import ExerciseMedia from '../ExerciseMedia'
 import SetsEditor, { type EditSet } from './SetsEditor'
 
@@ -33,6 +34,11 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
   const [renaming, setRenaming] = useState<string | null>(null)
   const [renameVal, setRenameVal] = useState('')
   const [structBusy, setStructBusy] = useState(false)
+  const [scratch, setScratch] = useState(false)
+  const [scName, setScName] = useState('')
+  const [scDays, setScDays] = useState('4')
+  const [scWeeks, setScWeeks] = useState('6')
+  const [scStart, setScStart] = useState(new Date().toISOString().slice(0, 10))
 
   const load = async () => {
     setLoading(true)
@@ -49,6 +55,24 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
   }
   useEffect(() => { load() }, [clientId]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { listExercises().then(setCatalog).catch(() => setCatalog([])) }, [])
+
+  const doScratch = async () => {
+    const nd = Math.min(7, Math.max(1, Number(scDays) || 1))
+    setStructBusy(true)
+    try {
+      await createEmptyRoutine({
+        clientId,
+        name: scName.trim() || 'Rutina nueva',
+        dayNames: Array.from({ length: nd }, (_, i) => `Día ${i + 1}`),
+        weeks: scWeeks ? Number(scWeeks) : null,
+        startsOn: scStart || null,
+        archivePrevious: true,
+      })
+      setScratch(false)
+      setScName('')
+      await load()
+    } finally { setStructBusy(false) }
+  }
 
   // ---- Edición estructural: ejercicios y días ----
   const addExercise = async (dayId: string, ex: Exercise | null, rawName: string) => {
@@ -261,7 +285,10 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
                 {full ? `${full.days.length} días · ${full.days.reduce((s, d) => s + d.items.length, 0)} ejercicios${full.weeks ? ` · ${full.weeks} semanas` : ''}${full.starts_on ? ` · desde ${fullDate(full.starts_on)}` : ''}` : 'Crea una desde el Creador de rutinas.'}
               </div>
             </div>
-            <button onClick={onCreate} style={{ background: colors.accent, color: '#fff', border: 'none', borderRadius: 10, padding: '9px 14px', fontFamily: 'inherit', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}>+ Nueva rutina</button>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button onClick={() => setScratch(true)} style={{ background: 'none', color: colors.text, border: '1px solid rgba(255,255,255,0.14)', borderRadius: 10, padding: '9px 14px', fontFamily: 'inherit', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}>✎ Desde cero</button>
+              <button onClick={onCreate} style={{ background: colors.accent, color: '#fff', border: 'none', borderRadius: 10, padding: '9px 14px', fontFamily: 'inherit', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}>+ Desde JSON</button>
+            </div>
           </div>
           {full && (
             <>
@@ -379,6 +406,30 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
             </>
           )}
         </div>
+        {scratch && (
+          <Modal title="Empezar una rutina desde cero" onClose={() => setScratch(false)}>
+            <div style={{ fontSize: 12.5, color: mut(0.55), marginBottom: 14, lineHeight: 1.5 }}>
+              Se crea la rutina con los días vacíos y la rutina activa anterior se archiva. Después añades los ejercicios de cada día con el buscador.
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <label style={{ fontSize: 11.5, color: mut(0.55) }}>Nombre de la rutina
+                <input autoFocus value={scName} onChange={(e) => setScName(e.target.value)} placeholder="Hipertrofia 4 días · P4" style={{ width: '100%', marginTop: 5, background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', borderRadius: 10, padding: '11px 12px', color: colors.text, fontFamily: 'inherit', fontSize: 13.5, outline: 'none' }} />
+              </label>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 10 }}>
+                <label style={{ fontSize: 11.5, color: mut(0.55) }}>Días
+                  <input value={scDays} onChange={(e) => setScDays(e.target.value.replace(/\D/g, ''))} inputMode="numeric" style={{ width: '100%', marginTop: 5, background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', borderRadius: 10, padding: '11px 12px', color: colors.text, fontFamily: 'inherit', fontSize: 13.5, outline: 'none' }} />
+                </label>
+                <label style={{ fontSize: 11.5, color: mut(0.55) }}>Semanas
+                  <input value={scWeeks} onChange={(e) => setScWeeks(e.target.value.replace(/\D/g, ''))} inputMode="numeric" style={{ width: '100%', marginTop: 5, background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', borderRadius: 10, padding: '11px 12px', color: colors.text, fontFamily: 'inherit', fontSize: 13.5, outline: 'none' }} />
+                </label>
+                <label style={{ fontSize: 11.5, color: mut(0.55) }}>Inicio
+                  <input type="date" value={scStart} onChange={(e) => setScStart(e.target.value)} style={{ width: '100%', marginTop: 5, background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', borderRadius: 10, padding: '11px 12px', color: colors.text, fontFamily: 'inherit', fontSize: 12.5, outline: 'none', colorScheme: 'dark' }} />
+                </label>
+              </div>
+              <button onClick={doScratch} disabled={structBusy} style={{ background: colors.accent, color: '#fff', border: 'none', borderRadius: 11, padding: 13, fontFamily: 'inherit', fontSize: 13.5, fontWeight: 700, cursor: structBusy ? 'default' : 'pointer', opacity: structBusy ? 0.6 : 1 }}>{structBusy ? 'Creando…' : 'Crear rutina vacía'}</button>
+            </div>
+          </Modal>
+        )}
         {addTo && (
           <ExercisePicker
             catalog={catalog}
