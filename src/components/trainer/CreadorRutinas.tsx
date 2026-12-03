@@ -132,6 +132,28 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
     sets.push({ kind: 'normal', counts_for_progress: true, reps: last?.reps ?? null, reps_min: last?.reps_min ?? null, reps_max: last?.reps_max ?? null, target_weight: last?.target_weight ?? null, rir: last?.rir ?? null, rpe: last?.rpe ?? null, tempo: null, rest_s: last?.rest_s ?? null, duration_s: null, detail: {}, notes: null })
   })
   const delSetFrom = (di: number, ii: number, si: number) => mutateItem(di, ii, (sets) => { if (sets.length > 1) sets.splice(si, 1) })
+  const moveItem = (di: number, from: number, dir: -1 | 1) => {
+    const to = from + dir
+    setParsed((prev) => {
+      if (!prev) return prev
+      const items = [...prev.days[di].items]
+      if (to < 0 || to >= items.length) return prev
+      ;[items[from], items[to]] = [items[to], items[from]]
+      const days = prev.days.map((d, x) => (x === di ? { ...d, items } : d))
+      return { ...prev, days }
+    })
+    setResolved((rs) => {
+      const inDay = rs.filter((r) => r.dayIdx === di).sort((a, b) => a.itemIdx - b.itemIdx)
+      const toIdx = from + dir
+      if (toIdx < 0 || toIdx >= inDay.length) return rs
+      ;[inDay[from], inDay[toIdx]] = [inDay[toIdx], inDay[from]]
+      // reasignar itemIdx y key según el nuevo orden
+      const reindexed = inDay.map((r, i) => ({ ...r, itemIdx: i, key: itemKey(di, i) }))
+      const others = rs.filter((r) => r.dayIdx !== di)
+      return [...others, ...reindexed]
+    })
+    setEditKey(null)
+  }
   const setTechnique = (di: number, ii: number, t: Technique) => mutateItem(di, ii, (_s, it) => { it.technique = t })
   const assign = (key: string, exId: string | null) => {
     setResolved((rs) => rs.map((r) => (r.key === key ? { ...r, exerciseId: exId, level: exId ? 'seguro' : 'ninguno' } : r)))
@@ -240,8 +262,12 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
                   const editing = editKey === r.key
                   return (
                     <div key={r.key} style={{ borderTop: '1px solid rgba(255,255,255,0.05)', borderLeft: ss ? '3px solid #a78bfa' : '3px solid transparent', paddingLeft: 8 }}>
-                      <div style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '11px 0' }}>
-                        <div style={{ width: 64, flex: 'none' }}><ExerciseMedia exercise={ex ?? null} height={48} radius={8} /></div>
+                      <div style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '11px 0' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 2, flex: 'none' }}>
+                          <button onClick={() => moveItem(r.dayIdx, r.itemIdx, -1)} disabled={r.itemIdx === 0} title="Subir" style={{ background: 'none', border: 'none', color: r.itemIdx === 0 ? mut(0.2) : mut(0.55), cursor: r.itemIdx === 0 ? 'default' : 'pointer', fontSize: 12, padding: 0, lineHeight: 1 }}>▲</button>
+                          <button onClick={() => moveItem(r.dayIdx, r.itemIdx, 1)} disabled={r.itemIdx === day.items.length - 1} title="Bajar" style={{ background: 'none', border: 'none', color: r.itemIdx === day.items.length - 1 ? mut(0.2) : mut(0.55), cursor: r.itemIdx === day.items.length - 1 ? 'default' : 'pointer', fontSize: 12, padding: 0, lineHeight: 1 }}>▼</button>
+                        </div>
+                        <div style={{ width: 56, flex: 'none' }}><ExerciseMedia exercise={ex ?? null} height={44} radius={8} /></div>
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                             <span style={{ fontSize: 13.5, fontWeight: 600 }}>{ex?.name ?? r.rawName}</span>

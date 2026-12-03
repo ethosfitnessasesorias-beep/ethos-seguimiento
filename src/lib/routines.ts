@@ -558,9 +558,17 @@ export async function deleteSetRow(id: string): Promise<void> {
   if (error) throw error
 }
 
-export async function updateItem(id: string, patch: Partial<Pick<RoutineItem, 'technique' | 'notes' | 'raw_name'>>): Promise<void> {
+export async function updateItem(id: string, patch: Partial<Pick<RoutineItem, 'technique' | 'notes' | 'raw_name' | 'position'>>): Promise<void> {
   const { error } = await supabase.from('routine_items').update(patch).eq('id', id)
   if (error) throw error
+}
+
+/** Intercambia la posición de dos ejercicios de un día. */
+export async function swapItems(aId: string, aPos: number, bId: string, bPos: number): Promise<void> {
+  await Promise.all([
+    supabase.from('routine_items').update({ position: bPos }).eq('id', aId),
+    supabase.from('routine_items').update({ position: aPos }).eq('id', bId),
+  ])
 }
 
 /** Fecha del último entreno terminado de cada cliente (para avisar de inactivos). */

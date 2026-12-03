@@ -13,6 +13,7 @@ export default function ExercisePicker({ catalog, rawName, muscleGroup, onPick, 
   onPick: (id: string) => void; onCreated: (ex: Exercise) => void; onClose: () => void
 }) {
   const [q, setQ] = useState(rawName)
+  const [groupFilter, setGroupFilter] = useState<string | null>(normalizeGroup(muscleGroup))
   const [creating, setCreating] = useState(false)
   const [newName, setNewName] = useState(rawName)
   const [newGroup, setNewGroup] = useState(normalizeGroup(muscleGroup) ?? 'otro')
@@ -20,16 +21,16 @@ export default function ExercisePicker({ catalog, rawName, muscleGroup, onPick, 
   const [busy, setBusy] = useState(false)
 
   const results = useMemo(() => {
+    const pool = groupFilter ? catalog.filter((e) => normalizeGroup(e.muscle_group) === groupFilter) : catalog
     const term = q.trim()
-    if (!term) return catalog.slice(0, 40)
-    const r = resolveExercise(term, catalog)
-    // Los candidatos del matcher son ligeros; recupera el Exercise completo por id.
-    const byId = new Map(catalog.map((e) => [e.id, e]))
+    if (!term) return pool.slice(0, 60)
+    const r = resolveExercise(term, pool)
+    const byId = new Map(pool.map((e) => [e.id, e]))
     const ranked = r.options.map((o) => byId.get(o.candidate.id)).filter(Boolean) as Exercise[]
     const low = term.toLowerCase()
-    const extra = catalog.filter((e) => !ranked.includes(e) && (e.name.toLowerCase().includes(low) || e.aliases.some((a) => a.toLowerCase().includes(low))))
-    return [...ranked, ...extra].slice(0, 40)
-  }, [q, catalog])
+    const extra = pool.filter((e) => !ranked.includes(e) && (e.name.toLowerCase().includes(low) || e.aliases.some((a) => a.toLowerCase().includes(low))))
+    return [...ranked, ...extra].slice(0, 60)
+  }, [q, catalog, groupFilter])
 
   const create = async () => {
     if (!newName.trim()) return
@@ -49,7 +50,13 @@ export default function ExercisePicker({ catalog, rawName, muscleGroup, onPick, 
       <div style={{ fontSize: 12, color: mut(0.5), marginBottom: 10 }}>Pautado como <span style={{ color: colors.text, fontWeight: 600 }}>“{rawName}”</span>. Elige el del catálogo o crea uno nuevo.</div>
       {!creating ? (
         <>
-          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar ejercicio…" style={{ width: '100%', background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', borderRadius: 11, padding: '11px 13px', color: colors.text, fontFamily: 'inherit', fontSize: 13.5, outline: 'none', marginBottom: 10 }} />
+          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar ejercicio…" style={{ width: '100%', background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', borderRadius: 11, padding: '11px 13px', color: colors.text, fontFamily: 'inherit', fontSize: 13.5, outline: 'none', marginBottom: 8 }} />
+          <div className="om-scroll" style={{ display: 'flex', gap: 5, overflowX: 'auto', marginBottom: 10, paddingBottom: 3 }}>
+            <button onClick={() => setGroupFilter(null)} style={{ flex: 'none', background: !groupFilter ? colors.accent : colors.surface2, color: !groupFilter ? '#fff' : mut(0.6), border: `1px solid ${!groupFilter ? colors.accent : 'rgba(255,255,255,0.08)'}`, borderRadius: 999, padding: '6px 12px', fontFamily: 'inherit', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>Todos</button>
+            {MUSCLE_GROUPS.map((g) => (
+              <button key={g} onClick={() => setGroupFilter(g === groupFilter ? null : g)} style={{ flex: 'none', background: g === groupFilter ? colors.accent : colors.surface2, color: g === groupFilter ? '#fff' : mut(0.6), border: `1px solid ${g === groupFilter ? colors.accent : 'rgba(255,255,255,0.08)'}`, borderRadius: 999, padding: '6px 12px', fontFamily: 'inherit', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' }}>{groupLabel(g)}</button>
+            ))}
+          </div>
           <div style={{ maxHeight: 340, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }} className="om-scroll">
             {results.map((e) => (
               <button key={e.id} onClick={() => onPick(e.id)} style={{ display: 'flex', alignItems: 'center', gap: 11, background: colors.surface2, border: '1px solid rgba(255,255,255,0.06)', borderRadius: 11, padding: 8, cursor: 'pointer', fontFamily: 'inherit', color: colors.text, textAlign: 'left' }}>

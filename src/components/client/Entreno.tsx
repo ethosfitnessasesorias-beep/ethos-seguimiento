@@ -99,6 +99,7 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
   const [bi, setBi] = useState(0) // bloque actual en la sesión (vive aquí para no perderse al abrir el historial)
   const [starting, setStarting] = useState<FullDay | null>(null)
   const [selDayId, setSelDayId] = useState<string | null>(null)
+  const [liftSearch, setLiftSearch] = useState('')
   const [video, setVideo] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
 
@@ -249,7 +250,11 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
   const weekN = routine.starts_on ? Math.max(1, Math.floor((new Date(viewMonday).getTime() - new Date(isoAddDays(routine.starts_on, -weekdayOfISO(routine.starts_on))).getTime()) / (7 * 86400000)) + 1) : null
   const groups = Array.from(new Set(nextDay?.items.map((i) => i.exercise?.muscle_group).filter(Boolean))) as string[]
   const ssCount = nextDay ? new Set(nextDay.items.filter((i) => i.group_id).map((i) => i.group_id)).size : 0
-  const topLifts = lifts.filter((l) => l.sessions.length > 0).sort((a, b) => b.sessions.length - a.sessions.length).slice(0, 6)
+  const activeLifts = lifts.filter((l) => l.sessions.length > 0).sort((a, b) => b.sessions.length - a.sessions.length)
+  const liftQ = liftSearch.trim().toLowerCase()
+  const shownLifts = liftQ
+    ? activeLifts.filter((l) => (exById.get(l.exercise_id)?.name ?? '').toLowerCase().includes(liftQ))
+    : activeLifts.slice(0, 6)
 
   return (
     <div className="anim-fade">
@@ -300,14 +305,17 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
         ))}
       </div>
 
-      {topLifts.length > 0 && (
+      {activeLifts.length > 0 && (
         <>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '20px 4px 9px' }}>
             <div style={{ fontSize: 11, letterSpacing: 1.5, color: mut(0.4), fontWeight: 600 }}>PROGRESO DE EJERCICIOS</div>
             <span style={{ fontSize: 10.5, color: mut(0.4) }}>1RM estimado</span>
           </div>
+          {activeLifts.length > 6 && (
+            <input value={liftSearch} onChange={(e) => setLiftSearch(e.target.value)} placeholder={`Buscar entre ${activeLifts.length} ejercicios…`} style={{ width: '100%', background: colors.surface1, border: '1px solid rgba(255,255,255,0.08)', borderRadius: 11, padding: '10px 13px', color: colors.text, fontFamily: 'inherit', fontSize: 13, outline: 'none', marginBottom: 9 }} />
+          )}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            {topLifts.map((l) => {
+            {shownLifts.map((l) => {
               const ex = exById.get(l.exercise_id)
               return (
                 <button key={l.exercise_id} onClick={() => { setHistEx(ex ?? null); setView('history') }} className="tap" style={{ ...card, display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', cursor: 'pointer', color: colors.text, fontFamily: 'inherit', textAlign: 'left', borderRadius: 14 }}>
@@ -323,6 +331,8 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
                 </button>
               )
             })}
+            {!liftQ && activeLifts.length > 6 && <div style={{ fontSize: 11, color: mut(0.4), textAlign: 'center', padding: '4px 0' }}>Y {activeLifts.length - 6} más · usa el buscador</div>}
+            {liftQ && shownLifts.length === 0 && <div style={{ fontSize: 12, color: mut(0.4), textAlign: 'center', padding: 10 }}>Ningún ejercicio con ese nombre.</div>}
           </div>
         </>
       )}

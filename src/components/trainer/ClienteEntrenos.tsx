@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { colors, mut } from '../../theme'
 import { fullDate } from '../../lib/metrics'
 import { TECHNIQUE_INFO, type SetKind, type Technique } from '../../lib/routineContract'
-import { addSetRow, deleteRoutine, deleteSetRow, getRoutine, listRoutines, listSetLogs, listWorkouts, setRoutineStatus, updateItem, updateSet, type FullRoutine, type Routine, type RoutineSet, type SetLog, type WorkoutLog } from '../../lib/routines'
+import { addSetRow, deleteRoutine, deleteSetRow, getRoutine, listRoutines, listSetLogs, listWorkouts, setRoutineStatus, swapItems, updateItem, updateSet, type FullRoutine, type Routine, type RoutineSet, type SetLog, type WorkoutLog } from '../../lib/routines'
 import ExerciseMedia from '../ExerciseMedia'
 import SetsEditor, { type EditSet } from './SetsEditor'
 
@@ -103,6 +103,23 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
     setFull((f) => f ? { ...f, days: f.days.map((d) => ({ ...d, items: d.items.map((x) => x.id === itemId ? { ...x, technique: t } : x) })) } : f)
     updateItem(itemId, { technique: t }).catch(() => {})
   }
+  const moveItem = (dayId: string, idx: number, dir: -1 | 1) => {
+    setFull((f) => {
+      if (!f) return f
+      const days = f.days.map((d) => {
+        if (d.id !== dayId) return d
+        const items = [...d.items]
+        const to = idx + dir
+        if (to < 0 || to >= items.length) return d
+        ;[items[idx], items[to]] = [items[to], items[idx]]
+        const a = items[idx], b = items[to]
+        const ap = a.position, bp = b.position
+        swapItems(a.id, bp, b.id, ap).catch(() => {}) // posiciones intercambiadas en BD
+        return { ...d, items: items.map((x, i) => ({ ...x, position: i })) }
+      })
+      return { ...f, days }
+    })
+  }
 
   if (loading) return <div style={{ fontSize: 13, color: mut(0.4), padding: 20 }}>Cargando entrenamientos…</div>
 
@@ -153,8 +170,12 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
                     const ss = !!it.group_id
                     return (
                       <div key={it.id} style={{ borderTop: i ? '1px solid rgba(255,255,255,0.05)' : 'none', borderLeft: ss ? '3px solid #a78bfa' : '3px solid transparent', paddingLeft: 8 }}>
-                        <div style={{ display: 'flex', gap: 12, alignItems: 'center', padding: '10px 0' }}>
-                          <div style={{ width: 64, flex: 'none' }}><ExerciseMedia exercise={it.exercise} height={48} radius={8} /></div>
+                        <div style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '10px 0' }}>
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 2, flex: 'none' }}>
+                            <button onClick={() => moveItem(day.id, i, -1)} disabled={i === 0} title="Subir" style={{ background: 'none', border: 'none', color: i === 0 ? mut(0.2) : mut(0.55), cursor: i === 0 ? 'default' : 'pointer', fontSize: 12, padding: 0, lineHeight: 1 }}>▲</button>
+                            <button onClick={() => moveItem(day.id, i, 1)} disabled={i === day.items.length - 1} title="Bajar" style={{ background: 'none', border: 'none', color: i === day.items.length - 1 ? mut(0.2) : mut(0.55), cursor: i === day.items.length - 1 ? 'default' : 'pointer', fontSize: 12, padding: 0, lineHeight: 1 }}>▼</button>
+                          </div>
+                          <div style={{ width: 56, flex: 'none' }}><ExerciseMedia exercise={it.exercise} height={44} radius={8} /></div>
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                               <span style={{ fontSize: 13.5, fontWeight: 600 }}>{it.exercise?.name ?? it.raw_name}</span>
