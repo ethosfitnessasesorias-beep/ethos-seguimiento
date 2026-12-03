@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { colors, mut } from '../../theme'
 import { fullDate } from '../../lib/metrics'
-import { TECHNIQUE_INFO, type SetKind, type Technique } from '../../lib/routineContract'
+import { GROUP_TECHNIQUES, TECHNIQUE_INFO, type SetKind, type Technique } from '../../lib/routineContract'
 import { addDay, addItem, addSetRow, archiveActiveRoutines, computeGroups, createEmptyRoutine, deleteDay, deleteItem, deleteRoutine, deleteSetRow, getRoutine, listRoutines, listSetLogs, listWorkouts, regenerateAgenda, reorderItems, setRoutineStatus, swapItems, updateDay, updateDayWeekday, updateItem, updateItemExercise, updateSet, WEEKDAY_LABELS, type FullRoutine, type Routine, type RoutineSet, type SetLog, type WorkoutLog } from '../../lib/routines'
 import { addAlias, listExercises, type Exercise } from '../../lib/exercises'
 import ExercisePicker from './ExercisePicker'
@@ -397,8 +397,8 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                               <span style={{ fontSize: 13.5, fontWeight: 600 }}>{it.exercise?.name ?? it.raw_name}</span>
                               {!it.exercise && <button onClick={() => setSwapFor({ id: it.id, rawName: it.raw_name, wasEmpty: !it.exercise })} style={{ fontSize: 10, fontWeight: 700, color: colors.amber, background: 'rgba(245,166,35,0.14)', border: '1px solid rgba(245,166,35,0.4)', padding: '2px 8px', borderRadius: 999, fontFamily: 'inherit', cursor: 'pointer' }}>Sin asignar · asignar ›</button>}
-                              {ss && <span style={{ fontSize: 10, fontWeight: 700, color: '#a78bfa', background: 'rgba(167,139,250,0.14)', padding: '2px 8px', borderRadius: 999 }}>{TECHNIQUE_INFO[it.technique as Technique]?.label ?? 'Superserie'}</span>}
-                              {!ss && it.technique !== 'normal' && <span style={{ fontSize: 10, fontWeight: 700, color: t.color, background: `${t.color}22`, padding: '2px 8px', borderRadius: 999 }}>{t.label}</span>}
+                              {ss && <span style={{ fontSize: 10, fontWeight: 700, color: '#a78bfa', background: 'rgba(167,139,250,0.14)', padding: '2px 8px', borderRadius: 999 }}>{GROUP_TECHNIQUES.includes(it.technique as Technique) ? TECHNIQUE_INFO[it.technique as Technique].label : 'Superserie'}</span>}
+                              {it.technique !== 'normal' && !GROUP_TECHNIQUES.includes(it.technique as Technique) && <span style={{ fontSize: 10, fontWeight: 700, color: t.color, background: `${t.color}22`, padding: '2px 8px', borderRadius: 999 }}>{t.label}</span>}
                               {tdaiTechniques(it.sets).filter((k) => k !== it.technique).map((k) => { const ti = TECHNIQUE_INFO[k]; return <span key={k} style={{ fontSize: 10, fontWeight: 700, color: ti.color, background: `${ti.color}22`, padding: '2px 8px', borderRadius: 999 }}>{ti.label}</span> })}
                             </div>
                             <div style={{ fontSize: 11.5, color: mut(0.5), marginTop: 3 }}>

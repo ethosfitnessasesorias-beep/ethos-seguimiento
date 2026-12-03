@@ -215,7 +215,9 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
   const begin = async (d: FullDay) => {
     setErr(null)
     if (d.items.length === 0) { setErr('Ese día todavía no tiene ejercicios.'); return }
-    if (todayState.get(d.id) === 'done') { setErr('Ese entreno ya lo has completado y entregado hoy.'); return }
+    // Una sesión ya entregada HOY no se repite hoy (se registraría en el mismo día).
+    // A partir de mañana se puede hacer otra vez, con lo de hoy como "última vez".
+    if (todayState.get(d.id) === 'done') { setErr(`Ya has completado «${d.name}» hoy. Podrás volver a hacerla a partir de mañana, con tus marcas de hoy como referencia.`); return }
     setStarting(d) // animación de arranque
     try {
       const evs = await listEvents(clientId, today, today)
@@ -374,7 +376,13 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
               {groups.map((g) => <span key={g} style={{ fontSize: 11, fontWeight: 600, background: 'rgba(255,255,255,0.06)', padding: '4px 10px', borderRadius: 999, textTransform: 'capitalize' }}>{g}</span>)}
             </div>
           )}
-          {todayState.get(nextDay.id) === 'done' ? (
+          {todayState.get(nextDay.id) === 'done' && weekOffset !== 0 ? (
+            // Otra semana de la misma sesión: no está "completada", sólo que hoy ya se hizo.
+            <div style={{ marginTop: 14, background: colors.surface2, border: '1px solid rgba(255,255,255,0.08)', borderRadius: 14, padding: 14, textAlign: 'center' }}>
+              <div style={{ fontSize: 13.5, fontWeight: 700, color: mut(0.8) }}>Esta sesión ya la has hecho hoy</div>
+              <div style={{ fontSize: 11.5, color: mut(0.55), marginTop: 4, lineHeight: 1.45 }}>Podrás volver a hacerla a partir de mañana, y verás tus marcas de hoy como referencia.</div>
+            </div>
+          ) : todayState.get(nextDay.id) === 'done' ? (
             <div style={{ marginTop: 14, background: 'rgba(74,222,128,0.12)', border: `1px solid ${colors.green}`, borderRadius: 14, padding: 14, color: colors.green, fontSize: 14, fontWeight: 800, textAlign: 'center' }}>
               ✓ Entreno de hoy completado
               <div style={{ fontSize: 11.5, fontWeight: 600, color: mut(0.6), marginTop: 4 }}>Ya está entregado a tu entrenador. ¡Buen trabajo!</div>

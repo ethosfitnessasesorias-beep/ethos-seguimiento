@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { colors, mut } from '../../theme'
 import { listClients, type Profile } from '../../lib/db'
 import { todayStr } from '../../lib/events'
-import { parseRoutineDoc, TECHNIQUE_INFO, type ParsedRoutine, type ParsedSet, type SetKind, type Technique } from '../../lib/routineContract'
+import { GROUP_TECHNIQUES, parseRoutineDoc, TECHNIQUE_INFO, type ParsedRoutine, type ParsedSet, type SetKind, type Technique } from '../../lib/routineContract'
 import { addAlias, listExercises, resolveExercise, seedCatalog, type Exercise } from '../../lib/exercises'
 import { computeGroups, importRoutine, itemKey, WEEKDAY_LABELS, type ImportOptions } from '../../lib/routines'
 import ExerciseMedia from '../ExerciseMedia'
@@ -393,7 +393,7 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                             <span style={{ fontSize: 13.5, fontWeight: 600 }}>{ex?.name ?? r.rawName}</span>
                             {ss && <span style={{ fontSize: 10, fontWeight: 700, color: '#a78bfa', background: 'rgba(167,139,250,0.14)', padding: '2px 8px', borderRadius: 999 }}>Superserie {it.group_key}</span>}
-                            {!ss && it.technique !== 'normal' && <span style={{ fontSize: 10, fontWeight: 700, color: t.color, background: `${t.color}22`, padding: '2px 8px', borderRadius: 999 }}>{t.label}</span>}
+                            {it.technique !== 'normal' && !GROUP_TECHNIQUES.includes(it.technique as Technique) && <span style={{ fontSize: 10, fontWeight: 700, color: t.color, background: `${t.color}22`, padding: '2px 8px', borderRadius: 999 }}>{t.label}</span>}
                             {tdaiTechniques(it.sets).filter((k) => k !== it.technique).map((k) => { const ti = TECHNIQUE_INFO[k]; return <span key={k} style={{ fontSize: 10, fontWeight: 700, color: ti.color, background: `${ti.color}22`, padding: '2px 8px', borderRadius: 999 }}>{ti.label}</span> })}
                           </div>
                           <div style={{ fontSize: 11.5, color: mut(0.5), marginTop: 3 }}>

@@ -840,8 +840,11 @@ export function computeGroups(
     if (runLen >= 2) {
       const id = makeId()
       for (let k = i; k <= j; k++) {
-        const keepGroupTech = GROUP_TECHNIQUES.includes(items[k].technique) ? items[k].technique : 'superserie'
-        out[k] = { group_id: id, group_position: k - i, technique: keepGroupTech }
+        // Unir NO borra la técnica propia del ejercicio (tempo, parciales, al
+        // fallo…): la superserie la marca el grupo. Sólo un ejercicio "normal"
+        // pasa a llamarse "superserie".
+        const t = items[k].technique
+        out[k] = { group_id: id, group_position: k - i, technique: t === 'normal' ? 'superserie' : t }
       }
     } else {
       const tech = GROUP_TECHNIQUES.includes(items[i].technique) ? 'normal' : items[i].technique
