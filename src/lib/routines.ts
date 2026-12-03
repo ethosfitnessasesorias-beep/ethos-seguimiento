@@ -281,6 +281,52 @@ export async function importRoutine(parsed: ParsedRoutine, opts: ImportOptions):
   return routineId
 }
 
+export const WEEKDAY_LABELS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']
+
+/** Día de la semana de un día de rutina (0 = lunes … 6 = domingo, null = sin fijar). */
+export async function updateDayWeekday(dayId: string, weekday: number | null): Promise<void> {
+  const { error } = await supabase.from('routine_days').update({ weekday }).eq('id', dayId)
+  if (error) throw error
+}
+
+/**
+ * Regenera los entrenos de la agenda de una rutina tras cambiar los días de la
+ * semana. Sólo toca los FUTUROS: los eventos pasados se conservan para no
+ * perder el historial de adherencia. Devuelve cuántos ha creado.
+ */
+export async function regenerateAgenda(routineId: string): Promise<number> {
+  const { data: r, error: e0 } = await supabase.from('routines').select('*').eq('id', routineId).maybeSingle()
+  if (e0) throw e0
+  if (!r || !r.starts_on) return 0
+  const { data: days, error: e1 } = await supabase
+    .from('routine_days').select('id, position, name, weekday').eq('routine_id', routineId).order('position')
+  if (e1) throw e1
+  const today = todayStr()
+  // Borra sólo los futuros; los ya pasados quedan como están.
+  const { error: e2 } = await supabase.from('events').delete().eq('program_id', routineId).gte('event_date', today)
+  if (e2) throw e2
+  const startsOn = r.starts_on as string
+  const weeks = Math.max(1, (r.weeks as number | null) ?? 4)
+  const monday = isoAddDays(startsOn, -weekdayOfISO(startsOn))
+  const rows: Record<string, unknown>[] = []
+  ;(days ?? []).forEach((d, di) => {
+    const wd = (d.weekday as number | null) ?? Math.min(6, di)
+    for (let w = 0; w < weeks; w++) {
+      const date = isoAddDays(monday, w * 7 + wd)
+      if (date < startsOn || date < today) continue
+      rows.push({
+        client_id: r.client_id, event_date: date, type: 'entreno', title: d.name,
+        detail: d.id, program_id: routineId, program_name: r.name,
+      })
+    }
+  })
+  for (let i = 0; i < rows.length; i += 200) {
+    const { error } = await supabase.from('events').insert(rows.slice(i, i + 200))
+    if (error) throw error
+  }
+  return rows.length
+}
+
 // Cambios puntuales desde la revisión del entrenador (ya guardada).
 export async function updateItemExercise(itemId: string, exerciseId: string | null): Promise<void> {
   const { error } = await supabase.from('routine_items').update({ exercise_id: exerciseId }).eq('id', itemId)

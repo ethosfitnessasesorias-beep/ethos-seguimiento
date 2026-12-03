@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { colors, mut } from '../../theme'
 import { fullDate } from '../../lib/metrics'
 import { TECHNIQUE_INFO, type SetKind, type Technique } from '../../lib/routineContract'
-import { addSetRow, computeGroups, deleteRoutine, deleteSetRow, getRoutine, listRoutines, listSetLogs, listWorkouts, setRoutineStatus, swapItems, updateItem, updateSet, type FullRoutine, type Routine, type RoutineSet, type SetLog, type WorkoutLog } from '../../lib/routines'
+import { addSetRow, computeGroups, deleteRoutine, deleteSetRow, getRoutine, listRoutines, listSetLogs, listWorkouts, regenerateAgenda, setRoutineStatus, swapItems, updateDayWeekday, updateItem, updateSet, WEEKDAY_LABELS, type FullRoutine, type Routine, type RoutineSet, type SetLog, type WorkoutLog } from '../../lib/routines'
 import ExerciseMedia from '../ExerciseMedia'
 import SetsEditor, { type EditSet } from './SetsEditor'
 
@@ -39,6 +39,24 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
     }
   }
   useEffect(() => { load() }, [clientId]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const [wdBusy, setWdBusy] = useState(false)
+  const [wdMsg, setWdMsg] = useState<string | null>(null)
+  const changeWeekday = async (dayId: string, wd: number | null) => {
+    if (!full) return
+    setWdBusy(true)
+    setWdMsg(null)
+    try {
+      await updateDayWeekday(dayId, wd)
+      setFull((f) => (f ? { ...f, days: f.days.map((d) => (d.id === dayId ? { ...d, weekday: wd } : d)) } : f))
+      const n = await regenerateAgenda(full.id)
+      setWdMsg(n > 0 ? `Agenda actualizada: ${n} entrenos reprogramados.` : 'Guardado. (Sin fecha de inicio no hay entrenos en la agenda.)')
+    } catch {
+      setWdMsg('No se ha podido guardar el día. Revisa la conexión.')
+    } finally {
+      setWdBusy(false)
+    }
+  }
 
   const toggleW = async (w: WorkoutLog) => {
     if (openW === w.id) return setOpenW(null)
@@ -174,6 +192,33 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
           </div>
           {full && (
             <>
+              <div style={{ background: colors.surface2, borderRadius: 13, padding: '13px 14px', marginTop: 14 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
+                  <div style={{ fontSize: 13, fontWeight: 700 }}>Días de la semana</div>
+                  {wdBusy ? <span style={{ fontSize: 11, color: mut(0.45) }}>guardando…</span>
+                    : wdMsg ? <span style={{ fontSize: 11, color: wdMsg.startsWith('No') ? '#f5a99f' : colors.green }}>{wdMsg}</span> : null}
+                </div>
+                <div style={{ fontSize: 11.5, color: mut(0.5), marginTop: 4, lineHeight: 1.45 }}>
+                  Al cambiarlos se reprograman los entrenos futuros de su agenda. Los ya pasados no se tocan.
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 9, marginTop: 12 }}>
+                  {full.days.map((d) => (
+                    <div key={d.id} style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                      <div style={{ fontSize: 12, fontWeight: 600, minWidth: 128, flex: 'none' }}>{d.name}</div>
+                      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                        <button onClick={() => changeWeekday(d.id, null)} disabled={wdBusy} style={{ background: d.weekday == null ? colors.surface1 : 'none', border: `1px solid ${d.weekday == null ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.08)'}`, color: d.weekday == null ? colors.text : mut(0.45), borderRadius: 7, padding: '5px 8px', fontFamily: 'inherit', fontSize: 11, fontWeight: 600, cursor: wdBusy ? 'default' : 'pointer' }}>Sin fijar</button>
+                        {WEEKDAY_LABELS.map((lab, wd) => {
+                          const on = d.weekday === wd
+                          const taken = full.days.some((o) => o.id !== d.id && o.weekday === wd)
+                          return (
+                            <button key={wd} onClick={() => changeWeekday(d.id, wd)} disabled={wdBusy} title={taken ? 'Ya hay otra sesión este día' : lab} style={{ background: on ? colors.accent : 'none', border: `1px solid ${on ? colors.accent : taken ? 'rgba(245,158,11,0.4)' : 'rgba(255,255,255,0.08)'}`, color: on ? '#fff' : taken ? '#fbbf24' : mut(0.5), borderRadius: 7, padding: '5px 9px', fontFamily: 'inherit', fontSize: 11, fontWeight: 700, cursor: wdBusy ? 'default' : 'pointer' }}>{lab.slice(0, 3)}</button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, borderBottom: '1px solid rgba(255,255,255,0.07)', margin: '14px 0 4px' }}>
                 <div style={{ display: 'flex', gap: 4, overflowX: 'auto', flex: 1 }} className="om-scroll">
                   {full.days.map((d, i) => (

@@ -4,7 +4,7 @@ import { listClients, type Profile } from '../../lib/db'
 import { todayStr } from '../../lib/events'
 import { parseRoutineDoc, TECHNIQUE_INFO, type ParsedRoutine, type ParsedSet, type SetKind, type Technique } from '../../lib/routineContract'
 import { addAlias, listExercises, resolveExercise, seedCatalog, type Exercise } from '../../lib/exercises'
-import { computeGroups, importRoutine, itemKey, type ImportOptions } from '../../lib/routines'
+import { computeGroups, importRoutine, itemKey, WEEKDAY_LABELS, type ImportOptions } from '../../lib/routines'
 import ExerciseMedia from '../ExerciseMedia'
 import ExercisePicker from './ExercisePicker'
 import SetsEditor, { type EditSet } from './SetsEditor'
@@ -102,6 +102,10 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
     rir: ps.rir != null ? String(ps.rir) : '', rpe: ps.rpe != null ? String(ps.rpe) : '', tempo: ps.tempo ?? '',
     rest: ps.rest_s != null ? String(ps.rest_s) : '', secs: ps.duration_s != null ? String(ps.duration_s) : '',
   })
+  const setDayWeekday = (di: number, wd: number | null) => {
+    setParsed((prev) => (prev ? { ...prev, days: prev.days.map((d, x) => (x === di ? { ...d, weekday: wd } : d)) } : prev))
+  }
+
   const mutateItem = (di: number, ii: number, fn: (sets: ParsedSet[], it: ParsedRoutine['days'][number]['items'][number]) => void) => {
     setParsed((prev) => {
       if (!prev) return prev
@@ -353,6 +357,29 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
                 <span style={{ fontSize: 12.5 }}>Añadir entrenos a su agenda</span>
                 <span style={{ width: 38, height: 22, borderRadius: 999, background: addToAgenda ? colors.accent : 'rgba(255,255,255,0.14)', display: 'flex', alignItems: 'center', padding: 2, justifyContent: addToAgenda ? 'flex-end' : 'flex-start', transition: 'background .2s' }}><span style={{ width: 18, height: 18, borderRadius: '50%', background: '#fff' }} /></span>
               </button>
+            </div>
+            <div style={{ ...card, padding: 20 }}>
+              <div style={{ fontSize: 15, fontWeight: 700 }}>Días de la semana</div>
+              <div style={{ fontSize: 11.5, color: mut(0.5), marginTop: 5, lineHeight: 1.45 }}>
+                Elige qué día entrena cada sesión. Si lo dejas en «Sin fijar», se reparten de lunes en adelante.
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 13 }}>
+                {parsed.days.map((d, i) => (
+                  <div key={i}>
+                    <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 5 }}>{d.name}</div>
+                    <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                      <button onClick={() => setDayWeekday(i, null)} style={{ background: d.weekday == null ? colors.surface1 : 'none', border: `1px solid ${d.weekday == null ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.08)'}`, color: d.weekday == null ? colors.text : mut(0.45), borderRadius: 7, padding: '5px 8px', fontFamily: 'inherit', fontSize: 11, fontWeight: 600, cursor: 'pointer' }}>Sin fijar</button>
+                      {WEEKDAY_LABELS.map((lab, wd) => {
+                        const on = d.weekday === wd
+                        const taken = parsed.days.some((o, oi) => oi !== i && o.weekday === wd)
+                        return (
+                          <button key={wd} onClick={() => setDayWeekday(i, wd)} title={taken ? 'Ya hay otra sesión este día' : ''} style={{ background: on ? colors.accent : 'none', border: `1px solid ${on ? colors.accent : taken ? 'rgba(245,158,11,0.4)' : 'rgba(255,255,255,0.08)'}`, color: on ? '#fff' : taken ? '#fbbf24' : mut(0.5), borderRadius: 7, padding: '5px 8px', fontFamily: 'inherit', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>{lab.slice(0, 1)}{lab === 'Miércoles' ? 'i' : lab === 'Martes' ? 'a' : lab === 'Sábado' ? 'á' : ''}</button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
             </div>
             {techCount.size > 0 && (
               <div style={{ ...card, padding: 20 }}>
