@@ -189,20 +189,49 @@ select:focus {
   .ring-fill, .acc-body, .tap { transition: none !important; }
 }
 
-/* Splash al iniciar un entreno. */
-@keyframes start-splash {
-  0% { opacity: 0; transform: scale(0.8); }
-  25% { opacity: 1; transform: scale(1); }
-  75% { opacity: 1; transform: scale(1); }
-  100% { opacity: 0; transform: scale(1.06); }
-}
-@keyframes start-bar {
-  from { transform: scaleX(0); }
-  to { transform: scaleX(1); }
-}
-.start-splash { animation: start-splash 0.75s ease-in-out both; }
-.start-bar { transform-origin: left; animation: start-bar 0.75s ease-out both; }
+/* ====================================================================
+   Intro cinematográfica al empezar un entreno (cuenta atrás 3-2-1 y
+   "¡A POR ELLO!"). Dura ~3,5 s; se puede saltar. Llena la pantalla.
+   ==================================================================== */
+.ix-root{position:fixed;inset:0;z-index:300;overflow:hidden;background:#050505;animation:ixOut .45s cubic-bezier(.6,0,.9,.4) 3.55s forwards}
+.ix-stage{position:absolute;inset:0;animation:ixShake .34s ease-out .83s, ixShake .34s ease-out 1.43s, ixShake .34s ease-out 2.03s, ixShake .45s ease-out 2.62s}
+.ix-red{position:absolute;inset:0;background:#db1809;animation:ixWipe .42s cubic-bezier(.7,0,.3,1) both}
+.ix-black{position:absolute;inset:0;background:radial-gradient(circle at 50% 50%,#3d0804 0%,#160302 36%,#050505 74%);animation:ixWipe .5s cubic-bezier(.7,0,.3,1) .2s both}
+.ix-rays{position:absolute;left:50%;top:50%;width:1000px;height:1000px;margin:-500px 0 0 -500px;background:repeating-conic-gradient(from 0deg,rgba(219,24,9,0) 0deg 7deg,rgba(219,24,9,.28) 7deg 8deg);-webkit-mask:radial-gradient(circle,transparent 60px,#000 150px,transparent 480px);mask:radial-gradient(circle,transparent 60px,#000 150px,transparent 480px);opacity:0;animation:ixFadeIn .6s ease-out .5s forwards, ixSpin 9s linear .5s infinite}
+.ix-glow{position:absolute;left:50%;top:50%;width:360px;height:360px;margin:-180px 0 0 -180px;border-radius:50%;background:radial-gradient(circle,rgba(219,24,9,.55) 0%,rgba(219,24,9,0) 68%);opacity:0;animation:ixBeat .6s ease-out .7s 3 both}
+.ix-num{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:min(220px,46vw);font-weight:800;font-style:italic;line-height:1;color:#fff;letter-spacing:-8px;text-shadow:0 0 36px rgba(219,24,9,.95),0 0 90px rgba(219,24,9,.6);opacity:0;animation:ixSlam .6s cubic-bezier(.2,.9,.25,1) both}
+.ix-ring{position:absolute;left:50%;top:50%;width:170px;height:170px;margin:-85px 0 0 -85px;border-radius:50%;border:3px solid #db1809;box-shadow:0 0 30px #db1809,inset 0 0 22px rgba(219,24,9,.6);opacity:0;animation:ixRing .7s ease-out both}
+.ix-flash{position:absolute;inset:0;background:#fff;opacity:0;animation:ixFlash .38s ease-out 2.5s both}
+.ix-slash{position:absolute;left:-25%;right:-25%;top:50%;height:118px;margin-top:-59px;background:linear-gradient(90deg,#7d0d04 0%,#db1809 35%,#ff3a28 55%,#db1809 75%,#7d0d04 100%);box-shadow:0 0 70px rgba(219,24,9,.75);transform:rotate(-8deg) scaleX(0);transform-origin:left center;animation:ixSlash .42s cubic-bezier(.7,0,.2,1) 2.5s forwards}
+.ix-vamos{position:absolute;left:0;right:0;top:50%;margin-top:-46px;height:92px;display:flex;align-items:center;justify-content:center;transform:rotate(-8deg);font-size:min(72px,12.5vw);font-weight:800;font-style:italic;color:#fff;white-space:nowrap;text-shadow:0 6px 24px rgba(0,0,0,.45);opacity:0;animation:ixVamos .55s cubic-bezier(.2,.9,.25,1) 2.62s forwards}
+.ix-top{position:absolute;left:0;right:0;top:50%;margin-top:-190px;display:flex;flex-direction:column;align-items:center;gap:8px;opacity:0;animation:ixDrop .5s cubic-bezier(.2,.9,.25,1) 2.72s forwards}
+.ix-bottom{position:absolute;left:0;right:0;top:50%;margin-top:112px;text-align:center;padding:0 20px;opacity:0;animation:ixRise .5s cubic-bezier(.2,.9,.25,1) 2.8s forwards}
+.ix-day{font-size:15px;font-weight:800;letter-spacing:6px;color:#fff;animation:ixTrack 1s cubic-bezier(.2,.9,.25,1) 2.8s both}
+.ix-ember{position:absolute;left:50%;top:50%;border-radius:50%;background:#ff4a32;box-shadow:0 0 10px #ff2a12,0 0 3px #fff;opacity:0;animation:ixEmber 1s cubic-bezier(.1,.7,.3,1) both}
+.ix-bar{position:absolute;left:28px;right:28px;bottom:calc(32px + env(safe-area-inset-bottom));height:3px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden}
+.ix-bar > div{height:100%;background:#db1809;box-shadow:0 0 10px #db1809;transform-origin:left;animation:ixBar 3.5s linear both}
+.ix-skip{position:absolute;right:24px;bottom:calc(50px + env(safe-area-inset-bottom));background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);color:rgba(245,245,245,.85);font-family:inherit;font-size:11.5px;font-weight:700;letter-spacing:1px;padding:7px 13px;border-radius:999px;cursor:pointer;opacity:0;animation:ixFadeIn .4s ease-out .6s forwards}
+@keyframes ixWipe{0%{clip-path:circle(0% at 50% 50%)}100%{clip-path:circle(150% at 50% 50%)}}
+@keyframes ixFadeIn{to{opacity:1}}
+@keyframes ixSpin{to{transform:rotate(360deg)}}
+@keyframes ixBeat{0%{opacity:.95;transform:scale(.6)}100%{opacity:0;transform:scale(1.5)}}
+@keyframes ixSlam{0%{opacity:0;transform:scale(2.8);filter:blur(14px)}22%{opacity:1;transform:scale(.9);filter:blur(0)}34%{transform:scale(1.05)}46%{transform:scale(1)}80%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(.5);filter:blur(6px)}}
+@keyframes ixRing{0%{opacity:.95;transform:scale(.3)}100%{opacity:0;transform:scale(3.3);border-width:1px}}
+@keyframes ixShake{0%{transform:translate(0,0)}20%{transform:translate(-8px,5px) rotate(-.7deg)}40%{transform:translate(7px,-5px) rotate(.6deg)}60%{transform:translate(-4px,3px)}80%{transform:translate(2px,-1px)}100%{transform:translate(0,0)}}
+@keyframes ixFlash{0%{opacity:0}25%{opacity:.85}100%{opacity:0}}
+@keyframes ixSlash{to{transform:rotate(-8deg) scaleX(1)}}
+@keyframes ixVamos{0%{opacity:0;transform:rotate(-8deg) scale(1.9);letter-spacing:30px;filter:blur(10px)}60%{opacity:1;transform:rotate(-8deg) scale(.96);letter-spacing:-1px;filter:blur(0)}100%{opacity:1;transform:rotate(-8deg) scale(1);letter-spacing:-1px}}
+@keyframes ixDrop{0%{opacity:0;transform:translateY(-26px)}100%{opacity:1;transform:translateY(0)}}
+@keyframes ixRise{0%{opacity:0;transform:translateY(22px)}100%{opacity:1;transform:translateY(0)}}
+@keyframes ixTrack{0%{letter-spacing:18px}100%{letter-spacing:6px}}
+@keyframes ixEmber{0%{opacity:0;transform:translate(0,0) scale(1)}10%{opacity:1}100%{opacity:0;transform:translate(var(--dx),var(--dy)) scale(.2)}}
+@keyframes ixBar{0%{transform:scaleX(0)}100%{transform:scaleX(1)}}
+@keyframes ixOut{to{opacity:0;transform:scale(1.14);filter:blur(8px)}}
 @media (prefers-reduced-motion: reduce) {
-  .start-splash { animation: fade-in 0.2s both; }
-  .start-bar { animation: none; }
+  .ix-root{animation:ixOut .3s ease 1.2s forwards}
+  .ix-stage,.ix-rays,.ix-glow,.ix-ember,.ix-ring,.ix-flash,.ix-slash{animation:none!important;opacity:0!important}
+  .ix-num{animation:none!important;opacity:0!important}
+  .ix-vamos{animation:fade-in .3s ease both!important;transform:rotate(-8deg)!important;opacity:1!important}
+  .ix-top,.ix-bottom{animation:fade-in .3s ease both!important;opacity:1!important}
+  .ix-bar > div{animation:ixBar 1.2s linear both}
 }

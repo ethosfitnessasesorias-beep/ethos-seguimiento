@@ -19,6 +19,18 @@ import Modal from '../Modal'
 // ============================================================
 
 const DOW = ['L', 'M', 'X', 'J', 'V', 'S', 'D']
+// Brasas de la intro: posiciones/retardos fijos (no aleatorios por render).
+const INTRO_EMBERS: React.CSSProperties[] = Array.from({ length: 16 }, (_, i) => {
+  const ang = (i / 16) * Math.PI * 2
+  const dist = 120 + (i % 5) * 34
+  const sz = 4 + (i % 3) * 2
+  return {
+    width: sz, height: sz,
+    ['--dx' as string]: `${Math.round(Math.cos(ang) * dist)}px`,
+    ['--dy' as string]: `${Math.round(Math.sin(ang) * dist)}px`,
+    animationDelay: `${(2.5 + (i % 6) * 0.05).toFixed(2)}s`,
+  } as React.CSSProperties
+})
 const MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre']
 function monthLabel(iso: string): string { const [y, m] = iso.split('-').map(Number); return `${MONTHS[m - 1]} ${y}` }
 const card: React.CSSProperties = { background: colors.surface1, border: '1px solid rgba(255,255,255,0.06)', borderRadius: 16 }
@@ -135,7 +147,7 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
       setWorkout(w)
       setBi(0)
       // Deja que la animación de "¡Vamos!" se vea un momento antes de entrar.
-      setTimeout(() => { setView('live'); setStarting(null) }, 750)
+      setTimeout(() => { setView('live'); setStarting(null) }, 3600)
     } catch (e) {
       setStarting(null)
       setErr(e instanceof Error ? e.message : 'No se pudo empezar el entreno.')
@@ -144,17 +156,33 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
 
   if (routine === undefined) return <div style={{ fontSize: 12.5, color: mut(0.4), padding: 20 }}>Cargando tu rutina…</div>
 
-  // Splash de arranque de la sesión.
+  // Intro cinematográfica de arranque (cuenta atrás 3-2-1 y "¡A POR ELLO!").
+  const skipIntro = () => { if (day && workout) { setView('live'); setStarting(null) } }
   const startSplash = starting ? (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 300, background: 'radial-gradient(120% 90% at 50% 20%, #2a0806 0%, #080808 60%)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-      <div className="start-splash" style={{ textAlign: 'center' }}>
-        <div style={{ fontSize: 12, letterSpacing: 3, color: colors.accent, fontWeight: 800 }}>¡VAMOS!</div>
-        <div style={{ fontSize: 30, fontWeight: 800, marginTop: 10, letterSpacing: -0.3 }}>{starting.name}</div>
-        <div style={{ fontSize: 13, color: mut(0.55), marginTop: 6 }}>{starting.items.length} ejercicios</div>
-        <div style={{ width: 160, height: 4, background: 'rgba(255,255,255,0.12)', borderRadius: 999, margin: '20px auto 0', overflow: 'hidden' }}>
-          <div className="start-bar" style={{ height: '100%', background: colors.accent, borderRadius: 999 }} />
+    <div className="ix-root" role="dialog" aria-label="Preparando el entreno">
+      <div className="ix-stage">
+        <div className="ix-red" />
+        <div className="ix-black" />
+        <div className="ix-rays" />
+        <div className="ix-glow" />
+        {INTRO_EMBERS.map((e, i) => <div key={i} className="ix-ember" style={e} aria-hidden="true" />)}
+        <div className="ix-num" style={{ animationDelay: '0.7s' }} aria-hidden="true">3</div>
+        <div className="ix-num" style={{ animationDelay: '1.3s' }} aria-hidden="true">2</div>
+        <div className="ix-num" style={{ animationDelay: '1.9s' }} aria-hidden="true">1</div>
+        <div className="ix-flash" aria-hidden="true" />
+        <div className="ix-slash" aria-hidden="true" />
+        <div className="ix-ring" style={{ animationDelay: '2.55s', width: 220, height: 220, margin: '-110px 0 0 -110px' }} aria-hidden="true" />
+        <div className="ix-top">
+          <img src="/assets/ethos-logo.png" alt="ETHOS GYM" style={{ height: 46, width: 'auto' }} />
+        </div>
+        <div className="ix-vamos">¡A POR ELLO!</div>
+        <div className="ix-bottom">
+          <div className="ix-day">{starting.name.toUpperCase()}</div>
+          <div style={{ fontSize: 11.5, color: 'rgba(245,245,245,0.6)', marginTop: 7, fontWeight: 600 }}>{starting.items.length} ejercicios · Supera tu última marca</div>
         </div>
       </div>
+      <div className="ix-bar"><div /></div>
+      <button type="button" className="ix-skip" onClick={skipIntro}>SALTAR</button>
     </div>
   ) : null
 
