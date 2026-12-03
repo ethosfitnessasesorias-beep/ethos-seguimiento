@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { colors, mut } from '../../theme'
 import { TECHNIQUES, TECHNIQUE_INFO, type SetDetail, type SetKind, type Technique } from '../../lib/routineContract'
 
@@ -47,6 +47,18 @@ export const TDAI: { key: TdaiKey; label: string }[] = [
 // Las de intensidad ya no se eligen en el ejercicio: se eligen por serie.
 const PER_SET_TECHNIQUES: Technique[] = ['dropset', 'myoreps', 'rest_pause', 'cluster']
 
+const TDAI_TECHNIQUE: Record<TdaiKey, Technique> = { drops: 'dropset', myoreps: 'myoreps', rest_pause: 'rest_pause', cluster: 'cluster' }
+
+/** Técnicas de intensidad presentes en las series de un ejercicio (sin repetir). */
+export function tdaiTechniques(sets: { detail?: SetDetail | null }[]): Technique[] {
+  const out: Technique[] = []
+  for (const s of sets) {
+    const k = tdaiOf(s.detail)
+    if (k && !out.includes(TDAI_TECHNIQUE[k])) out.push(TDAI_TECHNIQUE[k])
+  }
+  return out
+}
+
 export function tdaiOf(detail: SetDetail | null | undefined): TdaiKey | '' {
   const d = (detail ?? {}) as Record<string, unknown>
   if (d.drops) return 'drops'
@@ -71,6 +83,25 @@ const mini: React.CSSProperties = { ...inp, width: 54, padding: '5px 2px', fontS
 const miniLbl: React.CSSProperties = { fontSize: 10, color: mut(0.5), fontWeight: 600 }
 
 const n = (v: string): number | null => (v.trim() === '' ? null : Number(v.replace(',', '.')))
+
+// Campo de repeticiones: "10" o un rango "8-12". Guarda su propio texto
+// mientras se escribe, para que un valor a medias ("8-") no se pierda.
+function RepsInput({ set, onCommit }: { set: EditSet; onCommit: (patch: Partial<EditSet>) => void }) {
+  const shown = set.repsMin && set.repsMax ? `${set.repsMin}-${set.repsMax}` : set.reps
+  const [txt, setTxt] = useState(shown)
+  const [focused, setFocused] = useState(false)
+  useEffect(() => { if (!focused) setTxt(shown) }, [shown, focused])
+  const change = (raw: string) => {
+    const v = raw.replace(/[^\d\-\s]/g, '')
+    setTxt(v)
+    const range = v.match(/^(\d+)\s*-\s*(\d+)$/)
+    if (range) onCommit({ repsMin: range[1], repsMax: range[2], reps: '' })
+    else if (/^\d+$/.test(v.trim())) onCommit({ reps: v.trim(), repsMin: '', repsMax: '' })
+    else if (v.trim() === '') onCommit({ reps: '', repsMin: '', repsMax: '' })
+    // "8-" a medias: se espera a que termine de escribir
+  }
+  return <input value={txt} onChange={(e) => change(e.target.value)} onFocus={() => setFocused(true)} onBlur={() => setFocused(false)} placeholder="8 o 6-8" style={inp} />
+}
 
 export default function SetsEditor({ sets, technique, intMode, notes, onSet, onAddSet, onDelSet, onTechnique, onNotes }: {
   sets: EditSet[]
@@ -127,7 +158,7 @@ export default function SetsEditor({ sets, technique, intMode, notes, onSet, onA
                 {isTime ? (
                   <input value={s.secs} onChange={(e) => onSet(i, { secs: e.target.value })} inputMode="numeric" placeholder="seg" style={inp} />
                 ) : (
-                  <input value={s.repsMin && s.repsMax ? `${s.repsMin}-${s.repsMax}` : s.reps} onChange={(e) => { const v = e.target.value; const m = v.match(/^(\d+)\s*-\s*(\d+)$/); if (m) onSet(i, { repsMin: m[1], repsMax: m[2], reps: '' }); else onSet(i, { reps: v.replace(/[^\d]/g, ''), repsMin: '', repsMax: '' }) }} inputMode="numeric" placeholder="8 o 6-8" style={inp} />
+                  <RepsInput set={s} onCommit={(patch) => onSet(i, patch)} />
                 )}
                 <input value={s.weight} onChange={(e) => onSet(i, { weight: e.target.value })} inputMode="decimal" placeholder="kg" style={inp} />
                 <input value={intMode === 'rir' ? s.rir : s.rpe} onChange={(e) => onSet(i, intMode === 'rir' ? { rir: e.target.value } : { rpe: e.target.value })} inputMode="decimal" placeholder={intMode} style={inp} />
@@ -204,6 +235,30 @@ export default function SetsEditor({ sets, technique, intMode, notes, onSet, onA
           )
         })}
       </div>
+      {(() => {
+        // Explicación de cada técnica en uso: la del ejercicio y las TDAI de sus series.
+        const used: { t: Technique; where: string }[] = []
+        if (technique !== 'normal' && !PER_SET_TECHNIQUES.includes(technique)) used.push({ t: technique, where: 'todo el ejercicio' })
+        for (const o of TDAI) {
+          const idx = sets.map((s, i) => (tdaiOf(s.detail) === o.key ? i + 1 : 0)).filter(Boolean)
+          if (idx.length) used.push({ t: TDAI_TECHNIQUE[o.key], where: idx.length === sets.length ? 'todas las series' : `serie${idx.length > 1 ? 's' : ''} ${idx.join(', ')}` })
+        }
+        if (!used.length) return null
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 10 }}>
+            {used.map(({ t, where }) => {
+              const info = TECHNIQUE_INFO[t]
+              return (
+                <div key={t} style={{ background: `${info.color}12`, border: `1px solid ${info.color}45`, borderRadius: 9, padding: '7px 10px' }}>
+                  <div style={{ fontSize: 11.5, fontWeight: 700, color: info.color }}>{info.label} <span style={{ color: mut(0.5), fontWeight: 600 }}>· {where}</span></div>
+                  {info.desc && <div style={{ fontSize: 11, color: mut(0.65), marginTop: 2, lineHeight: 1.4 }}>{info.desc}</div>}
+                </div>
+              )
+            })}
+            <div style={{ fontSize: 10, color: mut(0.38) }}>Así se lo explica la app al cliente.</div>
+          </div>
+        )
+      })()}
       <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
         <button onClick={onAddSet} style={{ flex: 1, background: 'none', border: '1px dashed rgba(255,255,255,0.14)', borderRadius: 9, padding: 8, color: mut(0.6), fontFamily: 'inherit', fontSize: 11.5, fontWeight: 600, cursor: 'pointer' }}>+ Añadir serie</button>
         {sets.length > 0 && <button onClick={() => onDelSet(sets.length - 1)} style={{ background: 'none', border: '1px dashed rgba(255,255,255,0.14)', borderRadius: 9, padding: '8px 12px', color: mut(0.5), fontFamily: 'inherit', fontSize: 11.5, fontWeight: 600, cursor: 'pointer' }}>− Quitar última</button>}

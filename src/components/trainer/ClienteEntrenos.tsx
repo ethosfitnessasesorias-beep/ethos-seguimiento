@@ -7,7 +7,7 @@ import { addAlias, listExercises, type Exercise } from '../../lib/exercises'
 import ExercisePicker from './ExercisePicker'
 import Modal from '../Modal'
 import ExerciseMedia from '../ExerciseMedia'
-import SetsEditor, { type EditSet } from './SetsEditor'
+import SetsEditor, { tdaiTechniques, type EditSet } from './SetsEditor'
 
 // Pestaña "Entrenamientos" de la ficha del cliente (entrenador): rutina
 // activa con sus días, histórico de rutinas y sesiones registradas.
@@ -209,8 +209,8 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
     const dbPatch: Partial<RoutineSet> = {}
     if (patch.kind !== undefined) { dbPatch.kind = patch.kind as SetKind; dbPatch.counts_for_progress = patch.kind !== 'approach' }
     if (patch.reps !== undefined) { dbPatch.reps = num(patch.reps); if (dbPatch.reps != null) { dbPatch.reps_min = null; dbPatch.reps_max = null } }
-    if (patch.repsMin !== undefined) { dbPatch.reps_min = num(patch.repsMin); dbPatch.reps = null }
-    if (patch.repsMax !== undefined) { dbPatch.reps_max = num(patch.repsMax); dbPatch.reps = null }
+    if (patch.repsMin !== undefined) { dbPatch.reps_min = num(patch.repsMin); if (dbPatch.reps_min != null) dbPatch.reps = null }
+    if (patch.repsMax !== undefined) { dbPatch.reps_max = num(patch.repsMax); if (dbPatch.reps_max != null) dbPatch.reps = null }
     if (patch.weight !== undefined) dbPatch.target_weight = num(patch.weight)
     if (patch.rir !== undefined) dbPatch.rir = num(patch.rir)
     if (patch.rpe !== undefined) dbPatch.rpe = num(patch.rpe)
@@ -393,6 +393,7 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
                               {!it.exercise && <button onClick={() => setSwapFor({ id: it.id, rawName: it.raw_name })} style={{ fontSize: 10, fontWeight: 700, color: colors.amber, background: 'rgba(245,166,35,0.14)', border: '1px solid rgba(245,166,35,0.4)', padding: '2px 8px', borderRadius: 999, fontFamily: 'inherit', cursor: 'pointer' }}>Sin asignar · asignar ›</button>}
                               {ss && <span style={{ fontSize: 10, fontWeight: 700, color: '#a78bfa', background: 'rgba(167,139,250,0.14)', padding: '2px 8px', borderRadius: 999 }}>{TECHNIQUE_INFO[it.technique as Technique]?.label ?? 'Superserie'}</span>}
                               {!ss && it.technique !== 'normal' && <span style={{ fontSize: 10, fontWeight: 700, color: t.color, background: `${t.color}22`, padding: '2px 8px', borderRadius: 999 }}>{t.label}</span>}
+                              {tdaiTechniques(it.sets).filter((k) => k !== it.technique).map((k) => { const ti = TECHNIQUE_INFO[k]; return <span key={k} style={{ fontSize: 10, fontWeight: 700, color: ti.color, background: `${ti.color}22`, padding: '2px 8px', borderRadius: 999 }}>{ti.label}</span> })}
                             </div>
                             <div style={{ fontSize: 11.5, color: mut(0.5), marginTop: 3 }}>
                               {it.sets.map((s) => s.kind === 'approach' ? 'AP' : s.kind === 'amrap' ? 'AMRAP' : s.kind === 'time' || s.kind === 'iso' ? `${s.duration_s}s` : s.reps_min != null ? `${s.reps_min}-${s.reps_max}` : String(s.reps ?? '—')).join(' / ')}

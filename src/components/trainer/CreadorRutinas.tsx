@@ -7,7 +7,7 @@ import { addAlias, listExercises, resolveExercise, seedCatalog, type Exercise } 
 import { computeGroups, importRoutine, itemKey, WEEKDAY_LABELS, type ImportOptions } from '../../lib/routines'
 import ExerciseMedia from '../ExerciseMedia'
 import ExercisePicker from './ExercisePicker'
-import SetsEditor, { type EditSet } from './SetsEditor'
+import SetsEditor, { tdaiTechniques, type EditSet } from './SetsEditor'
 
 // ============================================================
 //  CREADOR DE RUTINAS (entrenador)
@@ -135,8 +135,8 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
     const s = sets[si]
     if (patch.kind !== undefined) { s.kind = patch.kind as SetKind; s.counts_for_progress = patch.kind !== 'approach' }
     if (patch.reps !== undefined) { s.reps = num(patch.reps); if (s.reps != null) { s.reps_min = null; s.reps_max = null } }
-    if (patch.repsMin !== undefined) { s.reps_min = num(patch.repsMin); s.reps = null }
-    if (patch.repsMax !== undefined) { s.reps_max = num(patch.repsMax); s.reps = null }
+    if (patch.repsMin !== undefined) { s.reps_min = num(patch.repsMin); if (s.reps_min != null) s.reps = null }
+    if (patch.repsMax !== undefined) { s.reps_max = num(patch.repsMax); if (s.reps_max != null) s.reps = null }
     if (patch.weight !== undefined) s.target_weight = num(patch.weight)
     if (patch.rir !== undefined) s.rir = num(patch.rir)
     if (patch.rpe !== undefined) s.rpe = num(patch.rpe)
@@ -313,7 +313,11 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
     const dayResolved = resolved.filter((r) => r.dayIdx === dayIdx).sort((a, b) => a.itemIdx - b.itemIdx)
     const day = parsed.days[dayIdx]
     const techCount = new Map<string, number>()
-    parsed.days.forEach((d) => d.items.forEach((it) => { if (it.technique !== 'normal') techCount.set(it.technique, (techCount.get(it.technique) ?? 0) + 1) }))
+    parsed.days.forEach((d) => d.items.forEach((it) => {
+      const all = new Set<string>(tdaiTechniques(it.sets))
+      if (it.technique !== 'normal') all.add(it.technique)
+      all.forEach((k) => techCount.set(k, (techCount.get(k) ?? 0) + 1))
+    }))
     return (
       <div className="anim-fade">
         <Header step={2} />
@@ -386,6 +390,7 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
                             <span style={{ fontSize: 13.5, fontWeight: 600 }}>{ex?.name ?? r.rawName}</span>
                             {ss && <span style={{ fontSize: 10, fontWeight: 700, color: '#a78bfa', background: 'rgba(167,139,250,0.14)', padding: '2px 8px', borderRadius: 999 }}>Superserie {it.group_key}</span>}
                             {!ss && it.technique !== 'normal' && <span style={{ fontSize: 10, fontWeight: 700, color: t.color, background: `${t.color}22`, padding: '2px 8px', borderRadius: 999 }}>{t.label}</span>}
+                            {tdaiTechniques(it.sets).filter((k) => k !== it.technique).map((k) => { const ti = TECHNIQUE_INFO[k]; return <span key={k} style={{ fontSize: 10, fontWeight: 700, color: ti.color, background: `${ti.color}22`, padding: '2px 8px', borderRadius: 999 }}>{ti.label}</span> })}
                           </div>
                           <div style={{ fontSize: 11.5, color: mut(0.5), marginTop: 3 }}>
                             {it.sets.length} series · {it.sets.map((sx) => sx.kind === 'approach' ? 'ap' : sx.reps_min != null ? `${sx.reps_min}-${sx.reps_max}` : sx.kind === 'amrap' ? 'AMRAP' : sx.duration_s != null ? `${sx.duration_s}s` : String(sx.reps ?? '—')).join('/')}
