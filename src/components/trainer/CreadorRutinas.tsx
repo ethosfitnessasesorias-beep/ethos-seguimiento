@@ -7,6 +7,7 @@ import { addAlias, listExercises, resolveExercise, seedCatalog, type Exercise } 
 import { computeGroups, importRoutine, itemKey, WEEKDAY_LABELS, type ImportOptions } from '../../lib/routines'
 import ExerciseMedia from '../ExerciseMedia'
 import ExercisePicker from './ExercisePicker'
+import MediaPicker from './MediaPicker'
 import SetsEditor, { tdaiTechniques, type EditSet } from './SetsEditor'
 
 // ============================================================
@@ -48,6 +49,7 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
   const [resolved, setResolved] = useState<Resolved[]>([])
   const [dayIdx, setDayIdx] = useState(0)
   const [picker, setPicker] = useState<string | null>(null) // key del item
+  const [mediaFor, setMediaFor] = useState<Exercise | null>(null) // ejercicio al que cambiar la demostración
   const [adding, setAdding] = useState(false) // selector para añadir un ejercicio al día
   const [dragIdx, setDragIdx] = useState<number | null>(null)
   const [overIdx, setOverIdx] = useState<number | null>(null)
@@ -386,7 +388,7 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
                           <button onClick={() => moveItem(r.dayIdx, r.itemIdx, -1)} disabled={r.itemIdx === 0} title="Subir" style={{ background: 'none', border: 'none', color: r.itemIdx === 0 ? mut(0.2) : mut(0.55), cursor: r.itemIdx === 0 ? 'default' : 'pointer', fontSize: 12, padding: 0, lineHeight: 1 }}>▲</button>
                           <button onClick={() => moveItem(r.dayIdx, r.itemIdx, 1)} disabled={r.itemIdx === day.items.length - 1} title="Bajar" style={{ background: 'none', border: 'none', color: r.itemIdx === day.items.length - 1 ? mut(0.2) : mut(0.55), cursor: r.itemIdx === day.items.length - 1 ? 'default' : 'pointer', fontSize: 12, padding: 0, lineHeight: 1 }}>▼</button>
                         </div>
-                        <div style={{ width: 56, flex: 'none' }}><ExerciseMedia exercise={ex ?? null} height={44} radius={8} /></div>
+                        <button onClick={() => ex && setMediaFor(ex)} disabled={!ex} title={ex ? 'Cambiar demostración (GIF o vídeo)' : ''} style={{ width: 56, flex: 'none', position: 'relative', padding: 0, background: 'none', border: 'none', cursor: ex ? 'pointer' : 'default', borderRadius: 8 }}><ExerciseMedia exercise={ex ?? null} height={44} radius={8} />{ex && <span style={{ position: 'absolute', right: 2, bottom: 2, fontSize: 9, fontWeight: 800, background: 'rgba(8,8,8,0.82)', color: '#fff', borderRadius: 5, padding: '1px 4px', pointerEvents: 'none' }}>✎</span>}</button>
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                             <span style={{ fontSize: 13.5, fontWeight: 600 }}>{ex?.name ?? r.rawName}</span>
@@ -512,6 +514,10 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
             <button onClick={() => setStep('input')} style={{ background: 'none', border: 'none', color: mut(0.5), fontFamily: 'inherit', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>‹ Volver a la pauta</button>
           </div>
         </div>
+        {mediaFor && (
+          <MediaPicker exercise={mediaFor} onClose={() => setMediaFor(null)}
+            onSaved={(e2) => { setMediaFor(null); setCatalog((c) => c.map((e) => (e.id === e2.id ? e2 : e))) }} />
+        )}
         {adding && (
           <ExercisePicker catalog={catalog} rawName="" muscleGroup={null}
             onPick={(id) => { const e2 = exById.get(id); if (e2) addItemToDay(dayIdx, e2) }}

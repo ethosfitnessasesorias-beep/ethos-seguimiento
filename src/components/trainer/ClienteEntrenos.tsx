@@ -5,6 +5,7 @@ import { TECHNIQUE_INFO, type SetKind, type Technique } from '../../lib/routineC
 import { addDay, addItem, addSetRow, archiveActiveRoutines, computeGroups, createEmptyRoutine, deleteDay, deleteItem, deleteRoutine, deleteSetRow, getRoutine, listRoutines, listSetLogs, listWorkouts, regenerateAgenda, reorderItems, setRoutineStatus, swapItems, updateDay, updateDayWeekday, updateItem, updateItemExercise, updateSet, WEEKDAY_LABELS, type FullRoutine, type Routine, type RoutineSet, type SetLog, type WorkoutLog } from '../../lib/routines'
 import { addAlias, listExercises, type Exercise } from '../../lib/exercises'
 import ExercisePicker from './ExercisePicker'
+import MediaPicker from './MediaPicker'
 import Modal from '../Modal'
 import ExerciseMedia from '../ExerciseMedia'
 import SetsEditor, { tdaiTechniques, type EditSet } from './SetsEditor'
@@ -29,6 +30,7 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
   const [savingSet, setSavingSet] = useState(false)
   const [catalog, setCatalog] = useState<Exercise[]>([])
   const [addTo, setAddTo] = useState<string | null>(null) // dayId al que añadir ejercicio
+  const [mediaFor, setMediaFor] = useState<Exercise | null>(null) // ejercicio al que cambiar la demostración
   const [swapFor, setSwapFor] = useState<{ id: string; rawName: string; wasEmpty: boolean } | null>(null) // item al que cambiar/asignar ejercicio
   const [dragIdx, setDragIdx] = useState<number | null>(null)
   const [overIdx, setOverIdx] = useState<number | null>(null)
@@ -390,7 +392,7 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
                             <button onClick={() => moveItem(day.id, i, -1)} disabled={i === 0} title="Subir" style={{ background: 'none', border: 'none', color: i === 0 ? mut(0.2) : mut(0.55), cursor: i === 0 ? 'default' : 'pointer', fontSize: 12, padding: 0, lineHeight: 1 }}>▲</button>
                             <button onClick={() => moveItem(day.id, i, 1)} disabled={i === day.items.length - 1} title="Bajar" style={{ background: 'none', border: 'none', color: i === day.items.length - 1 ? mut(0.2) : mut(0.55), cursor: i === day.items.length - 1 ? 'default' : 'pointer', fontSize: 12, padding: 0, lineHeight: 1 }}>▼</button>
                           </div>
-                          <div style={{ width: 56, flex: 'none' }}><ExerciseMedia exercise={it.exercise} height={44} radius={8} /></div>
+                          <button onClick={() => it.exercise && setMediaFor(it.exercise)} disabled={!it.exercise} title={it.exercise ? 'Cambiar demostración (GIF o vídeo)' : ''} style={{ width: 56, flex: 'none', position: 'relative', padding: 0, background: 'none', border: 'none', cursor: it.exercise ? 'pointer' : 'default', borderRadius: 8 }}><ExerciseMedia exercise={it.exercise ?? null} height={44} radius={8} />{it.exercise && <span style={{ position: 'absolute', right: 2, bottom: 2, fontSize: 9, fontWeight: 800, background: 'rgba(8,8,8,0.82)', color: '#fff', borderRadius: 5, padding: '1px 4px', pointerEvents: 'none' }}>✎</span>}</button>
                           <div style={{ flex: 1, minWidth: 0 }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                               <span style={{ fontSize: 13.5, fontWeight: 600 }}>{it.exercise?.name ?? it.raw_name}</span>
@@ -462,6 +464,10 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
               <button onClick={doScratch} disabled={structBusy} style={{ background: colors.accent, color: '#fff', border: 'none', borderRadius: 11, padding: 13, fontFamily: 'inherit', fontSize: 13.5, fontWeight: 700, cursor: structBusy ? 'default' : 'pointer', opacity: structBusy ? 0.6 : 1 }}>{structBusy ? 'Creando…' : 'Crear rutina vacía'}</button>
             </div>
           </Modal>
+        )}
+        {mediaFor && (
+          <MediaPicker exercise={mediaFor} onClose={() => setMediaFor(null)}
+            onSaved={(ex) => { setMediaFor(null); setCatalog((c) => c.map((e) => (e.id === ex.id ? ex : e))); load(true) }} />
         )}
         {swapFor && (
           <ExercisePicker
