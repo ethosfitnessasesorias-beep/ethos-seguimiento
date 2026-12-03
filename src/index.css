@@ -316,3 +316,15 @@ select:focus {
   .cb-stage, .cb-beams, .cb-conf, .cb-shot, .cb-ring { animation: none !important; }
   .cb-conf, .cb-shot, .cb-ring { opacity: 0 !important; }
 }
+
+/* Temporizador de descanso: burbuja minimizada con efecto "gota de agua" */
+.rt-backdrop-in { animation: fade-in .2s ease-out both; }
+.rt-backdrop-out { animation: rtFadeOut .35s ease-out both; }
+@keyframes rtFadeOut { to { opacity: 0 } }
+.rt-drop { animation: rtDrop .55s cubic-bezier(.3,1.6,.5,1) both; }
+@keyframes rtDrop { 0% { transform: scale(1.16, .84) } 35% { transform: scale(.9, 1.1) } 65% { transform: scale(1.05, .96) } 100% { transform: scale(1) } }
+.rt-ripple { position: absolute; inset: 0; border-radius: 50%; border: 2px solid var(--rt-c); pointer-events: none; animation: rtRipple .75s ease-out both; }
+@keyframes rtRipple { 0% { opacity: .7; transform: scale(1) } 100% { opacity: 0; transform: scale(2.1) } }
+.rt-pulse { animation: rtDrop .55s cubic-bezier(.3,1.6,.5,1) both, rtPulse 1.2s ease-in-out .55s infinite; }
+@keyframes rtPulse { 0%, 100% { box-shadow: 0 0 0 2px #4ade80, 0 0 0 0 rgba(74,222,128,.55), 0 10px 26px rgba(0,0,0,.55) } 50% { box-shadow: 0 0 0 2px #4ade80, 0 0 0 12px rgba(74,222,128,0), 0 10px 26px rgba(0,0,0,.55) } }
+@media (prefers-reduced-motion: reduce) { .rt-drop, .rt-ripple, .rt-pulse, .rt-backdrop-in, .rt-backdrop-out { animation: none !important; } .rt-ripple { opacity: 0; } }

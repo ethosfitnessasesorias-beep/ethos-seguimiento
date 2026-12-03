@@ -12,6 +12,7 @@ import { WorkoutQueue, flushOrphanQueues, newSetLogId, type SyncState } from '..
 import { fullDate } from '../../lib/metrics'
 import ExerciseMedia from '../ExerciseMedia'
 import Celebration from './Celebration'
+import RestTimer from './RestTimer'
 import YouTubePlayer from '../YouTubePlayer'
 import MetricChart from '../MetricChart'
 import Modal from '../Modal'
@@ -988,32 +989,6 @@ function ProgressRing({ pct, done, total, name }: { pct: number; done: number; t
   )
 }
 
-function RestTimer({ total, left, onSkip, onAdd, onReduce }: { total: number; left: number; onSkip: () => void; onAdd: () => void; onReduce: () => void }) {
-  const R = 46
-  const C = 2 * Math.PI * R
-  const pct = total ? left / total : 0
-  const finished = left === 0
-  const stepBtn: React.CSSProperties = { width: 54, height: 54, flex: 'none', borderRadius: '50%', background: colors.surface2, border: '1px solid rgba(255,255,255,0.12)', color: colors.text, fontFamily: 'inherit', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', lineHeight: 1 }
-  return (
-    <div style={{ position: 'fixed', inset: 0, zIndex: 120, display: 'flex', alignItems: 'flex-end', justifyContent: 'center', background: 'rgba(0,0,0,0.55)' }} onClick={onSkip}>
-      <div className="anim-up" onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: 480, background: '#0e0e0e', borderTop: `2px solid ${finished ? colors.green : colors.accent}`, borderRadius: '22px 22px 0 0', padding: '22px 20px calc(26px + env(safe-area-inset-bottom))', boxShadow: '0 -10px 40px rgba(0,0,0,0.6)' }}>
-        <div style={{ fontSize: 11, letterSpacing: 1.5, fontWeight: 700, color: finished ? colors.green : mut(0.5), textAlign: 'center' }}>{finished ? '¡DESCANSO TERMINADO!' : 'DESCANSO'}</div>
-        <div style={{ position: 'relative', width: 120, height: 120, margin: '14px auto 4px' }}>
-          <svg width="120" height="120" viewBox="0 0 120 120" style={{ transform: 'rotate(-90deg)' }}>
-            <circle cx="60" cy="60" r={R} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="8" />
-            <circle cx="60" cy="60" r={R} fill="none" stroke={finished ? colors.green : colors.accent} strokeWidth="8" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - pct)} style={{ transition: 'stroke-dashoffset 1s linear' }} />
-          </svg>
-          <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 32, fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>{Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')}</div>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 14, marginTop: 10 }}>
-          <button onClick={onReduce} style={stepBtn}>−15s</button>
-          <button onClick={onSkip} className="tap" style={{ flex: 1, maxWidth: 180, background: finished ? colors.green : colors.accent, border: 'none', color: finished ? '#062' : '#fff', borderRadius: 14, padding: '16px', fontFamily: 'inherit', fontSize: 14.5, fontWeight: 800, cursor: 'pointer' }}>{finished ? 'Seguir ›' : 'Saltar descanso'}</button>
-          <button onClick={onAdd} style={stepBtn}>+15s</button>
-        </div>
-      </div>
-    </div>
-  )
-}
 
 // ============================================================
 //  DONE
