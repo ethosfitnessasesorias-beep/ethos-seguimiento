@@ -646,6 +646,7 @@ function Evolucion({ weights, perims, steps, target, profile, onChanged }: { wei
             heightCm={profile?.height_cm ?? null}
             weight={weights.length ? Number(weights[weights.length - 1].weight) : null}
             perim={perims[perims.length - 1] ?? null}
+            trainerView
           />
         </div>
       </div>
