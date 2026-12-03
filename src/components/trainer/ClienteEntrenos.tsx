@@ -377,8 +377,9 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
                         onDragEnd={() => { setDragIdx(null); setOverIdx(null) }}
                         onDragEnter={(e) => { if (dragIdx != null) { e.preventDefault(); setOverIdx(i) } }}
                         onDragOver={(e) => { if (dragIdx != null) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (overIdx !== i) setOverIdx(i) } }}
+                        onDragLeave={() => setOverIdx((c) => (c === i ? null : c))}
                         onDrop={(e) => { e.preventDefault(); dropItem(i) }}
-                        style={{ borderTop: i ? '1px solid rgba(255,255,255,0.05)' : 'none', borderLeft: ss ? '3px solid #a78bfa' : '3px solid transparent', paddingLeft: 8, background: overIdx === i && dragIdx != null && dragIdx !== i ? 'rgba(219,24,9,0.08)' : 'transparent', opacity: dragIdx === i ? 0.4 : 1, boxShadow: overIdx === i && dragIdx != null && dragIdx !== i ? (dragIdx < i ? `inset 0 -3px 0 ${colors.accent}` : `inset 0 3px 0 ${colors.accent}`) : 'none', cursor: editItem !== it.id ? 'grab' : 'default' }}>
+                        style={{ borderTop: i ? '1px solid rgba(255,255,255,0.05)' : 'none', borderLeft: ss ? '3px solid #a78bfa' : '3px solid transparent', paddingLeft: 8, background: overIdx === i && dragIdx != null && dragIdx !== i ? 'rgba(219,24,9,0.14)' : 'transparent', opacity: dragIdx === i ? 0.4 : 1, borderRadius: 10, outline: overIdx === i && dragIdx != null && dragIdx !== i ? `1px dashed ${colors.accent}` : 'none', cursor: editItem !== it.id ? 'grab' : 'default' }}>
                         <div style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '10px 0' }}>
                           <span title="Arrastra la fila para reordenar" style={{ flex: 'none', cursor: 'grab', color: mut(0.35), fontSize: 14, lineHeight: 1, padding: '0 2px', userSelect: 'none' }}>⠿</span>
                           <div style={{ display: 'flex', flexDirection: 'column', gap: 2, flex: 'none' }}>

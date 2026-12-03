@@ -371,8 +371,9 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
                       onDragEnd={() => { setDragIdx(null); setOverIdx(null) }}
                       onDragEnter={(e) => { if (dragIdx != null) { e.preventDefault(); setOverIdx(r.itemIdx) } }}
                       onDragOver={(e) => { if (dragIdx != null) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; if (overIdx !== r.itemIdx) setOverIdx(r.itemIdx) } }}
+                      onDragLeave={() => setOverIdx((c) => (c === r.itemIdx ? null : c))}
                       onDrop={(e) => { e.preventDefault(); dropItem(r.dayIdx, r.itemIdx) }}
-                      style={{ borderTop: '1px solid rgba(255,255,255,0.05)', borderLeft: ss ? '3px solid #a78bfa' : '3px solid transparent', paddingLeft: 8, cursor: editing ? 'default' : 'grab', opacity: dragIdx === r.itemIdx ? 0.4 : 1, background: overIdx === r.itemIdx && dragIdx != null && dragIdx !== r.itemIdx ? 'rgba(219,24,9,0.08)' : 'transparent', boxShadow: overIdx === r.itemIdx && dragIdx != null && dragIdx !== r.itemIdx ? (dragIdx < r.itemIdx ? `inset 0 -3px 0 ${colors.accent}` : `inset 0 3px 0 ${colors.accent}`) : 'none' }}>
+                      style={{ borderTop: '1px solid rgba(255,255,255,0.05)', borderLeft: ss ? '3px solid #a78bfa' : '3px solid transparent', paddingLeft: 8, cursor: editing ? 'default' : 'grab', opacity: dragIdx === r.itemIdx ? 0.4 : 1, borderRadius: 10, background: overIdx === r.itemIdx && dragIdx != null && dragIdx !== r.itemIdx ? 'rgba(219,24,9,0.14)' : 'transparent', outline: overIdx === r.itemIdx && dragIdx != null && dragIdx !== r.itemIdx ? `1px dashed ${colors.accent}` : 'none' }}>
                       <div style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '11px 0' }}>
                         <span title="Arrastra la fila para reordenar" style={{ flex: 'none', color: mut(0.35), fontSize: 14, lineHeight: 1, userSelect: 'none' }}>⠿</span>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 2, flex: 'none' }}>
