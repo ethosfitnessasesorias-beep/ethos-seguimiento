@@ -205,6 +205,18 @@ export async function submitForm(
   if (error) throw error
 }
 
+/** Clientes que han enviado algún formulario desde una fecha (p. ej. el lunes de esta semana). */
+export async function clientsWithSubmissionSince(clientIds: string[], sinceISO: string): Promise<Set<string>> {
+  if (clientIds.length === 0) return new Set()
+  const { data, error } = await supabase
+    .from('form_submissions')
+    .select('client_id')
+    .in('client_id', clientIds)
+    .gte('created_at', sinceISO)
+  if (error) throw error
+  return new Set((data ?? []).map((r) => r.client_id as string))
+}
+
 export async function listSubmissions(clientId: string): Promise<FormSubmission[]> {
   const { data, error } = await supabase
     .from('form_submissions')

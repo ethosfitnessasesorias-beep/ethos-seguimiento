@@ -7,6 +7,7 @@ import { EVENT_TYPES, todayStr, type EventType } from '../../lib/events'
 import { listPendingClaims, markGiftDelivered, milestoneLabel, type PendingClaim } from '../../lib/gifts'
 import { listUpcomingReminders, type UpcomingReminder } from '../../lib/reminders'
 import type { TrainerTab } from './TrainerApp'
+import ReportesSemana from './ReportesSemana'
 
 const card: React.CSSProperties = { background: colors.surface1, border: '1px solid rgba(255,255,255,0.06)', borderRadius: 16 }
 const adhColor = (a: number) => (a >= 80 ? colors.green : a >= 60 ? colors.amber : colors.accent)
@@ -113,6 +114,9 @@ export default function Resumen({ trainerName, onOpenClient }: Props) {
         <Kpi label="Formularios sin revisar" value={loading ? '…' : String(forms.length)} color={forms.length ? colors.accent : undefined} />
         <Kpi label="Clientes en riesgo" value={loading ? '…' : String(risk.length)} color={risk.length ? colors.accent : colors.green} />
       </div>
+
+      {/* pedir reportes semanales por WhatsApp */}
+      {!loading && <div style={{ marginBottom: 16 }}><ReportesSemana clients={clients} onOpenClient={(id) => onOpenClient(id, 'evolucion')} /></div>}
 
       <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: 16, alignItems: 'start' }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
