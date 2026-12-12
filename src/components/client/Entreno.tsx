@@ -39,6 +39,12 @@ const MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 
 function monthLabel(iso: string): string { const [y, m] = iso.split('-').map(Number); return `${MONTHS[m - 1]} ${y}` }
 const card: React.CSSProperties = { background: colors.surface1, border: '1px solid rgba(255,255,255,0.06)', borderRadius: 16 }
 const label: React.CSSProperties = { fontSize: 11, letterSpacing: 1.5, color: mut(0.4), fontWeight: 600, margin: '20px 4px 9px' }
+// Lo que se apuntó la última vez además de kg × reps: intensidad (RIR/RPE) y
+// las sub-series de la técnica (drops, myo-reps, rest-pause, clusters).
+const lastInt = (s: SetLog | undefined) => (!s ? '' : s.rir != null ? `RIR ${s.rir}` : s.rpe != null ? `RPE ${s.rpe}` : '')
+const lastDrops = (s: SetLog | undefined) => ((s?.detail?.drops ?? []) as { reps: number | null; target_weight: number | null }[]).filter((d) => d.reps != null || d.target_weight != null).map((d) => `${d.target_weight ?? '—'}×${d.reps ?? '—'}`)
+const lastMinis = (s: SetLog | undefined) => (((s?.detail as { minis?: number[] } | undefined)?.minis) ?? []).filter((m) => m != null && m > 0)
+
 const inputStyle = (done: boolean): React.CSSProperties => ({ width: '100%', minWidth: 0, background: done ? 'rgba(74,222,128,0.08)' : colors.surface2, border: `1px solid ${done ? 'rgba(74,222,128,0.3)' : 'rgba(255,255,255,0.08)'}`, borderRadius: 9, padding: '9px 2px', color: colors.text, fontFamily: 'inherit', fontSize: 14, fontWeight: 700, textAlign: 'center', outline: 'none' })
 
 type View = 'home' | 'live' | 'done' | 'history'
@@ -706,6 +712,28 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
     update(it.id, list.length, { uid: newSetLogId(), setId: null, logId: null, kind: 'normal', counts: true, kg: prev?.kg ?? '', reps: prev?.reps ?? '', int: prev?.int ?? '', secs: '', done: false, drops: [], minis: [] })
   }
 
+  // Quitar la última sub-serie (drop o mini) añadida sin querer. Las pautadas
+  // por el entrenador se quedan: sólo se pueden quitar las que sobran.
+  const plannedSubs = (it: FullItem, idx: number, k: 'drops' | 'minis') => {
+    const d = it.sets[idx]?.detail
+    if (!d) return 0
+    if (k === 'drops') return (d.drops ?? []).length
+    const c = (v: unknown) => Math.max(0, Math.min(20, Math.round(Number(v) || 0)))
+    return d.myoreps ? c(d.myoreps.mini_sets) : d.rest_pause ? c(d.rest_pause.pauses) : d.cluster ? c(d.cluster.blocks) : 0
+  }
+  const canRemoveSub = (it: FullItem, idx: number, k: 'drops' | 'minis') => {
+    const row = rows.get(it.id)?.[idx]
+    if (!row) return false
+    const n = row[k].length
+    return n > plannedSubs(it, idx, k)
+  }
+  const removeSub = (it: FullItem, idx: number, k: 'drops' | 'minis') => {
+    const row = rows.get(it.id)![idx]
+    const next = k === 'drops' ? { ...row, drops: row.drops.slice(0, -1) } : { ...row, minis: row.minis.slice(0, -1) }
+    update(it.id, idx, next)
+    if (row.logId || row.done || logIds.current[row.uid]) persist(it, idx, next)
+  }
+
   const removeSet = (it: FullItem, idx: number) => {
     const row = rows.get(it.id)![idx]
     if (row.setId) return // las pautadas no se quitan
@@ -859,10 +887,26 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
                 </div>
                 {lst ? (
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 9 }}>
-                    {lst.sets.map((s) => <span key={s.id} style={{ fontSize: 12, fontWeight: 600, background: colors.surface1, border: '1px solid rgba(255,255,255,0.07)', padding: '5px 9px', borderRadius: 8 }}>{s.weight ?? '—'}×{s.reps ?? (s.duration_s ? `${s.duration_s}s` : '—')}</span>)}
+                    {lst.sets.map((s) => {
+                      const ds = lastDrops(s), ms = lastMinis(s), li = lastInt(s)
+                      return (
+                        <span key={s.id} style={{ fontSize: 12, fontWeight: 600, background: colors.surface1, border: '1px solid rgba(255,255,255,0.07)', padding: '5px 9px', borderRadius: 8 }}>
+                          {s.weight ?? '—'}×{s.reps ?? (s.duration_s ? `${s.duration_s}s` : '—')}
+                          {li && <span style={{ color: mut(0.5), fontWeight: 600 }}> · {li}</span>}
+                          {ds.length > 0 && <span style={{ color: '#f5a623', fontWeight: 600 }}> + drop {ds.join(', ')}</span>}
+                          {ms.length > 0 && <span style={{ color: '#f5a623', fontWeight: 600 }}> + {ms.join('·')}</span>}
+                        </span>
+                      )
+                    })}
                   </div>
                 ) : (
                   <div style={{ fontSize: 12, color: mut(0.4), marginTop: 8 }}>Primera vez con este ejercicio. Hoy marcas la referencia.</div>
+                )}
+                {lst?.note && (
+                  <div style={{ display: 'flex', gap: 7, marginTop: 9, alignItems: 'flex-start' }}>
+                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke={mut(0.55)} strokeWidth="2.2" style={{ flex: 'none', marginTop: 2 }}><path d="M4 20h4L19 9l-4-4L4 16z" /></svg>
+                    <div style={{ fontSize: 12, lineHeight: 1.4, color: mut(0.7) }}>Tu nota: <span style={{ fontStyle: 'italic' }}>“{lst.note}”</span></div>
+                  </div>
                 )}
                 {target && (target.target_weight != null || target.reps != null || target.reps_min != null) && (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10, fontSize: 12 }}>
@@ -889,9 +933,10 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
                     return (
                       <div key={idx} style={{ borderRadius: 11, background: r.done ? 'rgba(74,222,128,0.05)' : 'transparent', borderLeft: r.kind === 'approach' ? `3px solid ${mut(0.2)}` : '3px solid transparent' }}>
                         <div style={{ display: 'grid', gridTemplateColumns: '26px 56px 1fr 1fr 1fr 38px', gap: 6, alignItems: 'center', padding: 6 }}>
-                          <span onClick={() => removeSet(it, idx)} title={r.setId ? '' : 'Quitar serie'} style={{ fontSize: r.kind === 'approach' ? 10 : 13, fontWeight: 800, textAlign: 'center', color: r.kind === 'approach' ? mut(0.4) : r.done ? colors.green : mut(0.6), cursor: r.setId ? 'default' : 'pointer' }}>{r.kind === 'approach' ? 'AP' : r.kind === 'amrap' ? 'AM' : idx + 1 - it.sets.filter((s, j) => j < idx && s.kind === 'approach').length}</span>
+                          <span style={{ fontSize: r.kind === 'approach' ? 10 : 13, fontWeight: 800, textAlign: 'center', color: r.kind === 'approach' ? mut(0.4) : r.done ? colors.green : mut(0.6) }}>{r.kind === 'approach' ? 'AP' : r.kind === 'amrap' ? 'AM' : idx + 1 - it.sets.filter((s, j) => j < idx && s.kind === 'approach').length}</span>
                           <div style={{ minWidth: 0 }}>
                             <div style={{ fontSize: 11.5, fontWeight: 600, color: mut(0.5), whiteSpace: 'nowrap' }}>{prev ? `${prev.weight ?? '—'}×${prev.reps ?? (prev.duration_s ? `${prev.duration_s}s` : '—')}` : '—'}</div>
+                            {lastInt(prev) && <div style={{ fontSize: 9.5, fontWeight: 600, color: mut(0.42), whiteSpace: 'nowrap', marginTop: 1 }}>{lastInt(prev)}</div>}
                             {cmp && <div style={{ fontSize: 9.5, fontWeight: 700, color: cmp.startsWith('▲') ? colors.green : cmp.startsWith('▼') ? '#f5a99f' : mut(0.45), marginTop: 1 }}>{cmp}</div>}
                           </div>
                           <input value={r.kg} onChange={(e) => update(it.id, idx, { kg: e.target.value })} onBlur={() => blur(it, idx)} inputMode="decimal" placeholder="kg" style={inputStyle(r.done)} />
@@ -901,6 +946,14 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
                             {r.done && <svg key={String(r.done)} className="anim-pop" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#062" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>}
                           </button>
                         </div>
+                        {/* lo que hizo la última vez en las sub-series de esta serie */}
+                        {(lastDrops(prev).length > 0 || lastMinis(prev).length > 0) && (
+                          <div style={{ padding: '0 8px 6px 40px', fontSize: 11, color: mut(0.5) }}>
+                            Anterior: {lastDrops(prev).length > 0 && <span style={{ color: '#f5a623', fontWeight: 600 }}>drops {lastDrops(prev).join(' · ')}</span>}
+                            {lastDrops(prev).length > 0 && lastMinis(prev).length > 0 && ' · '}
+                            {lastMinis(prev).length > 0 && <span style={{ color: '#f5a623', fontWeight: 600 }}>{(() => { const k = tdaiOfSet(it.sets[idx]?.detail ?? prev?.detail); return k ? TDAI_INFO[k].tag.toLowerCase() : 'mini-series' })()} {lastMinis(prev).join(' · ')}</span>}
+                          </div>
+                        )}
                         {/* sub-series de la técnica */}
                         {r.drops.length > 0 && (
                           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', padding: '0 6px 8px 40px', alignItems: 'center' }}>
@@ -913,6 +966,7 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
                               </span>
                             ))}
                             <button onClick={() => update(it.id, idx, { drops: [...r.drops, { kg: '', reps: '' }] })} style={{ background: 'none', border: '1px dashed rgba(255,255,255,0.2)', color: mut(0.5), borderRadius: 7, padding: '4px 8px', fontFamily: 'inherit', fontSize: 11, cursor: 'pointer' }}>+</button>
+                            {canRemoveSub(it, idx, 'drops') && <button onClick={() => removeSub(it, idx, 'drops')} title="Quitar la última" style={{ background: 'none', border: '1px dashed rgba(255,255,255,0.2)', color: mut(0.5), borderRadius: 7, padding: '4px 9px', fontFamily: 'inherit', fontSize: 11, cursor: 'pointer' }}>−</button>}
                           </div>
                         )}
                         {r.minis.length > 0 && (
@@ -922,12 +976,18 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
                               <input key={mi} value={m} onChange={(e) => update(it.id, idx, { minis: r.minis.map((x, j) => (j === mi ? e.target.value : x)) })} onBlur={() => blur(it, idx)} inputMode="numeric" placeholder="reps" style={{ ...inputStyle(r.done), width: 48, padding: '6px 2px', fontSize: 12 }} />
                             ))}
                             <button onClick={() => update(it.id, idx, { minis: [...r.minis, ''] })} style={{ background: 'none', border: '1px dashed rgba(255,255,255,0.2)', color: mut(0.5), borderRadius: 7, padding: '4px 8px', fontFamily: 'inherit', fontSize: 11, cursor: 'pointer' }}>+</button>
+                            {canRemoveSub(it, idx, 'minis') && <button onClick={() => removeSub(it, idx, 'minis')} title="Quitar la última" style={{ background: 'none', border: '1px dashed rgba(255,255,255,0.2)', color: mut(0.5), borderRadius: 7, padding: '4px 9px', fontFamily: 'inherit', fontSize: 11, cursor: 'pointer' }}>−</button>}
                           </div>
                         )}
                         {it.sets[idx]?.notes && (
                           <div style={{ display: 'flex', gap: 7, padding: '0 8px 9px 40px', alignItems: 'flex-start' }}>
                             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke={colors.accent} strokeWidth="2.4" style={{ flex: 'none', marginTop: 2 }}><circle cx="12" cy="12" r="10" /><path d="M12 16v-4M12 8h.01" /></svg>
                             <div style={{ fontSize: 11.5, lineHeight: 1.4, color: mut(0.7) }}>{it.sets[idx].notes}</div>
+                          </div>
+                        )}
+                        {!r.setId && (
+                          <div style={{ display: 'flex', justifyContent: 'flex-end', padding: '0 6px 6px' }}>
+                            <button onClick={() => { if (!r.done || window.confirm('¿Quitar esta serie? Se borrará lo que has apuntado en ella.')) removeSet(it, idx) }} style={{ background: 'none', border: 'none', color: '#f5a99f', fontFamily: 'inherit', fontSize: 11.5, fontWeight: 600, cursor: 'pointer', padding: '2px 4px' }}>✕ Quitar serie</button>
                           </div>
                         )}
                       </div>
@@ -949,7 +1009,6 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
                 placeholder="Sensaciones, molestias, ajustes de máquina…"
                 style={{ width: '100%', minHeight: 64, resize: 'none', ...card, borderRadius: 13, padding: '11px 13px', color: colors.text, fontFamily: 'inherit', fontSize: 13, lineHeight: 1.45, outline: 'none', display: 'block' }}
               />
-              {lst?.note && <div style={{ fontSize: 11, color: mut(0.45), margin: '7px 4px 0', lineHeight: 1.4 }}>Nota de la última vez: <span style={{ fontStyle: 'italic', color: mut(0.65) }}>“{lst.note}”</span></div>}
             </div>
           )
         })}
