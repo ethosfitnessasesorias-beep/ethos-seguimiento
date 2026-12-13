@@ -3,7 +3,7 @@
 //   cumplir el plan y registrar, no quién levanta más).
 // - Activa por defecto; el entrenador puede apagarla (ranking_enabled = false).
 import { createClient } from '@supabase/supabase-js'
-import { computeProgreso, loadLogrosDataWith, rayosDesde } from '../src/lib/logrosCore.js'
+import { refrescarCliente, SOLO_PRUEBAS, type ServerState } from './_zeus.js'
 
 declare const process: { env: Record<string, string | undefined> }
 export const config = { maxDuration: 60 }
@@ -11,9 +11,9 @@ export const config = { maxDuration: 60 }
 interface Req { headers: Record<string, string | undefined> }
 interface Res { status: (n: number) => Res; json: (b: unknown) => void }
 
-// Mientras "experiencia" esté en pruebas, solo cuentan las cuentas de pruebas.
-const SOLO_PRUEBAS = true
-const MAX_CLIENTES = 60
+// No recalcula a nadie más que a quien la pide: los rayos del mes de cada
+// cliente los deja calculados el servidor en client_state (una sola consulta).
+const MAX_CLIENTES = 500
 
 /** "Miquel Martínez Galván" → "Miquel M." */
 function corto(full: string | null): string {
@@ -42,20 +42,27 @@ export default async function handler(req: Req, res: Res) {
   if (!enabled && !isTrainer) return res.status(200).json({ enabled: false })
 
   const today = madridToday()
-  const monthStart = today.slice(0, 8) + '01'
-  let q = supabase.from('profiles').select('id, full_name, start_date, created_at, target_weight, current_weight, beta').eq('role', 'client').eq('status', 'active').eq('trainer_id', trainerId)
+  const month = today.slice(0, 7)
+  const monthStart = month + '-01'
+  let q = supabase.from('profiles').select('id, full_name, start_date, created_at, target_weight, current_weight').eq('role', 'client').eq('status', 'active').eq('trainer_id', trainerId)
   if (SOLO_PRUEBAS) q = q.eq('beta', true)
   const { data: clients } = await q.limit(MAX_CLIENTES)
+  const list = clients ?? []
+  const { data: states, error: stErr } = await supabase.from('client_state').select('client_id, server').in('client_id', list.map((c) => c.id))
+  if (stErr) return res.status(200).json({ enabled: false }) // tabla sin crear todavía
+  const state = new Map<string, ServerState>((states ?? []).map((s) => [s.client_id as string, (s.server ?? {}) as ServerState]))
 
-  const started = Date.now()
-  const rows: { id: string; name: string; rayos: number; rango: string }[] = []
-  for (const c of clients ?? []) {
-    if (Date.now() - started > 40000) break
-    try {
-      const data = await loadLogrosDataWith(supabase, c)
-      rows.push({ id: c.id, name: corto(c.full_name), rayos: rayosDesde(data, monthStart, today), rango: computeProgreso(data, today).rango.id })
-    } catch { /* un cliente con datos raros no rompe la clasificación */ }
+  // El cliente que la abre ve su dato al día (solo se recalcula el suyo).
+  if (!isTrainer) {
+    const mine = list.find((c) => c.id === me.id)
+    if (mine) {
+      try { state.set(mine.id, await refrescarCliente(supabase, mine, today, state.get(mine.id) ?? {})) } catch { /* se queda con el último dato */ }
+    }
   }
+  const rows = list.map((c) => {
+    const st = state.get(c.id)
+    return { id: c.id, name: corto(c.full_name), rayos: st?.mes?.m === month ? st.mes.r : 0, rango: st?.rango ?? 'mortal' }
+  })
   const ranked = rows.sort((a, b) => b.rayos - a.rayos || a.name.localeCompare(b.name))
   const entries = ranked.map((r, i) => ({ pos: i + 1, name: r.name, rayos: r.rayos, rango: r.rango, me: r.id === me.id }))
   if (isTrainer) return res.status(200).json({ enabled, month: monthStart, entries })

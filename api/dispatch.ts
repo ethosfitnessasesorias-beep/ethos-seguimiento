@@ -93,6 +93,14 @@ async function sendEmail(to: string, subject: string, text: string) {
   }
 }
 
+// Comparación en tiempo constante (no revela el secreto por tiempos de respuesta).
+function safeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) return false
+  let d = 0
+  for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i)
+  return d === 0
+}
+
 interface Req { headers: Record<string, string | undefined> }
 interface Res { status: (n: number) => Res; json: (b: unknown) => void }
 
@@ -105,7 +113,7 @@ export default async function handler(req: Req, res: Res) {
   const auth = req.headers['authorization']
   let authorized = false
   const secret = process.env.CRON_SECRET
-  if (secret && auth === `Bearer ${secret}`) authorized = true
+  if (secret && auth && safeEqual(auth, `Bearer ${secret}`)) authorized = true
   else if (auth?.startsWith('Bearer ')) {
     const token = auth.slice(7)
     const { data } = await supabase.auth.getUser(token)
@@ -114,7 +122,8 @@ export default async function handler(req: Req, res: Res) {
       if (prof?.role === 'trainer') authorized = true
     }
   }
-  if (secret && !authorized) return res.status(401).json({ error: 'no autorizado' })
+  // Cerrado por defecto: sin secreto de cron ni sesión de entrenador, no se envía nada.
+  if (!authorized) return res.status(401).json({ error: 'no autorizado' })
 
   const { date: today, hhmm, weekday } = madridNow()
   let emails = 0

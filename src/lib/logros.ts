@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { getPrefs, setPrefs } from './clientState'
 import type { Profile } from './db'
 import type { ZeusRango } from '../components/zeus/Zeus'
 import { computeProgreso, loadLogrosDataWith, RANGOS, type LogrosData, type Progreso } from './logrosCore'
@@ -9,8 +10,16 @@ import { computeProgreso, loadLogrosDataWith, RANGOS, type LogrosData, type Prog
 // ============================================================
 export * from './logrosCore'
 
+// El historial completo (todas las series) es la lectura más cara de la app.
+// Se reutiliza durante un rato al volver al Inicio en vez de pedirlo otra vez.
+const DATA_TTL = 90_000
+let dataCache: { id: string; at: number; p: Promise<LogrosData> } | null = null
 export function loadLogrosData(p: Profile): Promise<LogrosData> {
-  return loadLogrosDataWith(supabase, p)
+  if (dataCache && dataCache.id === p.id && Date.now() - dataCache.at < DATA_TTL) return dataCache.p
+  const pr = loadLogrosDataWith(supabase, p)
+  dataCache = { id: p.id, at: Date.now(), p: pr }
+  pr.catch(() => { if (dataCache?.p === pr) dataCache = null })
+  return pr
 }
 
 export async function loadProgreso(p: Profile): Promise<Progreso> {
@@ -24,11 +33,8 @@ const LS = (uid: string) => `ethos.logros.v1.${uid}`
 
 export async function getSeen(uid: string): Promise<Seen | null> {
   try { const v = localStorage.getItem(LS(uid)); if (v) return JSON.parse(v) as Seen } catch { /* nada */ }
-  try {
-    const { data } = await supabase.auth.getUser()
-    const s = data.user?.user_metadata?.logros_seen as Seen | undefined
-    return s && Array.isArray(s.logros) ? s : null
-  } catch { return null }
+  const s = (await getPrefs(uid))?.logros_seen
+  return s && Array.isArray(s.logros) ? s : null
 }
 
 // ---------- Modo demostración (cuentas de pruebas) ----------
@@ -53,14 +59,13 @@ export function getSkin(uid: string): ZeusRango | null {
 export async function setSkin(uid: string, r: ZeusRango | null) {
   try { if (r) localStorage.setItem(SKIN(uid), r); else localStorage.removeItem(SKIN(uid)) } catch { /* nada */ }
   window.dispatchEvent(new Event('ethos:zeus'))
-  try { await supabase.auth.updateUser({ data: { zeus_skin: r } }) } catch { /* se queda en el dispositivo */ }
+  await setPrefs(uid, { zeus_skin: r })
 }
 /** Recupera el Zeus elegido desde la cuenta (otro móvil). */
 export async function syncSkin(uid: string) {
   if (getSkin(uid)) return
   try {
-    const { data } = await supabase.auth.getUser()
-    const r = data.user?.user_metadata?.zeus_skin as string | undefined
+    const r = (await getPrefs(uid))?.zeus_skin
     if (r && RANGOS.some((x) => x.id === r)) { localStorage.setItem(SKIN(uid), r); window.dispatchEvent(new Event('ethos:zeus')) }
   } catch { /* nada */ }
 }
@@ -81,5 +86,5 @@ export function rangoLocal(uid: string): ZeusRango {
 export async function saveSeen(uid: string, s: Seen): Promise<void> {
   try { localStorage.setItem(LS(uid), JSON.stringify(s)) } catch { /* nada */ }
   window.dispatchEvent(new Event('ethos:zeus'))
-  try { await supabase.auth.updateUser({ data: { logros_seen: s } }) } catch { /* se queda en el dispositivo */ }
+  await setPrefs(uid, { logros_seen: s })
 }

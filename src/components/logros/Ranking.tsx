@@ -45,9 +45,9 @@ export function RankingEntrenador() {
   const [r, setR] = useState<RankingEntrenador | null>(null)
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
-  const load = () => fetchRanking<RankingEntrenador>().then(setR).catch(() => setR({ enabled: true }))
+  const load = (fresh = false) => fetchRanking<RankingEntrenador>(fresh).then(setR).catch(() => setR({ enabled: true }))
   useEffect(() => { load() }, [])
-  const toggle = async (v: boolean) => { setBusy(true); try { await setRankingEnabled(v); await load() } finally { setBusy(false) } }
+  const toggle = async (v: boolean) => { setBusy(true); try { await setRankingEnabled(v); await load(true) } finally { setBusy(false) } }
   const on = r?.enabled !== false
   return (
     <div style={{ ...card, padding: '14px 16px' }}>

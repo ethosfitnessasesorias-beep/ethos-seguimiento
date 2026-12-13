@@ -119,7 +119,6 @@ export function generateClientReport(
   ${compareBlock}
 
   <div class="foot">Informe generado automáticamente por ETHOS GYM · Seguimiento. Datos aportados por el cliente a través de la app.</div>
-  <script>window.onload = function(){ setTimeout(function(){ window.print(); }, 700); };</script>
 </body></html>`
 
   const w = window.open('', '_blank')
@@ -130,4 +129,7 @@ export function generateClientReport(
   w.document.open()
   w.document.write(html)
   w.document.close()
+  // La impresión se lanza desde aquí (no con un script dentro del informe, que
+  // la política de seguridad de la app bloquea).
+  setTimeout(() => { try { w.focus(); w.print() } catch { /* el usuario puede imprimir a mano */ } }, 900)
 }

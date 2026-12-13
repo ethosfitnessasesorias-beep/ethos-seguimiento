@@ -1,13 +1,26 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { colors, mut } from './theme'
 import { useAuth } from './lib/auth'
 import Login from './screens/Login'
 import Invitacion from './screens/Invitacion'
 import ResetPassword from './screens/ResetPassword'
-import ClientApp from './components/client/ClientApp'
 import ContratoGate from './components/client/ContratoGate'
 import ClienteInactivo from './screens/ClienteInactivo'
-import TrainerApp from './components/trainer/TrainerApp'
+
+// Cada perfil descarga solo su parte de la app (la del entrenador no viaja al
+// móvil del cliente, ni al revés). Si un trozo no carga porque se acaba de
+// publicar una versión nueva, se recarga la página una vez para cogerla.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function lazyApp<T extends { default: React.ComponentType<any> }>(load: () => Promise<T>) {
+  return lazy(() => load().then((m) => { try { sessionStorage.removeItem('ethos.chunk.retry') } catch { /* nada */ } return m }).catch((e) => {
+    let retried = true
+    try { retried = sessionStorage.getItem('ethos.chunk.retry') === '1'; sessionStorage.setItem('ethos.chunk.retry', '1') } catch { /* nada */ }
+    if (!retried) { window.location.reload(); return new Promise<T>(() => {}) }
+    throw e
+  }))
+}
+const ClientApp = lazyApp(() => import('./components/client/ClientApp'))
+const TrainerApp = lazyApp(() => import('./components/trainer/TrainerApp'))
 
 function readInviteToken(): string | null {
   const t = new URLSearchParams(window.location.search).get('invite')
@@ -62,7 +75,7 @@ export default function App() {
   }
   if (!profile) return <ProfileSetup userId={session.user.id} email={session.user.email ?? null} onDone={refreshProfile} />
 
-  if (profile.role === 'trainer') return <TrainerApp profile={profile} onSignOut={signOut} />
+  if (profile.role === 'trainer') return <Suspense fallback={<Splash />}><TrainerApp profile={profile} onSignOut={signOut} /></Suspense>
 
   // Clientes dados de baja: acceso bloqueado.
   if ((profile.status ?? 'active') === 'inactive') return <ClienteInactivo onSignOut={signOut} />
@@ -70,7 +83,7 @@ export default function App() {
   // El cliente no entra a la app hasta firmar el contrato.
   if (!profile.contract_signed_at) return <ContratoGate profile={profile} onSigned={refreshProfile} />
 
-  return <ClientApp profile={profile} onSignOut={signOut} />
+  return <Suspense fallback={<Splash />}><ClientApp profile={profile} onSignOut={signOut} /></Suspense>
 }
 
 function Splash() {

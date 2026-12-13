@@ -1,11 +1,26 @@
 // Avisos de Zeus desde el servidor (los llama dispatch.ts en cada pasada del cron):
 //  - Logro nuevo o subida de rango → aviso al móvil aunque la app esté cerrada.
 //  - Domingo por la tarde → resumen de la semana (aviso + mensaje en la app).
+//  - Deja calculados los rayos del mes de cada cliente (clasificación).
 // El cálculo es el mismo que el de la app (src/lib/logrosCore.ts).
-import { computeProgreso, loadLogrosDataWith, resumenSemana, RANGOS } from '../src/lib/logrosCore.js'
+//
+// Para que aguante con muchos clientes NO se recalcula a todo el mundo cada
+// hora: solo a quien ha registrado algo desde la última pasada (más quien
+// cumple meses hoy y unos pocos pendientes de primera revisión). El estado
+// vive en la tabla client_state (columna `server`, que el cliente no puede tocar).
+import { computeProgreso, loadLogrosDataWith, rayosDesde, resumenSemana, RANGOS } from '../src/lib/logrosCore.js'
 
 // Mientras "experiencia" esté en pruebas, solo para las cuentas de pruebas.
-const SOLO_PRUEBAS = true
+export const SOLO_PRUEBAS = true
+const NUEVOS_POR_PASADA = 10
+
+export interface ServerState {
+  logros_notified?: string[]
+  rango_notified?: string
+  weekly_sent?: string
+  mes?: { m: string; r: number } // rayos ganados en el mes `m` (AAAA-MM)
+  rango?: string
+}
 
 interface Ctx {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -17,40 +32,80 @@ interface Ctx {
   sendPush: (clientId: string, title: string, body: string) => Promise<number>
   errors: string[]
 }
+interface Cliente { id: string; full_name: string | null; start_date: string | null; created_at: string; target_weight: number | null; current_weight: number | null }
 
-export async function zeusTick(c: Ctx): Promise<{ logros: number; resumenes: number }> {
-  const out = { logros: 0, resumenes: 0 }
+/** Calcula y guarda rayos del mes y rango de un cliente. Devuelve el estado nuevo. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function refrescarCliente(supabase: any, p: Cliente, today: string, prev: ServerState, extra: (data: Awaited<ReturnType<typeof loadLogrosDataWith>>, prog: ReturnType<typeof computeProgreso>, next: ServerState) => Promise<void> = async () => {}): Promise<ServerState> {
+  const data = await loadLogrosDataWith(supabase, p)
+  const prog = computeProgreso(data, today)
+  const next: ServerState = { ...prev, mes: { m: today.slice(0, 7), r: rayosDesde(data, today.slice(0, 8) + '01', today) }, rango: prog.rango.id }
+  await extra(data, prog, next)
+  const { error } = await supabase.from('client_state').upsert({ client_id: p.id, server: next }, { onConflict: 'client_id' })
+  if (error) throw new Error(error.message)
+  return next
+}
+
+export async function zeusTick(c: Ctx): Promise<{ logros: number; resumenes: number; revisados: number }> {
+  const out = { logros: 0, resumenes: 0, revisados: 0 }
   const hourly = Number(c.hhmm.slice(3, 5)) < 15 // el cron pasa cada ~15 min: una vez por hora
   const sundayEvening = c.weekday === 6 && c.hhmm >= '19:00'
   if (!hourly && !sundayEvening) return out
 
-  let q = c.supabase.from('profiles').select('id, full_name, start_date, created_at, target_weight, current_weight, beta').eq('role', 'client').eq('status', 'active')
+  let q = c.supabase.from('profiles').select('id, full_name, start_date, created_at, target_weight, current_weight').eq('role', 'client').eq('status', 'active')
   if (SOLO_PRUEBAS) q = q.eq('beta', true)
   const { data: clients, error } = await q
   if (error) { c.errors.push(`zeus clientes: ${error.message}`); return out }
+  const all = (clients ?? []) as Cliente[]
+  if (!all.length) return out
+  const ids = all.map((p) => p.id)
 
-  for (const p of clients ?? []) {
+  const { data: states, error: e2 } = await c.supabase.from('client_state').select('client_id, server').in('client_id', ids)
+  if (e2) { c.errors.push(`zeus estado (¿falta ejecutar el SQL v42?): ${e2.message}`); return out }
+  const state = new Map<string, ServerState>((states ?? []).map((s: { client_id: string; server: ServerState }) => [s.client_id, s.server ?? {}]))
+
+  // ¿Quién ha registrado algo en la última hora y pico?
+  const todo = new Set<string>()
+  if (hourly) {
+    const since = new Date(Date.now() - 80 * 60000).toISOString()
+    const recent = async (table: string, col: string) => {
+      try {
+        const { data } = await c.supabase.from(table).select('client_id').gte(col, since).in('client_id', ids).limit(2000)
+        for (const r of data ?? []) todo.add(r.client_id as string)
+      } catch { /* una tabla que falle no para el resto */ }
+    }
+    await Promise.all([
+      recent('workout_logs', 'finished_at'), recent('weight_logs', 'created_at'), recent('perimeter_logs', 'created_at'),
+      recent('progress_photos', 'created_at'), recent('step_logs', 'created_at'), recent('form_submissions', 'created_at'),
+      recent('academy_progress', 'updated_at'),
+    ])
+    // Logros de fidelidad: quien cumple meses hoy (una vez, por la mañana).
+    if (c.hhmm >= '09:00' && c.hhmm < '10:00') {
+      for (const p of all) if ((p.start_date ?? p.created_at).slice(8, 10) === c.today.slice(8, 10)) todo.add(p.id)
+    }
+    // Primera revisión (o mes nuevo): unos pocos por pasada, hasta ponerse al día.
+    let n = 0
+    for (const p of all) {
+      if (n >= NUEVOS_POR_PASADA) break
+      const s = state.get(p.id)
+      if (!s?.logros_notified || s.mes?.m !== c.today.slice(0, 7)) { if (!todo.has(p.id)) n++; todo.add(p.id) }
+    }
+  }
+  const weekly = new Set<string>()
+  if (sundayEvening) for (const p of all) if (state.get(p.id)?.weekly_sent !== c.today) weekly.add(p.id)
+
+  for (const p of all) {
+    if (!todo.has(p.id) && !weekly.has(p.id)) continue
     if (!c.withinBudget()) break
     try {
-      const { data: u } = await c.supabase.auth.admin.getUserById(p.id)
-      const meta = (u?.user?.user_metadata ?? {}) as Record<string, unknown>
-      const needWeekly = sundayEvening && meta.weekly_sent !== c.today
-      if (!hourly && !needWeekly) continue
-      const data = await loadLogrosDataWith(c.supabase, p)
-      const patch: Record<string, unknown> = {}
+      const prev = state.get(p.id) ?? {}
       const name = (p.full_name ?? '').trim().split(/\s+/)[0] || ''
-
-      if (hourly) {
-        const prog = computeProgreso(data, c.today)
+      await refrescarCliente(c.supabase, p, c.today, prev, async (data, prog, next) => {
         const done = prog.logros.filter((l) => l.done)
-        const notified = meta.logros_notified as string[] | undefined
-        const seen = ((meta.logros_seen as { logros?: string[] } | undefined)?.logros) ?? []
-        if (!notified) {
+        if (!prev.logros_notified) {
           // Primera vez: se apunta lo que ya tiene, sin avisar.
-          patch.logros_notified = done.map((l) => l.id)
-          patch.rango_notified = prog.rango.id
         } else {
-          const fresh = done.filter((l) => !notified.includes(l.id) && !seen.includes(l.id))
+          const fresh = done.filter((l) => !prev.logros_notified!.includes(l.id))
           if (fresh.length) {
             const title = fresh.length === 1 ? `🏆 ¡Nuevo logro${name ? ', ' + name : ''}!` : `🏆 ¡${fresh.length} logros nuevos!`
             const body = fresh.length === 1
@@ -59,28 +114,27 @@ export async function zeusTick(c: Ctx): Promise<{ logros: number; resumenes: num
             await c.sendPush(p.id, title, body)
             out.logros++
           }
-          const before = RANGOS.findIndex((r) => r.id === (meta.rango_notified as string))
+          const before = RANGOS.findIndex((r) => r.id === prev.rango_notified)
           const now = RANGOS.findIndex((r) => r.id === prog.rango.id)
           if (now > before && before >= 0) {
             await c.sendPush(p.id, prog.rango.id === 'olimpico' ? '⚡ ¡Zeus asciende al Olimpo!' : '⚡ ¡Zeus ha evolucionado!', `Ahora eres ${prog.rango.name}. Entra en la app para ver la evolución.`)
             out.logros++
           }
-          patch.logros_notified = Array.from(new Set([...notified, ...done.map((l) => l.id)]))
-          patch.rango_notified = prog.rango.id
         }
-      }
+        next.logros_notified = Array.from(new Set([...(prev.logros_notified ?? []), ...done.map((l) => l.id)]))
+        next.rango_notified = prog.rango.id
 
-      if (needWeekly) {
-        const r = resumenSemana(data, c.today)
-        const peso = r.pesoCambio == null ? 'sin pesaje' : `${r.pesoCambio > 0 ? '+' : r.pesoCambio < 0 ? '−' : ''}${String(Math.abs(r.pesoCambio)).replace('.', ',')} kg`
-        const corto = [peso, `${r.records} ${r.records === 1 ? 'récord' : 'récords'}`, r.total ? `${r.pct} % del plan` : null, `+${r.rayos} rayos`].filter(Boolean).join(' · ')
-        await c.sendPush(p.id, '📊 Tu semana en Ethos', corto)
-        await c.supabase.from('messages').insert({ client_id: p.id, body: `📊 Resumen de tu semana${name ? ', ' + name : ''}: ${corto}.\n\nZeus dice: ${r.texto}`, send_date: c.today, notified_at: new Date().toISOString() })
-        patch.weekly_sent = c.today
-        out.resumenes++
-      }
-
-      if (Object.keys(patch).length) await c.supabase.auth.admin.updateUserById(p.id, { user_metadata: patch })
+        if (weekly.has(p.id)) {
+          const r = resumenSemana(data, c.today)
+          const peso = r.pesoCambio == null ? 'sin pesaje' : `${r.pesoCambio > 0 ? '+' : r.pesoCambio < 0 ? '−' : ''}${String(Math.abs(r.pesoCambio)).replace('.', ',')} kg`
+          const corto = [peso, `${r.records} ${r.records === 1 ? 'récord' : 'récords'}`, r.total ? `${r.pct} % del plan` : null, `+${r.rayos} rayos`].filter(Boolean).join(' · ')
+          await c.sendPush(p.id, '📊 Tu semana en Ethos', corto)
+          await c.supabase.from('messages').insert({ client_id: p.id, body: `📊 Resumen de tu semana${name ? ', ' + name : ''}: ${corto}.\n\nZeus dice: ${r.texto}`, send_date: c.today, notified_at: new Date().toISOString() })
+          next.weekly_sent = c.today
+          out.resumenes++
+        }
+      })
+      out.revisados++
     } catch (e) {
       c.errors.push(`zeus ${p.id}: ${e instanceof Error ? e.message : e}`)
     }
