@@ -77,11 +77,15 @@ export const RANGOS: { id: ZeusRango; name: string; xp: number; lema: string }[]
 ]
 /** Cómo se ganan rayos: solo con resultados medibles, no por marcar casillas. */
 export const RAYOS_REGLAS: { pts: number; title: string; desc: string }[] = [
-  { pts: 50, title: 'Cada logro', desc: 'Cada logro que consigues con tus datos.' },
-  { pts: 40, title: 'Nuevo récord', desc: 'Cada PR real en tus series.' },
+  { pts: 50, title: 'Logro', desc: 'Cada logro que consigues con tus datos.' },
+  { pts: 40, title: 'Récord', desc: 'Cada PR real en tus series.' },
+  { pts: 20, title: 'Semana cumplida', desc: 'Semana con el 80 % o más de tu plan hecho.' },
+  { pts: 10, title: 'Reporte', desc: 'Cada reporte semanal enviado.' },
   { pts: 30, title: 'Medio kilo', desc: 'Cada 0,5 kg hacia tu objetivo de peso.' },
   { pts: 25, title: 'Semana a mejor', desc: 'Tu peso semanal mejora respecto a la anterior.' },
   { pts: 30, title: 'Centímetro', desc: 'Cada cm de cintura menos (o de brazo más, si ganas peso).' },
+  { pts: 5, title: 'Perímetros', desc: 'Cada registro de perímetros.' },
+  { pts: 2, title: 'Pesaje', desc: 'Cada día que te pesas.' },
 ]
 
 // ---------- Datos ----------
@@ -177,6 +181,8 @@ export interface Metrics {
   prDates: string[] // fechas de cada récord
   halfKg: number // medios kilos hacia el objetivo
   goodWeeks: number // semanas en que el peso mejora respecto a la anterior
+  planWeeks: number // semanas con el 80 % o más del plan hecho
+  weighDays: number // días distintos con pesaje
   cmGain: number // cm de cintura menos (o de brazo más si el objetivo es ganar)
   perfectTrainingWeeksStreak: number
   workouts: number
@@ -216,6 +222,7 @@ export function computeMetrics(d: LogrosData, today: string = todayISO()): Metri
     if (e.type === 'entreno') { const t = trainW.get(k) ?? { total: 0, done: 0 }; t.total++; if (e.completed) t.done++; trainW.set(k, t) }
   }
   const perfectWeeks = Array.from(allW.values()).filter((w) => w.total > 0 && w.done === w.total).length
+  const planWeeks = Array.from(allW.values()).filter((w) => w.total > 0 && w.done / w.total >= 0.8).length
 
   // --- fuerza: récords por ejercicio
   const wDate = new Map(d.workouts.map((w) => [w.id, w.log_date]))
@@ -296,7 +303,8 @@ export function computeMetrics(d: LogrosData, today: string = todayISO()): Metri
     ? (cin.length > 1 ? cin[0] - Math.min(...cin) : 0)
     : (bra.length > 1 ? Math.max(...bra) - bra[0] : 0)))
   return {
-    prDates, halfKg, goodWeeks, cmGain,
+    prDates, halfKg, goodWeeks, cmGain, planWeeks,
+    weighDays: new Set(d.weights.map((w) => w.log_date)).size,
     perfectTrainingWeeksStreak: bestWeekStreak(trainW, (w) => w.done === w.total, today),
     workouts: Math.max(d.workouts.length, doneEntrenos),
     perfectWeeks,
@@ -500,8 +508,8 @@ export function computeProgreso(d: LogrosData, today?: string): Progreso {
   const meta: LogroState[] = META.map((l) => ({ ...l, value: n, done: n >= l.target }))
   const logros = [...base, ...meta]
   const done = logros.filter((l) => l.done).length
-  // Rayos: solo resultados medibles (logros, récords y progreso del cuerpo), nada que se consiga con un clic.
-  const xp = done * 50 + m.prs * 40 + m.halfKg * 30 + m.goodWeeks * 25 + m.cmGain * 30
+  // Rayos: cumplir el plan, registrar métricas y progresar (logros, récords, peso, medidas). No cuenta quién levanta más.
+  const xp = done * 50 + m.prs * 40 + m.planWeeks * 20 + m.reports * 10 + m.halfKg * 30 + m.goodWeeks * 25 + m.cmGain * 30 + m.perimeters * 5 + m.weighDays * 2
   let ri = 0
   RANGOS.forEach((r, i) => { if (xp >= r.xp) ri = i })
   const rango = RANGOS[ri], next = RANGOS[ri + 1] ?? null

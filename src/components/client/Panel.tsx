@@ -309,6 +309,9 @@ export default function Panel({ profile: p, onOpenForm, onOpenMetric, onOpenWhat
         )}
       </div>
 
+      {/* clasificación del mes */}
+      <RankingCliente className={appear(8).className} style={{ ...appear(8).style, marginTop: 10 }} />
+
       {/* regalo de fidelidad pendiente de solicitar */}
       {(() => {
         const g = realProg?.logros.find((l) => l.gift && l.done && giftState(l.gift) === 'available')
@@ -340,7 +343,7 @@ export default function Panel({ profile: p, onOpenForm, onOpenMetric, onOpenWhat
         <span style={{ color: mut(0.4), fontSize: 18 }}>›</span>
       </button>
 
-      {showLogros && prog && <LogrosScreen prog={prog} uid={p.id} canDemo={p.beta === true} demo={demo} onDemo={(v) => { setDemo(p.id, v); setDemoState(v) }} onClose={() => setShowLogros(false)} initialSel={showLogros.sel} giftState={giftState} onClaimGift={onClaimGift} extra={<RankingCliente />} />}
+      {showLogros && prog && <LogrosScreen prog={prog} uid={p.id} canDemo={p.beta === true} demo={demo} onDemo={(v) => { setDemo(p.id, v); setDemoState(v) }} onClose={() => setShowLogros(false)} initialSel={showLogros.sel} giftState={giftState} onClaimGift={onClaimGift} />}
       {reminder && (
         <Recordatorio name={name} tasks={reminder} skin={skin} onClose={() => setReminder(null)} onGo={() => { setReminder(null); setTimeout(() => document.getElementById('hoy-tareas')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80) }} />
       )}
