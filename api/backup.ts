@@ -6,6 +6,9 @@
 // La llama el cron (a través de dispatch, de madrugada) o un entrenador desde
 // Ajustes → Copia de seguridad ("?manual=1", devuelve un enlace de descarga).
 // No incluye los archivos (fotos, documentos, vídeos): solo los datos.
+// Google Drive: un script en la cuenta de Google del entrenador pide "?drive=1"
+// con una clave propia (derivada de CRON_SECRET, se obtiene con "?token=1") y
+// recibe un enlace temporal a la última copia en .zip, que guarda en su carpeta.
 import { createClient } from '@supabase/supabase-js'
 
 declare const process: { env: Record<string, string | undefined> }
@@ -28,6 +31,40 @@ function safeEqual(a: string, b: string): boolean {
   for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i)
   return d === 0
 }
+// Clave del script de Drive: solo sirve para descargar la copia.
+async function driveToken(secret: string): Promise<string> {
+  const { createHmac } = (await import('node:crypto' as string)) as { createHmac: (a: string, k: string) => { update: (s: string) => { digest: (e: string) => string } } }
+  return createHmac('sha256', secret).update('ethos-drive-v1').digest('hex')
+}
+let CRC: number[] | null = null
+function crc32(b: Uint8Array): number {
+  if (!CRC) { CRC = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; CRC.push(c >>> 0) } }
+  let c = 0xffffffff
+  for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 0xff] ^ (c >>> 8)
+  return (c ^ 0xffffffff) >>> 0
+}
+/** Un .zip con un solo archivo dentro. */
+async function zipOne(filename: string, content: Uint8Array): Promise<Uint8Array> {
+  const { deflateRawSync } = (await import('node:zlib' as string)) as { deflateRawSync: (b: Uint8Array, o: { level: number }) => Uint8Array }
+  const comp = deflateRawSync(content, { level: 9 })
+  const fn = Buffer.from(filename, 'utf8')
+  const now = new Date()
+  const time = (now.getUTCHours() << 11) | (now.getUTCMinutes() << 5) | (now.getUTCSeconds() >> 1)
+  const day = ((now.getUTCFullYear() - 1980) << 9) | ((now.getUTCMonth() + 1) << 5) | now.getUTCDate()
+  const crc = crc32(content)
+  const local = Buffer.alloc(30)
+  local.writeUInt32LE(0x04034b50, 0); local.writeUInt16LE(20, 4); local.writeUInt16LE(0x0800, 6); local.writeUInt16LE(8, 8)
+  local.writeUInt16LE(time, 10); local.writeUInt16LE(day, 12); local.writeUInt32LE(crc, 14)
+  local.writeUInt32LE(comp.length, 18); local.writeUInt32LE(content.length, 22); local.writeUInt16LE(fn.length, 26)
+  const central = Buffer.alloc(46)
+  central.writeUInt32LE(0x02014b50, 0); central.writeUInt16LE(20, 4); central.writeUInt16LE(20, 6); central.writeUInt16LE(0x0800, 8); central.writeUInt16LE(8, 10)
+  central.writeUInt16LE(time, 12); central.writeUInt16LE(day, 14); central.writeUInt32LE(crc, 16)
+  central.writeUInt32LE(comp.length, 20); central.writeUInt32LE(content.length, 24); central.writeUInt16LE(fn.length, 28)
+  const end = Buffer.alloc(22)
+  end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(1, 8); end.writeUInt16LE(1, 10)
+  end.writeUInt32LE(46 + fn.length, 12); end.writeUInt32LE(30 + fn.length + comp.length, 16)
+  return Buffer.concat([local, fn, comp, central, fn, end])
+}
 function madrid(): { date: string; weekday: number } {
   const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
   const [y, m, d] = date.split('-').map(Number)
@@ -42,8 +79,9 @@ export default async function handler(req: Req, res: Res) {
   // Autorización: cron (CRON_SECRET) o un entrenador con sesión válida.
   const auth = req.headers['authorization']
   const secret = process.env.CRON_SECRET
-  let byCron = false, byTrainer = false
+  let byCron = false, byTrainer = false, byDrive = false
   if (secret && auth && safeEqual(auth, `Bearer ${secret}`)) byCron = true
+  else if (secret && auth && safeEqual(auth, `Bearer ${await driveToken(secret)}`)) byDrive = true
   else if (auth?.startsWith('Bearer ')) {
     const { data } = await supabase.auth.getUser(auth.slice(7))
     if (data.user) {
@@ -51,7 +89,11 @@ export default async function handler(req: Req, res: Res) {
       if (prof?.role === 'trainer') byTrainer = true
     }
   }
-  if (!byCron && !byTrainer) return res.status(401).json({ error: 'no autorizado' })
+  if (!byCron && !byTrainer && !byDrive) return res.status(401).json({ error: 'no autorizado' })
+  if (byTrainer && (req.url ?? '').includes('token=1')) {
+    if (!secret) return res.status(500).json({ ok: false, error: 'Falta CRON_SECRET en el servidor.' })
+    return res.status(200).json({ ok: true, token: await driveToken(secret) })
+  }
   const manual = byTrainer && (req.url ?? '').includes('manual=1')
   const listOnly = byTrainer && (req.url ?? '').includes('list=1')
 
@@ -61,6 +103,25 @@ export default async function handler(req: Req, res: Res) {
     if (!buckets?.some((b) => b.name === BUCKET)) await supabase.storage.createBucket(BUCKET, { public: false })
     const { data: files } = await supabase.storage.from(BUCKET).list('', { limit: 100, sortBy: { column: 'name', order: 'desc' } })
     const existing = (files ?? []).filter((f) => f.name.endsWith('.json.gz'))
+    if (byDrive) {
+      // La clave de Drive solo puede hacer esto: llevarse la última copia en .zip.
+      if (!(req.url ?? '').includes('drive=1')) return res.status(401).json({ error: 'no autorizado' })
+      const last = existing[0]?.name
+      if (!last) return res.status(404).json({ ok: false, error: 'Todavía no hay ninguna copia.' })
+      const { data: blob, error: dlErr } = await supabase.storage.from(BUCKET).download(last)
+      if (dlErr || !blob) throw new Error(`leer copia: ${dlErr?.message ?? 'vacía'}`)
+      const { gunzipSync } = (await import('node:zlib' as string)) as { gunzipSync: (b: Uint8Array) => Uint8Array }
+      const json = gunzipSync(new Uint8Array(await blob.arrayBuffer()))
+      const base = last.replace(/\.json\.gz$/, '')
+      const zip = await zipOne(`${base}.json`, json)
+      const { data: prev } = await supabase.storage.from(BUCKET).list('drive', { limit: 100 })
+      if (prev?.length) await supabase.storage.from(BUCKET).remove(prev.map((f) => `drive/${f.name}`))
+      const { error: zErr } = await supabase.storage.from(BUCKET).upload(`drive/${base}.zip`, zip, { contentType: 'application/zip', upsert: true })
+      if (zErr) throw new Error(`guardar zip: ${zErr.message}`)
+      const link = (await supabase.storage.from(BUCKET).createSignedUrl(`drive/${base}.zip`, 300)).data?.signedUrl ?? null
+      if (!link) throw new Error('no se pudo crear el enlace')
+      return res.status(200).json({ ok: true, name: `${base}.zip`, bytes: zip.length, link })
+    }
     if (listOnly) return res.status(200).json({ ok: true, copias: existing.slice(0, KEEP).map((f) => ({ name: f.name, size: (f.metadata as { size?: number } | null)?.size ?? null })) })
 
     const { date, weekday } = madrid()
