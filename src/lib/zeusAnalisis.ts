@@ -97,3 +97,87 @@ export function photosMsg(count: number, lastISO: string | null): ZeusMsg {
   if (d > 30) return { text: `Tu última foto es de hace ${d} días. Toca una nueva para comparar.`, expresion: 'serio', pose: 'reposo', tone: 'bad' }
   return { text: `${count} ${count === 1 ? 'foto' : 'fotos'} de progreso. Toca dos para ver tu antes y después.`, expresion: 'feliz', pose: 'reposo', tone: 'good' }
 }
+
+// ---------- Perímetros: cualquier zona ----------
+const REDUCE = new Set(['cintura', 'cadera', 'cuello'])
+const LABELS: Record<string, string> = { cuello: 'cuello', pecho: 'pecho', cintura: 'cintura', cadera: 'cadera', brazo: 'brazo derecho', brazo_izq: 'brazo izquierdo', pierna: 'pierna derecha', pierna_izq: 'pierna izquierda' }
+
+export function perimFieldMsg(perims: PerimeterLog[], field: string, goal: Goal): ZeusMsg {
+  const name = LABELS[field] ?? field
+  const vals = perims.map((p) => (p as unknown as Record<string, number | null>)[field]).filter((v): v is number => v != null).map(Number)
+  if (!vals.length) return { text: `Aún no tienes ninguna medida de ${name}. Apúntala en tu próxima medición.`, expresion: 'guino', pose: 'reposo', tone: 'neutral' }
+  const last = vals[vals.length - 1]
+  if (vals.length < 2) return { text: `Primera medida de ${name}: ${n1(last)} cm. En la próxima vemos hacia dónde va.`, expresion: 'feliz', pose: 'reposo', tone: 'neutral' }
+  const d = last - vals[vals.length - 2]
+  const tot = last - vals[0]
+  const since = ` (${tot > 0 ? '+' : tot < 0 ? '−' : ''}${n1(tot)} cm desde el inicio)`
+  // Simetría entre lados.
+  let sym = ''
+  const pair = field.startsWith('brazo') ? ['brazo', 'brazo_izq'] : field.startsWith('pierna') ? ['pierna', 'pierna_izq'] : null
+  if (pair) {
+    const lp = perims[perims.length - 1] as unknown as Record<string, number | null>
+    if (lp[pair[0]] != null && lp[pair[1]] != null) {
+      const gap = Math.abs(Number(lp[pair[0]]) - Number(lp[pair[1]]))
+      if (gap >= 1.5) sym = ` Ojo: hay ${n1(gap)} cm de diferencia entre lado derecho e izquierdo; coméntalo con tu entrenador.`
+    }
+  }
+  const sign = (v: number) => `${v > 0 ? '+' : '−'}${n1(v)}`
+  if (REDUCE.has(field)) {
+    if (goal !== 'gain') {
+      if (d <= -0.5) return { text: `Tu ${name} baja ${n1(d)} cm desde la última medida${since}. Eso es grasa que se va. ¡Muy bien!`, expresion: 'feliz', pose: 'flexion', tone: 'good' }
+      if (d >= 0.5) return { text: `${name.charAt(0).toUpperCase() + name.slice(1)} ${sign(d)} cm${since}. Revisa comidas y descanso; la próxima irá mejor.`, expresion: 'serio', pose: 'reposo', tone: 'bad' }
+      return { text: `${name.charAt(0).toUpperCase() + name.slice(1)} estable${since}. Sigue con el plan: los cambios llegan.`, expresion: 'serio', pose: 'reposo', tone: 'neutral' }
+    }
+    if (d <= 0.5) return { text: `Ganando peso sin acumular en ${name}${since}: así se hace un buen volumen.`, expresion: 'feliz', pose: 'reposo', tone: 'good' }
+    return { text: `${name.charAt(0).toUpperCase() + name.slice(1)} ${sign(d)} cm${since}. Vigila no pasarte con las calorías.`, expresion: 'serio', pose: 'reposo', tone: 'neutral' }
+  }
+  if (goal === 'gain') {
+    if (d >= 0.3) return { text: `${sign(d)} cm de ${name}${since}. Eso es músculo, no casualidad.${sym}`, expresion: 'motivado', pose: 'flexion', tone: 'good' }
+    if (d <= -0.3) return { text: `El ${name} baja ${n1(d)} cm${since}. Para crecer: come suficiente y entrena fuerte.${sym}`, expresion: 'serio', pose: 'reposo', tone: 'bad' }
+    return { text: `${name.charAt(0).toUpperCase() + name.slice(1)} estable${since}. Aprieta en los entrenos para que suba.${sym}`, expresion: 'guino', pose: 'reposo', tone: 'neutral' }
+  }
+  if (d >= -0.5) return { text: `Tu ${name} se mantiene mientras pierdes grasa${since}: estás conservando músculo. Perfecto.${sym}`, expresion: 'feliz', pose: 'flexion', tone: 'good' }
+  return { text: `El ${name} baja ${n1(d)} cm${since}. Es normal al perder grasa; lo importante es que tu fuerza no baje.${sym}`, expresion: 'guino', pose: 'reposo', tone: 'neutral' }
+}
+
+// ---------- Composición: varios análisis ----------
+export type CompKey = 'fatPct' | 'fatKg' | 'muscleKg' | 'imc' | 'whtr'
+export const COMP_KEYS: { key: CompKey; label: string; unit: string }[] = [
+  { key: 'fatPct', label: 'Grasa %', unit: '%' },
+  { key: 'fatKg', label: 'Grasa kg', unit: 'kg' },
+  { key: 'muscleKg', label: 'Músculo kg', unit: 'kg' },
+  { key: 'imc', label: 'IMC', unit: '' },
+  { key: 'whtr', label: 'Cintura/altura', unit: '' },
+]
+
+export function compMsg(key: CompKey, s: { value: number }[], goal: Goal): ZeusMsg {
+  if (!s.length) {
+    if (key === 'imc') return { text: 'Para el IMC necesito tu altura (Ajustes → Mi perfil) y tu peso.', expresion: 'guino', pose: 'reposo', tone: 'neutral' }
+    if (key === 'whtr') return { text: 'Para este índice necesito tu altura y tu cintura.', expresion: 'guino', pose: 'reposo', tone: 'neutral' }
+    return fatMsg([])
+  }
+  const last = s[s.length - 1].value
+  const tot = s.length > 1 ? last - s[0].value : 0
+  if (key === 'fatPct') return fatMsg(s)
+  if (key === 'fatKg') {
+    if (s.length < 2) return { text: `Llevas unos ${n1(last)} kg de grasa (estimados). Con la próxima medición veremos cuánto quitamos.`, expresion: 'serio', pose: 'reposo', tone: 'neutral' }
+    if (tot <= -0.5) return { text: `Has perdido unos ${n1(tot)} kg de grasa desde el inicio. Eso no es agua: es grasa de verdad.`, expresion: 'feliz', pose: 'flexion', tone: 'good' }
+    if (tot >= 0.5) return { text: `La grasa estimada sube ${n1(tot)} kg. ${goal === 'gain' ? 'En volumen es normal subir algo; que no se dispare.' : 'Revisa el plan con tu entrenador.'}`, expresion: goal === 'gain' ? 'guino' : 'serio', pose: 'reposo', tone: goal === 'gain' ? 'neutral' : 'bad' }
+    return { text: 'Grasa estable en kilos. Si el peso baja, es que estás perdiendo otra cosa: que no sea músculo.', expresion: 'guino', pose: 'reposo', tone: 'neutral' }
+  }
+  if (key === 'muscleKg') {
+    if (s.length < 2) return { text: `Masa muscular estimada: ${n1(last)} kg. El objetivo: que no baje nunca.`, expresion: 'motivado', pose: 'flexion', tone: 'neutral' }
+    if (tot >= 0.5) return { text: `+${n1(tot)} kg de músculo estimado desde el inicio. Así se construye un cuerpo de dios.`, expresion: 'motivado', pose: 'flexion', tone: 'good' }
+    if (tot >= -0.7) return { text: goal === 'lose' ? 'Mantienes el músculo mientras pierdes grasa. Eso es lo más difícil y lo estás haciendo.' : 'Músculo estable. Sube cargas poco a poco para que crezca.', expresion: 'feliz', pose: 'reposo', tone: 'good' }
+    return { text: `El músculo estimado baja ${n1(tot)} kg. Prioriza proteína y fuerza en los entrenos.`, expresion: 'serio', pose: 'reposo', tone: 'bad' }
+  }
+  if (key === 'imc') {
+    const cat = last < 18.5 ? 'bajo peso' : last < 25 ? 'rango saludable' : last < 30 ? 'sobrepeso' : 'obesidad'
+    return { text: `IMC ${n1(last)}: ${cat}${s.length > 1 ? ` (${tot > 0 ? '+' : tot < 0 ? '−' : ''}${n1(tot)} desde el inicio)` : ''}. Recuerda: el IMC no distingue músculo de grasa, mira también tu cintura.`, expresion: last < 25 && last >= 18.5 ? 'feliz' : 'guino', pose: 'reposo', tone: last < 25 && last >= 18.5 ? 'good' : 'neutral' }
+  }
+  // cintura / altura
+  const v = last
+  if (v < 0.5) return { text: `Índice cintura/altura ${v.toFixed(2).replace('.', ',')}: por debajo de 0,5, zona saludable. Es de los mejores indicadores de salud.`, expresion: 'feliz', pose: 'flexion', tone: 'good' }
+  if (v < 0.6) return { text: `Índice cintura/altura ${v.toFixed(2).replace('.', ',')}: algo por encima de 0,5. Bajar cintura es la prioridad para tu salud.`, expresion: 'serio', pose: 'reposo', tone: 'neutral' }
+  return { text: `Índice cintura/altura ${v.toFixed(2).replace('.', ',')}: alto. Cada centímetro de cintura que bajes cuenta, y mucho.`, expresion: 'serio', pose: 'reposo', tone: 'bad' }
+}

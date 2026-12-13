@@ -353,3 +353,59 @@ select:focus {
 @keyframes lu-flash { 0% { opacity: 0; } 15% { opacity: .9; } 100% { opacity: 0; } }
 @keyframes lu-glow { 0%,100% { filter: drop-shadow(0 0 18px var(--c)); } 50% { filter: drop-shadow(0 0 38px var(--c)); } }
 @keyframes modal-pop { from { opacity: 0; transform: scale(.92) translateY(10px); } to { opacity: 1; transform: none; } }
+
+/* ---------- Logros: efectos por categoría ---------- */
+@keyframes fx-ember { 0% { opacity: 0; transform: translate(0,0) scale(1); } 12% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--dx), -105vh) scale(.3); } }
+@keyframes fx-fireglow { 0%,100% { opacity: .55; } 50% { opacity: .9; } }
+@keyframes fx-rise { 0% { opacity: 0; transform: translateY(45vh) scale(.6); } 70% { opacity: 1; transform: translateY(-12px) scale(1.05); } 100% { transform: none; } }
+@keyframes fx-shake { 0%,100% { transform: translate(0,0); } 10% { transform: translate(-14px,8px) rotate(-1deg); } 25% { transform: translate(12px,-9px) rotate(1deg); } 40% { transform: translate(-9px,6px); } 55% { transform: translate(7px,-5px); } 70% { transform: translate(-4px,3px); } 85% { transform: translate(2px,-1px); } }
+@keyframes fx-slam { 0% { opacity: 0; transform: scale(3.4); filter: blur(10px); } 38% { opacity: 1; transform: scale(.86); filter: blur(0); } 58% { transform: scale(1.07); } 100% { transform: scale(1); } }
+@keyframes fx-crack { from { transform: rotate(var(--r)) scaleX(0); opacity: 1; } 70% { opacity: 1; } to { transform: rotate(var(--r)) scaleX(1); opacity: .25; } }
+@keyframes fx-scan { from { top: -12%; } to { top: 112%; } }
+@keyframes fx-wipe { 0% { clip-path: inset(100% 0 0 0); opacity: 1; } 100% { clip-path: inset(0 0 0 0); opacity: 1; } }
+@keyframes fx-grid { from { opacity: 0; } to { opacity: .35; } }
+@keyframes fx-converge { 0% { transform: translate(-50%,-50%) scale(3.2); opacity: 0; } 30% { opacity: .9; } 100% { transform: translate(-50%,-50%) scale(.35); opacity: 0; } }
+@keyframes fx-zoom { 0% { opacity: 0; transform: scale(.05); } 70% { opacity: 1; transform: scale(1.1); } 100% { transform: scale(1); } }
+@keyframes fx-cross { from { transform: scale(1.8) rotate(45deg); opacity: 0; } to { transform: scale(1) rotate(0); opacity: .8; } }
+@keyframes fx-orbit { to { transform: rotate(360deg); } }
+@keyframes fx-twinkle { 0%,100% { opacity: 0; transform: scale(.3); } 50% { opacity: 1; transform: scale(1); } }
+@keyframes fx-spin { 0% { opacity: 0; transform: perspective(600px) rotateY(-900deg) scale(.4); } 100% { opacity: 1; transform: perspective(600px) rotateY(0) scale(1); } }
+@keyframes fx-beam { 0% { transform: scaleY(0); opacity: 0; } 40% { opacity: .9; } 100% { transform: scaleY(1); opacity: .45; } }
+@keyframes fx-descend { 0% { opacity: 0; transform: translateY(-60vh); } 70% { opacity: 1; transform: translateY(10px); } 100% { transform: none; } }
+@keyframes fx-coin { 0% { opacity: 0; transform: translate(0,-15vh) rotateY(0); } 8% { opacity: 1; } 100% { opacity: 1; transform: translate(var(--dx),115vh) rotateY(1440deg); } }
+
+/* ---------- Evolución de Zeus ---------- */
+@keyframes evo-glow { 0% { filter: brightness(1) drop-shadow(0 0 0 #fff); } 100% { filter: brightness(0) invert(1) drop-shadow(0 0 14px #fff) drop-shadow(0 0 34px #fff); } }
+@keyframes evo-pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.12); } }
+@keyframes evo-a { 0%,45% { opacity: 1; } 50%,95% { opacity: 0; } 100% { opacity: 1; } }
+@keyframes evo-b { 0%,45% { opacity: 0; } 50%,95% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes evo-flash { 0% { opacity: 0; } 20% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes evo-reveal { 0% { opacity: 0; transform: scale(1.35); filter: brightness(3); } 100% { opacity: 1; transform: scale(1); filter: brightness(1); } }
+@keyframes evo-orbs { 0% { opacity: 0; transform: translate(var(--dx),var(--dy)) scale(.4); } 30% { opacity: 1; } 100% { opacity: 0; transform: translate(0,0) scale(1.2); } }
+
+/* ---------- Evolución de Zeus (diseño "Animación de rangos") ---------- */
+.ev2-sil{animation:ev2Sil 4.4s ease-in-out both}
+@keyframes ev2Sil{0%{opacity:0;transform:scale(.9);filter:none}6%{opacity:1;transform:scale(1);filter:none}18%{filter:brightness(0) invert(1) drop-shadow(0 0 14px rgba(255,255,255,.9))}40%{transform:scale(1.03)}60%{transform:scale(.98)}80%{transform:scale(1.05)}88%{opacity:1;filter:brightness(0) invert(1) drop-shadow(0 0 22px rgba(255,255,255,1))}91%{opacity:0;filter:brightness(0) invert(1)}100%{opacity:0;filter:brightness(0) invert(1)}}
+.ev2-old{animation:ev2Old 4.4s linear both}
+.ev2-new{animation:ev2New 4.4s linear both}
+@keyframes ev2Old{0%{opacity:1}29.99%{opacity:1}30.00%{opacity:0}35.99%{opacity:0}36.00%{opacity:1}41.99%{opacity:1}42.00%{opacity:0}46.99%{opacity:0}47.00%{opacity:1}50.99%{opacity:1}51.00%{opacity:0}54.99%{opacity:0}55.00%{opacity:1}57.99%{opacity:1}58.00%{opacity:0}60.99%{opacity:0}61.00%{opacity:1}63.99%{opacity:1}64.00%{opacity:0}66.49%{opacity:0}66.50%{opacity:1}68.49%{opacity:1}68.50%{opacity:0}70.49%{opacity:0}70.50%{opacity:1}71.99%{opacity:1}72.00%{opacity:0}73.49%{opacity:0}73.50%{opacity:1}74.99%{opacity:1}75.00%{opacity:0}75.99%{opacity:0}76.00%{opacity:1}76.99%{opacity:1}77.00%{opacity:0}77.99%{opacity:0}78.00%{opacity:1}78.99%{opacity:1}79.00%{opacity:0}79.99%{opacity:0}80.00%{opacity:1}80.99%{opacity:1}81.00%{opacity:0}89.99%{opacity:0}90.00%{opacity:1}100%{opacity:0}}
+@keyframes ev2New{0%{opacity:0}29.99%{opacity:0}30.00%{opacity:1}35.99%{opacity:1}36.00%{opacity:0}41.99%{opacity:0}42.00%{opacity:1}46.99%{opacity:1}47.00%{opacity:0}50.99%{opacity:0}51.00%{opacity:1}54.99%{opacity:1}55.00%{opacity:0}57.99%{opacity:0}58.00%{opacity:1}60.99%{opacity:1}61.00%{opacity:0}63.99%{opacity:0}64.00%{opacity:1}66.49%{opacity:1}66.50%{opacity:0}68.49%{opacity:0}68.50%{opacity:1}70.49%{opacity:1}70.50%{opacity:0}71.99%{opacity:0}72.00%{opacity:1}73.49%{opacity:1}73.50%{opacity:0}74.99%{opacity:0}75.00%{opacity:1}75.99%{opacity:1}76.00%{opacity:0}76.99%{opacity:0}77.00%{opacity:1}77.99%{opacity:1}78.00%{opacity:0}78.99%{opacity:0}79.00%{opacity:1}79.99%{opacity:1}80.00%{opacity:0}80.99%{opacity:0}81.00%{opacity:1}89.99%{opacity:1}90.00%{opacity:0}100%{opacity:0}}
+.ev2-flash{animation:ev2Flash 5.0s ease-out both;pointer-events:none}
+@keyframes ev2Flash{0%,78%{opacity:0}82%{opacity:1}88%{opacity:1}100%{opacity:0}}
+.ev2-final{animation:ev2Final 4.8s cubic-bezier(.2,.8,.3,1.2) both}
+@keyframes ev2Final{0%,82%{opacity:0;transform:scale(.8)}92%{opacity:1;transform:scale(1.12)}100%{opacity:1;transform:scale(1)}}
+.ev2-burst{animation:ev2Burst 5.0s ease-out both}
+@keyframes ev2Burst{0%,82%{opacity:0;transform:scale(.3)}92%{opacity:1;transform:scale(1.1)}100%{opacity:.85;transform:scale(1)}}
+.ev2-spin{animation:ev2Spin 14s linear infinite}
+@keyframes ev2Spin{to{transform:rotate(360deg)}}
+.ev2-sparks{animation:ev2Sparks 4.4s linear both}
+@keyframes ev2Sparks{0%,14%{opacity:0}22%,80%{opacity:1}88%,100%{opacity:0}}
+.ev2-spark{animation:ev2Spark 1.3s ease-in infinite}
+@keyframes ev2Spark{0%{transform:translateY(0) scale(.6);opacity:0}20%{opacity:1}100%{transform:translateY(-260px) scale(1.2);opacity:0}}
+.ev2-pre{animation:ev2Pre 4.4s linear both}
+@keyframes ev2Pre{0%{opacity:0}8%,80%{opacity:1}88%,100%{opacity:0}}
+.ev2-post{animation:ev2In .5s 4.4s ease-out both}
+@keyframes ev2In{from{opacity:0;visibility:hidden;transform:translateY(10px)}to{opacity:1;visibility:visible;transform:none}}
+.ev2-dim{animation:ev2Dim 4.4s linear both}
+@keyframes ev2Dim{0%{background:rgba(11,11,12,.9)}20%,80%{background:rgba(4,4,6,.98)}100%{background:rgba(11,11,12,.95)}}
+@media (prefers-reduced-motion: reduce){.ev2-sil,.ev2-flash,.ev2-pre,.ev2-sparks{display:none}.ev2-final,.ev2-burst,.ev2-post,.ev2-dim{animation:none!important;opacity:1;visibility:visible}.ev2-spin,.ev2-spark{animation:none}}

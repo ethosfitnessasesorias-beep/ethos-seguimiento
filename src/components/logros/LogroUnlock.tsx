@@ -1,72 +1,197 @@
-import { useMemo } from 'react'
-import { CATS, RANGOS, type LogroState } from '../../lib/logros'
+import { useEffect, useMemo, useState } from 'react'
+import { CATS, RANGOS, type LogroCat, type LogroState } from '../../lib/logros'
 import Zeus from '../zeus/Zeus'
 import Badge from './Badge'
 
 // ============================================================
-//  Celebración al conseguir un logro o subir de rango
+//  Celebraciones
 // ============================================================
-// El color de todo (rayos, partículas, brillo) es el de la categoría del
-// logro; los especiales y las subidas de rango, dorados.
+// - Logro: cada categoría tiene su propia animación y su color.
+//     Constancia → fuego y brasas que suben · Fuerza → impacto y temblor
+//     Seguimiento → escáner de datos · Objetivo → diana que se cierra
+//     Compromiso → magia y estrellas · Fidelidad → columnas de luz
+//     Especiales → lluvia de oro
+// - Rango: evolución de Zeus (tiembla, se vuelve blanco, parpadea entre el
+//   traje viejo y el nuevo, resplandor y aparece el nuevo).
 
+type Rango = (typeof RANGOS)[number]
 export type Celebracion =
   | { kind: 'logro'; logro: LogroState }
-  | { kind: 'rango'; rango: (typeof RANGOS)[number] }
-  | { kind: 'resumen'; n: number; rango: (typeof RANGOS)[number] }
+  | { kind: 'rango'; rango: Rango; from?: Rango }
+  | { kind: 'resumen'; n: number; rango: Rango }
 
 const GOLD = { color: '#F5C542', color2: '#B7791F' }
+const ENTRANCE: Record<LogroCat, string> = {
+  constancia: 'fx-rise 1s .2s cubic-bezier(.2,.9,.3,1.1) both',
+  fuerza: 'fx-slam .7s .25s cubic-bezier(.3,1.4,.4,1) both',
+  seguimiento: 'fx-wipe 1s .4s cubic-bezier(.4,0,.2,1) both',
+  objetivo: 'fx-zoom .9s .7s cubic-bezier(.2,.9,.3,1.15) both',
+  compromiso: 'fx-spin 1.2s .2s cubic-bezier(.2,.8,.2,1) both',
+  fidelidad: 'fx-descend 1s .45s cubic-bezier(.2,.9,.3,1.1) both',
+  especial: 'lu-badge .9s .15s cubic-bezier(.2,.9,.3,1.2) both',
+}
 
 export default function LogroUnlock({ item, remaining, onNext }: { item: Celebracion; remaining: number; onNext: () => void }) {
-  const gold = item.kind !== 'logro' || item.logro.cat === 'especial'
-  const c = item.kind === 'logro' && !gold ? CATS[item.logro.cat] : GOLD
-  const parts = useMemo(() => Array.from({ length: 34 }, (_, i) => {
-    const t = (i / 34) * Math.PI * 2 + (i % 3) * 0.2
-    const d = 140 + (i % 5) * 40
-    return { dx: Math.cos(t) * d, dy: Math.sin(t) * d - 40, rot: (i * 47) % 360, w: 6 + (i % 3) * 3, delay: 0.25 + (i % 6) * 0.04, shape: i % 3 }
-  }), [])
+  if (item.kind === 'rango') return <Evolucion key={item.rango.id + (item.from?.id ?? '')} item={item} remaining={remaining} onNext={onNext} />
+  return <LogroFx key={item.kind === 'logro' ? item.logro.id : 'resumen'} item={item} remaining={remaining} onNext={onNext} />
+}
 
-  const kicker = item.kind === 'rango' ? '¡NUEVO RANGO!' : item.kind === 'resumen' ? 'TUS LOGROS' : gold ? 'LOGRO SECRETO' : `LOGRO · ${CATS[item.logro.cat].label.toUpperCase()}`
-  const title = item.kind === 'logro' ? item.logro.title : item.kind === 'rango' ? item.rango.name : `¡Ya tienes ${item.n} ${item.n === 1 ? 'logro' : 'logros'}!`
-  const desc = item.kind === 'logro' ? item.logro.desc : item.kind === 'rango' ? item.rango.lema : `Eres ${item.rango.name}. Sigue sumando para que Zeus suba de rango contigo.`
+function rand(i: number, s = 1) { const x = Math.sin(i * 12.9898 + s * 78.233) * 43758.5453; return x - Math.floor(x) }
+
+function LogroFx({ item, remaining, onNext }: { item: Exclude<Celebracion, { kind: 'rango' }>; remaining: number; onNext: () => void }) {
+  const cat: LogroCat = item.kind === 'logro' ? item.logro.cat : 'especial'
+  const gold = cat === 'especial'
+  const c = gold ? GOLD : CATS[cat]
+
+  const kicker = item.kind === 'resumen' ? 'TUS LOGROS' : gold ? 'LOGRO SECRETO' : `LOGRO · ${CATS[cat].label.toUpperCase()}`
+  const title = item.kind === 'logro' ? item.logro.title : `¡Ya tienes ${item.n} ${item.n === 1 ? 'logro' : 'logros'}!`
+  const desc = item.kind === 'logro' ? item.logro.desc : `Eres ${item.rango.name}. Sigue sumando para que Zeus evolucione contigo.`
 
   return (
-    <div onClick={onNext} role="dialog" aria-label={title} style={{ position: 'fixed', inset: 0, zIndex: 900, background: 'radial-gradient(circle at 50% 38%, rgba(20,20,20,.94), rgba(0,0,0,.97))', animation: 'lu-bg .3s ease-out both', overflow: 'hidden', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 'env(safe-area-inset-top) 24px env(safe-area-inset-bottom)', fontFamily: 'Montserrat, system-ui, sans-serif', color: '#F5F5F5' }}>
-      {/* destello */}
-      <div style={{ position: 'absolute', inset: 0, background: c.color, animation: 'lu-flash .7s ease-out both', pointerEvents: 'none' }} />
-      {/* rayos girando */}
-      <div style={{ position: 'absolute', left: '50%', top: '38%', width: 900, height: 900, animation: 'lu-rays 18s linear infinite', pointerEvents: 'none', background: `repeating-conic-gradient(from 0deg, ${c.color}33 0deg 8deg, transparent 8deg 22deg)`, maskImage: 'radial-gradient(circle, #000 0%, #000 30%, transparent 62%)', WebkitMaskImage: 'radial-gradient(circle, #000 0%, #000 30%, transparent 62%)', transform: 'translate(-50%,-50%)' }} />
-      {/* ondas */}
-      {[0, 0.25, 0.5].map((d) => <div key={d} style={{ position: 'absolute', left: '50%', top: '38%', width: 220, height: 220, borderRadius: '50%', border: `3px solid ${c.color}`, animation: `lu-ring 1.4s ${0.2 + d}s ease-out both`, pointerEvents: 'none' }} />)}
-      {/* partículas */}
-      <div style={{ position: 'absolute', left: '50%', top: '38%', pointerEvents: 'none' }}>
-        {parts.map((p, i) => (
-          <span key={i} style={{ position: 'absolute', width: p.w, height: p.shape === 2 ? p.w * 2.2 : p.w, borderRadius: p.shape === 0 ? '50%' : 2, background: i % 2 ? c.color : c.color2, ['--dx' as string]: `${p.dx}px`, ['--dy' as string]: `${p.dy}px`, ['--rot' as string]: `${p.rot}deg`, animation: `lu-part 1.3s ${p.delay}s cubic-bezier(.2,.7,.3,1) both` } as React.CSSProperties} />
-        ))}
-      </div>
-
-      <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', maxWidth: 360, marginTop: '-6vh' }}>
-        <div style={{ ['--c' as string]: c.color, animation: 'lu-badge .9s .15s cubic-bezier(.2,.9,.3,1.2) both, lu-glow 2.4s 1.1s ease-in-out infinite' } as React.CSSProperties}>
-          {item.kind === 'logro' ? (
-            <Badge l={item.logro} size={170} />
-          ) : (
-            <Zeus rango={item.rango.id} expresion={item.kind === 'rango' ? 'motivado' : 'feliz'} pose={item.kind === 'rango' ? 'victoria' : 'flexion'} size={190} />
-          )}
+    <div onClick={onNext} role="dialog" aria-label={title} style={{ position: 'fixed', inset: 0, zIndex: 900, background: 'radial-gradient(circle at 50% 38%, rgba(20,20,20,.94), rgba(0,0,0,.97))', animation: 'lu-bg .3s ease-out both', overflow: 'hidden', cursor: 'pointer', fontFamily: 'Montserrat, system-ui, sans-serif', color: '#F5F5F5' }}>
+      <div style={{ position: 'absolute', inset: 0, animation: cat === 'fuerza' ? 'fx-shake .55s .48s ease-out both' : undefined }}>
+        <Fx cat={cat} c={c} />
+        <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 'env(safe-area-inset-top) 24px env(safe-area-inset-bottom)' }}>
+          <div style={{ position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', maxWidth: 360, marginTop: '-6vh' }}>
+            <div style={{ ['--c' as string]: c.color, animation: 'lu-glow 2.4s 1.4s ease-in-out infinite' } as React.CSSProperties}>
+              <div style={{ animation: ENTRANCE[cat] }}>
+                {item.kind === 'logro' ? <Badge l={item.logro} size={176} /> : <Zeus rango={item.rango.id} expresion="feliz" pose="flexion" size={190} />}
+              </div>
+            </div>
+            <div style={{ marginTop: 22, fontSize: 12, fontWeight: 800, letterSpacing: 3, ...(gold ? { animation: 'lu-up .5s .75s ease-out both, lu-shine 2.5s 1.2s linear infinite', backgroundImage: 'linear-gradient(90deg,#B7791F,#FFF3C4,#F5C542,#B7791F)', backgroundSize: '200% 100%', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' } : { animation: 'lu-up .5s .75s ease-out both', color: c.color }) }}>{kicker}</div>
+            <div style={{ marginTop: 8, fontSize: 30, fontWeight: 900, letterSpacing: -0.5, lineHeight: 1.1, animation: 'lu-up .5s .9s ease-out both', textShadow: `0 0 24px ${c.color}66` }}>{title}</div>
+            <div style={{ marginTop: 10, fontSize: 14.5, lineHeight: 1.45, color: 'rgba(245,245,245,.72)', animation: 'lu-up .5s 1.05s ease-out both' }}>{desc}</div>
+          </div>
         </div>
-        <div style={{ marginTop: 22, fontSize: 12, fontWeight: 800, letterSpacing: 3, ...(gold ? { animation: 'lu-up .5s .55s ease-out both, lu-shine 2.5s 1s linear infinite', backgroundImage: 'linear-gradient(90deg,#B7791F,#FFF3C4,#F5C542,#B7791F)', backgroundSize: '200% 100%', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent' } : { animation: 'lu-up .5s .55s ease-out both', color: c.color }) }}>{kicker}</div>
-        <div style={{ marginTop: 8, fontSize: 30, fontWeight: 900, letterSpacing: -0.5, lineHeight: 1.1, animation: 'lu-up .5s .7s ease-out both', textShadow: `0 0 24px ${c.color}66` }}>{title}</div>
-        <div style={{ marginTop: 10, fontSize: 14.5, lineHeight: 1.45, color: 'rgba(245,245,245,.72)', animation: 'lu-up .5s .85s ease-out both' }}>{desc}</div>
-        {item.kind === 'logro' && <div style={{ marginTop: 14, fontSize: 13, fontWeight: 800, color: c.color, animation: 'lu-up .5s 1s ease-out both' }}>+100 XP</div>}
+        {item.kind === 'logro' && (
+          <div style={{ position: 'absolute', right: -14, bottom: -40, animation: 'lu-zeus .8s 1.1s cubic-bezier(.2,.9,.3,1.2) both', pointerEvents: 'none' }}>
+            <Zeus expresion={gold ? 'sorprendido' : cat === 'fuerza' ? 'motivado' : 'feliz'} pose="flexion" size={150} />
+          </div>
+        )}
       </div>
-
-      {/* Zeus asomando (en los logros) */}
-      {item.kind === 'logro' && (
-        <div style={{ position: 'absolute', right: -14, bottom: -40, animation: 'lu-zeus .8s .9s cubic-bezier(.2,.9,.3,1.2) both', pointerEvents: 'none' }}>
-          <Zeus expresion={gold ? 'sorprendido' : 'feliz'} pose="flexion" size={150} />
-        </div>
-      )}
-      <div style={{ position: 'absolute', bottom: 'calc(26px + env(safe-area-inset-bottom))', left: 0, right: 0, textAlign: 'center', fontSize: 12, color: 'rgba(245,245,245,.45)', animation: 'lu-up .5s 1.3s ease-out both' }}>
+      <div style={{ position: 'absolute', bottom: 'calc(26px + env(safe-area-inset-bottom))', left: 0, right: 0, textAlign: 'center', fontSize: 12, color: 'rgba(245,245,245,.45)', animation: 'lu-up .5s 1.5s ease-out both' }}>
         {remaining > 0 ? `Toca para ver el siguiente (${remaining} más)` : 'Toca para continuar'}
       </div>
+    </div>
+  )
+}
+
+/** Fondo animado de cada categoría. */
+function Fx({ cat, c }: { cat: LogroCat; c: { color: string; color2: string } }) {
+  const N = 36
+  const pts = useMemo(() => Array.from({ length: N }, (_, i) => ({ a: rand(i, 1), b: rand(i, 2), d: rand(i, 3) })), [])
+  const center: React.CSSProperties = { position: 'absolute', left: '50%', top: '38%' }
+  const flash = <div style={{ position: 'absolute', inset: 0, background: c.color, animation: `lu-flash .7s ${cat === 'fuerza' ? '.45s' : '0s'} ease-out both`, pointerEvents: 'none' }} />
+
+  if (cat === 'constancia') return (
+    <>
+      <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: '55%', background: `radial-gradient(ellipse at 50% 100%, ${c.color}aa, ${c.color2}55 35%, transparent 70%)`, animation: 'fx-fireglow 1.6s ease-in-out infinite' }} />
+      {pts.map((p, i) => <span key={i} style={{ position: 'absolute', bottom: -10, left: `${p.a * 100}%`, width: 4 + p.b * 7, height: 4 + p.b * 7, borderRadius: '50%', background: i % 3 ? c.color : '#FFD54F', boxShadow: `0 0 10px ${c.color}`, ['--dx' as string]: `${(p.d - 0.5) * 120}px`, animation: `fx-ember ${2.2 + p.d * 2}s ${p.b * 2.5}s ease-out infinite` } as React.CSSProperties} />)}
+      {flash}
+    </>
+  )
+  if (cat === 'fuerza') return (
+    <>
+      {flash}
+      <div style={center}>
+        {Array.from({ length: 12 }, (_, i) => <span key={i} style={{ position: 'absolute', left: 0, top: -2, width: '70vmax', height: 4, transformOrigin: '0 50%', background: `linear-gradient(90deg, ${c.color}, transparent)`, ['--r' as string]: `${i * 30 + (i % 2) * 11}deg`, animation: `fx-crack .5s .5s cubic-bezier(.2,.8,.2,1) both` } as React.CSSProperties} />)}
+      </div>
+      {[0, 0.12, 0.26].map((d) => <div key={d} style={{ ...center, width: 220, height: 220, borderRadius: '50%', border: `6px solid ${c.color}`, transform: 'translate(-50%,-50%)', animation: `lu-ring .9s ${0.5 + d}s ease-out both` }} />)}
+    </>
+  )
+  if (cat === 'seguimiento') return (
+    <>
+      <div style={{ position: 'absolute', inset: 0, backgroundImage: `linear-gradient(${c.color}33 1px, transparent 1px), linear-gradient(90deg, ${c.color}33 1px, transparent 1px)`, backgroundSize: '32px 32px', animation: 'fx-grid .6s ease-out both', maskImage: 'radial-gradient(circle at 50% 38%, #000 0%, transparent 70%)', WebkitMaskImage: 'radial-gradient(circle at 50% 38%, #000 0%, transparent 70%)' }} />
+      <div style={{ position: 'absolute', left: 0, right: 0, height: 3, background: c.color, boxShadow: `0 0 24px 6px ${c.color}`, animation: 'fx-scan 1.6s .2s ease-in-out both' }} />
+      {[0, 0.4, 0.8].map((d) => <div key={d} style={{ ...center, width: 220, height: 220, borderRadius: '50%', border: `2px solid ${c.color}`, transform: 'translate(-50%,-50%)', animation: `lu-ring 2s ${1 + d}s ease-out infinite` }} />)}
+      {pts.slice(0, 14).map((p, i) => <span key={i} style={{ position: 'absolute', left: `${8 + p.a * 84}%`, bottom: 0, width: 6, height: `${10 + p.b * 30}%`, background: `linear-gradient(${c.color}88, transparent)`, opacity: 0.35, transformOrigin: 'bottom', animation: `fx-beam .8s ${0.3 + p.d * 0.8}s ease-out both` }} />)}
+    </>
+  )
+  if (cat === 'objetivo') return (
+    <>
+      {[0, 0.15, 0.3, 0.45].map((d) => <div key={d} style={{ ...center, width: 260, height: 260, borderRadius: '50%', border: `4px solid ${c.color}`, animation: `fx-converge .9s ${d}s cubic-bezier(.5,0,.8,.5) both` }} />)}
+      <div style={{ ...center, width: 0, height: 0 }}>
+        <div style={{ position: 'absolute', left: -150, top: -150, width: 300, height: 300, animation: 'fx-cross .5s .8s ease-out both' }}>
+          <div style={{ position: 'absolute', left: '50%', top: 0, bottom: 0, width: 2, marginLeft: -1, background: `linear-gradient(${c.color}, transparent 40%, transparent 60%, ${c.color})` }} />
+          <div style={{ position: 'absolute', top: '50%', left: 0, right: 0, height: 2, marginTop: -1, background: `linear-gradient(90deg, ${c.color}, transparent 40%, transparent 60%, ${c.color})` }} />
+        </div>
+      </div>
+      {[0, 0.3].map((d) => <div key={d} style={{ ...center, width: 220, height: 220, borderRadius: '50%', border: `3px solid ${c.color}`, transform: 'translate(-50%,-50%)', animation: `lu-ring 1.1s ${1.4 + d}s ease-out both` }} />)}
+      <div style={{ position: 'absolute', inset: 0, background: c.color, animation: 'lu-flash .6s 1.2s ease-out both', pointerEvents: 'none' }} />
+    </>
+  )
+  if (cat === 'compromiso') return (
+    <>
+      <div style={{ ...center, width: 0, height: 0, animation: 'fx-orbit 6s linear infinite' }}>
+        {Array.from({ length: 10 }, (_, i) => { const t = (i / 10) * Math.PI * 2; return <span key={i} style={{ position: 'absolute', left: Math.cos(t) * 140 - 6, top: Math.sin(t) * 140 - 6, width: 12, height: 12, background: i % 2 ? c.color : '#fff', clipPath: 'polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%)', animation: `fx-twinkle 1.4s ${i * 0.14}s ease-in-out infinite` }} /> })}
+      </div>
+      {pts.map((p, i) => <span key={i} style={{ position: 'absolute', left: `${p.a * 100}%`, top: `${p.b * 100}%`, width: 6 + p.d * 8, height: 6 + p.d * 8, background: i % 3 ? c.color : '#E9D5FF', clipPath: 'polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%)', animation: `fx-twinkle ${1.2 + p.d * 1.6}s ${p.b * 2}s ease-in-out infinite` }} />)}
+      <div style={{ ...center, width: 320, height: 320, transform: 'translate(-50%,-50%)', borderRadius: '50%', background: `radial-gradient(circle, ${c.color}55, transparent 65%)`, animation: 'fx-fireglow 2s ease-in-out infinite' }} />
+      {flash}
+    </>
+  )
+  if (cat === 'fidelidad') return (
+    <>
+      {[-150, -75, 0, 75, 150].map((x, i) => <div key={x} style={{ position: 'absolute', top: 0, left: `calc(50% + ${x}px - ${i === 2 ? 50 : 22}px)`, width: i === 2 ? 100 : 44, height: '75%', background: `linear-gradient(${i === 2 ? '#fff' : c.color}${i === 2 ? 'cc' : '88'}, transparent)`, transformOrigin: 'top', filter: 'blur(6px)', animation: `fx-beam .9s ${0.1 + Math.abs(x) / 600}s ease-out both` }} />)}
+      {pts.slice(0, 20).map((p, i) => <span key={i} style={{ position: 'absolute', left: `${30 + p.a * 40}%`, top: `${p.b * 60}%`, width: 3, height: 3, borderRadius: '50%', background: '#fff', boxShadow: `0 0 8px ${c.color}`, animation: `fx-twinkle ${1.5 + p.d}s ${p.d * 2}s ease-in-out infinite` }} />)}
+      {flash}
+    </>
+  )
+  // especial: oro
+  return (
+    <>
+      {flash}
+      <div style={{ ...center, width: 900, height: 900, animation: 'lu-rays 18s linear infinite', background: `repeating-conic-gradient(from 0deg, ${c.color}40 0deg 8deg, transparent 8deg 22deg)`, maskImage: 'radial-gradient(circle, #000 0%, #000 30%, transparent 62%)', WebkitMaskImage: 'radial-gradient(circle, #000 0%, #000 30%, transparent 62%)', transform: 'translate(-50%,-50%)' }} />
+      {[0, 0.25, 0.5].map((d) => <div key={d} style={{ ...center, width: 220, height: 220, borderRadius: '50%', border: `3px solid ${c.color}`, transform: 'translate(-50%,-50%)', animation: `lu-ring 1.4s ${0.2 + d}s ease-out both` }} />)}
+      {pts.map((p, i) => <span key={i} style={{ position: 'absolute', top: 0, left: `${p.a * 100}%`, width: 14, height: 14, borderRadius: '50%', background: 'radial-gradient(circle at 35% 35%, #FFF3C4, #F5C542 50%, #B7791F)', border: '1px solid #8a5a00', ['--dx' as string]: `${(p.d - 0.5) * 80}px`, animation: `fx-coin ${2.4 + p.b * 1.6}s ${0.3 + p.d * 1.8}s linear infinite` } as React.CSSProperties} />)}
+    </>
+  )
+}
+
+// ---------- Evolución de Zeus (diseño "Animación de rangos") ----------
+const RANK_STYLE: Record<string, { accent: string; glow: string; roman: string; unlock: string }> = {
+  mortal: { accent: '#A8A49E', glow: 'rgba(168,164,158,0.2)', roman: 'I', unlock: 'tu primer Zeus.' },
+  espartano: { accent: '#D9A24E', glow: 'rgba(217,162,78,0.35)', roman: 'II', unlock: 'casco y lanza espartanos.' },
+  heroe: { accent: '#FF5A4F', glow: 'rgba(225,6,0,0.35)', roman: 'III', unlock: 'capa roja y rayos.' },
+  semidios: { accent: '#FF2B2B', glow: 'rgba(255,43,43,0.4)', roman: 'IV', unlock: 'rayos y musculatura de mármol.' },
+  titan: { accent: '#E8B04A', glow: 'rgba(232,176,74,0.4)', roman: 'V', unlock: 'armadura de obsidiana y oro.' },
+  olimpico: { accent: '#FFD45C', glow: 'rgba(255,212,92,0.5)', roman: 'VI', unlock: 'corona de rayos, armadura dorada y aura divina.' },
+}
+const SPARKS: [string, number, number, number][] = [['14%', 30, 6, 0], ['28%', 10, 4, 0.4], ['42%', 40, 7, 0.8], ['56%', 20, 5, 0.2], ['68%', 46, 6, 0.65], ['80%', 56, 5, 0.5], ['22%', 70, 5, 1], ['74%', 14, 4, 0.9]]
+
+function Evolucion({ item, remaining, onNext }: { item: { rango: Rango; from?: Rango }; remaining: number; onNext: () => void }) {
+  const to = item.rango
+  const from = item.from ?? RANGOS[Math.max(0, RANGOS.findIndex((r) => r.id === to.id) - 1)]
+  const st = RANK_STYLE[to.id]
+  const [run, setRun] = useState(0) // para "ver otra vez"
+  const W = 300, H = 353
+  return (
+    <div role="dialog" aria-label={`Zeus asciende a ${to.name}`} className="ev2-dim" key={run} style={{ position: 'fixed', inset: 0, zIndex: 900, background: 'rgba(11,11,12,0.95)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 12, padding: 'calc(24px + env(safe-area-inset-top)) 28px calc(24px + env(safe-area-inset-bottom))', boxSizing: 'border-box', textAlign: 'center', overflow: 'hidden', fontFamily: 'Montserrat, system-ui, sans-serif', color: '#F4F2EE' }}>
+      <div style={{ display: 'grid', placeItems: 'center', height: 24 }}>
+        <span className="ev2-pre" style={{ gridArea: '1 / 1', fontSize: 16, fontWeight: 700 }}>¿Qué? ¡Zeus está ascendiendo!</span>
+        <span className="ev2-post" style={{ gridArea: '1 / 1', fontSize: 14, letterSpacing: 4, fontWeight: 700, color: '#FF5A4F', textTransform: 'uppercase' }}>¡Has ascendido!</span>
+      </div>
+      <div style={{ position: 'relative', width: W, height: H, flex: 'none', maxWidth: '100%' }}>
+        <div className="ev2-burst" style={{ position: 'absolute', left: -60, top: -40, width: 420, height: 420 }}>
+          <div className="ev2-spin" style={{ width: '100%', height: '100%', borderRadius: '50%', background: `repeating-conic-gradient(${st.accent} 0deg 6deg, transparent 6deg 20deg)`, opacity: 0.35 }} />
+        </div>
+        <div className="ev2-sparks" style={{ position: 'absolute', inset: 0 }}>
+          {SPARKS.map(([l, b, sz, d], i) => <span key={i} className="ev2-spark" style={{ position: 'absolute', left: l, bottom: b, width: sz, height: sz, borderRadius: '50%', background: '#fff', boxShadow: '0 0 10px #fff', animationDelay: `${d}s` }} />)}
+        </div>
+        <div className="ev2-sil" style={{ position: 'absolute', inset: 0 }}>
+          <div className="ev2-old" style={{ position: 'absolute', inset: 0, display: 'flex', justifyContent: 'center' }}><Zeus rango={from.id} expresion="sorprendido" pose="reposo" size={W} /></div>
+          <div className="ev2-new" style={{ position: 'absolute', inset: 0, display: 'flex', justifyContent: 'center' }}><Zeus rango={to.id} expresion="sorprendido" pose="reposo" size={W} /></div>
+        </div>
+        <div className="ev2-final" style={{ position: 'absolute', inset: 0, display: 'flex', justifyContent: 'center' }}><Zeus rango={to.id} expresion="feliz" pose="victoria" brillo size={W} /></div>
+      </div>
+      <div className="ev2-post" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, width: '100%', maxWidth: 340 }}>
+        <span style={{ fontSize: 11, letterSpacing: 3, fontWeight: 700, color: '#A8A49E', textTransform: 'uppercase' }}>Rango {st.roman} de VI</span>
+        <span style={{ fontFamily: "'Cinzel', Georgia, serif", fontWeight: 900, fontSize: 42, lineHeight: 1.1, letterSpacing: 2, color: st.accent, textTransform: 'uppercase', textShadow: `0 0 22px ${st.glow}` }}>{to.name}</span>
+        <p style={{ margin: 0, fontSize: 15.5, lineHeight: 1.5, color: '#B4B0AA' }}>Zeus ha pasado de {from.name} a {to.name} y estrena {st.unlock}</p>
+        <button onClick={onNext} style={{ width: '100%', height: 54, marginTop: 4, borderRadius: 16, border: 'none', background: '#E10600', color: '#fff', fontFamily: 'inherit', fontSize: 16, fontWeight: 800, cursor: 'pointer' }}>{remaining > 0 ? `Continuar (${remaining} más)` : 'Continuar'}</button>
+        <button onClick={() => setRun((r) => r + 1)} style={{ height: 40, padding: '0 16px', border: 'none', background: 'transparent', color: '#A8A49E', fontFamily: 'inherit', fontSize: 13, textDecoration: 'underline', cursor: 'pointer' }}>Ver la evolución otra vez</button>
+      </div>
+      <div className="ev2-flash" style={{ position: 'absolute', inset: 0, background: '#fff' }} />
     </div>
   )
 }

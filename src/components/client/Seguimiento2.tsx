@@ -5,7 +5,8 @@ import type { MetricAction } from '../../lib/events'
 import { supabase } from '../../lib/supabase'
 import { fullDate, perimeterRows, perimeterSeries, weightSeries } from '../../lib/metrics'
 import { compositionSeries } from '../../lib/composition'
-import { fatMsg, goalOf, perimMsg, photosMsg, stepsMsg, weightMsg, type ZeusMsg } from '../../lib/zeusAnalisis'
+import { COMP_KEYS, compMsg, fatMsg, goalOf, perimFieldMsg, perimMsg, photosMsg, stepsMsg, weightMsg, type CompKey, type Goal, type ZeusMsg } from '../../lib/zeusAnalisis'
+import type { CompositionPoint } from '../../lib/composition'
 import Zeus, { ZeusBubble } from '../zeus/Zeus'
 import { rangoLocal } from '../../lib/logros'
 import MetricChart from '../MetricChart'
@@ -161,7 +162,7 @@ export default function Seguimiento2({ profile, initialAction, onConsumed }: { p
           <Detalle
             metric={open} onClose={() => setOpen(null)}
             msg={open === 'peso' ? wMsg : open === 'pasos' ? sMsg : open === 'perimetros' ? pMsg : open === 'composicion' ? cMsg : phMsg}
-            weights={weights} steps={steps} perims={perims} fat={fat} profile={profile} lastW={lastW} photoPick={photoPick}
+            weights={weights} steps={steps} perims={perims} fat={fat} comp={comp} goal={goal} profile={profile} lastW={lastW} photoPick={photoPick}
             onAdd={() => setModal(open === 'peso' ? 'weight' : open === 'pasos' ? 'steps' : 'perim')}
             onEditW={setEditW} onEditS={setEditS} onEditP={setEditP}
             onDeleted={refresh}
@@ -180,12 +181,21 @@ export default function Seguimiento2({ profile, initialAction, onConsumed }: { p
 }
 
 // ---------- Análisis de una métrica ----------
-function Detalle({ metric, msg, onClose, weights, steps, perims, fat, profile, lastW, photoPick, onAdd, onEditW, onEditS, onEditP, onDeleted }: {
+function Detalle({ metric, msg: baseMsg, onClose, weights, steps, perims, fat, comp, goal, profile, lastW, photoPick, onAdd, onEditW, onEditS, onEditP, onDeleted }: {
   metric: Metric; msg: ZeusMsg; onClose: () => void
-  weights: WeightLog[]; steps: StepLog[]; perims: PerimeterLog[]; fat: { date: string; value: number }[]; profile: Profile; lastW: number | null; photoPick: number
+  weights: WeightLog[]; steps: StepLog[]; perims: PerimeterLog[]; fat: { date: string; value: number }[]; comp: CompositionPoint[]; goal: Goal; profile: Profile; lastW: number | null; photoPick: number
   onAdd: () => void; onEditW: (w: WeightLog) => void; onEditS: (s: StepLog) => void; onEditP: (p: PerimeterLog) => void; onDeleted: () => Promise<void>
 }) {
   const [field, setField] = useState('cintura')
+  const [compKey, setCompKey] = useState<CompKey>('fatPct')
+  const h = profile.height_cm ? Number(profile.height_cm) / 100 : null
+  const compSeries: { date: string; value: number }[] =
+    compKey === 'imc' ? (h ? weights.map((w) => ({ date: w.log_date, value: Math.round((Number(w.weight) / (h * h)) * 10) / 10 })) : [])
+    : compKey === 'whtr' ? (h ? perims.filter((x) => x.cintura != null).map((x) => ({ date: x.log_date, value: Math.round((Number(x.cintura) / (h * 100)) * 100) / 100 })) : [])
+    : comp.map((c) => ({ date: c.date, value: Math.round(c[compKey] * 10) / 10 }))
+  const compOpt = COMP_KEYS.find((k) => k.key === compKey)!
+  // Zeus comenta la zona o el análisis que tengas seleccionado.
+  const msg = metric === 'perimetros' ? perimFieldMsg(perims, field, goal) : metric === 'composicion' ? compMsg(compKey, compSeries, goal) : baseMsg
   const color = COLORS[metric]
   const title = { peso: 'Peso corporal', pasos: 'Pasos diarios', perimetros: 'Perímetros', composicion: 'Composición corporal', fotos: 'Fotos de progreso' }[metric]
   const del = async (f: () => Promise<void>, q: string) => { if (!confirm(q)) return; try { await f(); await onDeleted() } catch { alert('No se pudo eliminar.') } }
@@ -213,7 +223,7 @@ function Detalle({ metric, msg, onClose, weights, steps, perims, fat, profile, l
         </div>
 
         {/* Zeus analiza */}
-        <div className="pn-in" style={{ display: 'flex', alignItems: 'flex-end', gap: 6, marginTop: 2 }}>
+        <div key={metric + field + compKey} className="pn-in" style={{ display: 'flex', alignItems: 'flex-end', gap: 6, marginTop: 2 }}>
           <div className="zeus-pop" style={{ flex: 'none' }}><div className="zeus-float"><Zeus expresion={msg.expresion} pose={msg.pose} rango={rangoLocal(profile.id)} size={112} /></div></div>
           <div className="bubble-in" style={{ flex: 1, marginBottom: 22, animationDelay: '.3s' }}><ZeusBubble>{msg.text}</ZeusBubble></div>
         </div>
@@ -263,10 +273,22 @@ function Detalle({ metric, msg, onClose, weights, steps, perims, fat, profile, l
         )}
         {metric === 'composicion' && (
           <>
-            <div className="pn-in" style={{ animationDelay: '80ms', ...card, padding: 14, marginTop: 6 }}>
-              {fat.length > 1 ? <MetricChart points={fat} color={color} unit="%" height={170} /> : <Empty text="La tendencia aparece con dos mediciones de perímetros." />}
+            <div className="pn-in" style={{ animationDelay: '80ms', display: 'flex', gap: 6, overflowX: 'auto', margin: '6px 0 10px', paddingBottom: 2 }}>
+              {COMP_KEYS.map((k) => (
+                <button key={k.key} onClick={() => setCompKey(k.key)} style={{ flex: 'none', background: compKey === k.key ? color : colors.surface2, color: compKey === k.key ? '#160a2a' : mut(0.65), border: 'none', borderRadius: 999, padding: '7px 12px', fontFamily: 'inherit', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>{k.label}</button>
+              ))}
             </div>
+            {compSeries.length > 0 && (
+              <Stats list={[
+                ['Actual', `${n1(compSeries[compSeries.length - 1].value)}${compOpt.unit ? ` ${compOpt.unit}` : ''}`],
+                ['Inicio', `${n1(compSeries[0].value)}${compOpt.unit ? ` ${compOpt.unit}` : ''}`],
+                ['Cambio', compSeries.length > 1 ? `${compSeries[compSeries.length - 1].value - compSeries[0].value > 0 ? '+' : ''}${n1(compSeries[compSeries.length - 1].value - compSeries[0].value)}` : '—'],
+              ]} />
+            )}
             <div className="pn-in" style={{ animationDelay: '120ms', ...card, padding: 14, marginTop: 10 }}>
+              {compSeries.length > 1 ? <MetricChart points={compSeries} color={color} unit={compOpt.unit} height={170} /> : <Empty text={compSeries.length ? 'La gráfica aparece con dos mediciones.' : 'Faltan datos para este análisis.'} />}
+            </div>
+            <div className="pn-in" style={{ animationDelay: '160ms', ...card, padding: 14, marginTop: 10 }}>
               <Composicion sex={profile.sex} heightCm={profile.height_cm} weight={lastW} perim={perims[perims.length - 1] ?? null} />
             </div>
           </>

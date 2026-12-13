@@ -39,13 +39,23 @@ export interface Logro {
 
 export interface LogroState extends Logro { value: number; done: boolean }
 
+// Rangos y umbrales de RAYOS (diseño "Los 6 rangos de Zeus").
+// Los rayos nunca se pierden: el rango solo sube.
 export const RANGOS: { id: ZeusRango; name: string; xp: number; lema: string }[] = [
-  { id: 'mortal', name: 'Mortal', xp: 0, lema: 'Todo dios empezó siendo mortal.' },
-  { id: 'espartano', name: 'Espartano', xp: 1500, lema: 'Disciplina antes que motivación.' },
-  { id: 'heroe', name: 'Héroe', xp: 4000, lema: 'Los héroes no nacen: se entrenan.' },
-  { id: 'semidios', name: 'Semidiós', xp: 9000, lema: 'Ya no eres del todo humano.' },
-  { id: 'titan', name: 'Titán', xp: 18000, lema: 'Fuerza de otra era.' },
-  { id: 'olimpico', name: 'Olímpico', xp: 32000, lema: 'Bienvenido al Olimpo.' },
+  { id: 'mortal', name: 'Mortal', xp: 0, lema: 'Tu punto de partida. Zeus te acompaña desde el primer día.' },
+  { id: 'espartano', name: 'Espartano', xp: 300, lema: 'Casco y lanza espartanos. Ya entrenas con disciplina.' },
+  { id: 'heroe', name: 'Héroe', xp: 1000, lema: 'Capa roja y rayos a su alrededor. Tu constancia se nota.' },
+  { id: 'semidios', name: 'Semidiós', xp: 2500, lema: 'Rayos, hombros y brazos de mármol. Medio año sin fallar.' },
+  { id: 'titan', name: 'Titán', xp: 5000, lema: 'Musculatura y armadura de obsidiana y oro. Fuerza de otra era.' },
+  { id: 'olimpico', name: 'Olímpico', xp: 9000, lema: 'Dios del Olimpo: corona de rayos, armadura dorada y aura.' },
+]
+/** Cómo se ganan rayos: solo con resultados medibles, no por marcar casillas. */
+export const RAYOS_REGLAS: { pts: number; title: string; desc: string }[] = [
+  { pts: 50, title: 'Cada logro', desc: 'Cada logro que consigues con tus datos.' },
+  { pts: 40, title: 'Nuevo récord', desc: 'Cada PR real en tus series.' },
+  { pts: 30, title: 'Medio kilo', desc: 'Cada 0,5 kg hacia tu objetivo de peso.' },
+  { pts: 25, title: 'Semana a mejor', desc: 'Tu peso semanal mejora respecto a la anterior.' },
+  { pts: 30, title: 'Centímetro', desc: 'Cada cm de cintura menos (o de brazo más, si ganas peso).' },
 ]
 
 // ---------- Datos ----------
@@ -59,6 +69,7 @@ export interface LogrosData {
   events: { event_date: string; type: string; completed: boolean }[]
   weights: { log_date: string; weight: number }[]
   perimeters: number
+  perimSeries: { log_date: string; cintura: number | null; brazo: number | null }[]
   photos: number
   steps: { log_date: string; steps: number }[]
   reports: string[] // created_at
@@ -73,12 +84,12 @@ export async function loadLogrosData(p: Profile): Promise<LogrosData> {
   const count = async (table: string): Promise<number> => {
     try { const { count: c } = await supabase.from(table).select('id', { count: 'exact', head: true }).eq('client_id', id); return c ?? 0 } catch { return 0 }
   }
-  const [workouts, sets, events, weights, perimeters, photos, steps, reports, progress, lessons] = await Promise.all([
+  const [workouts, sets, events, weights, perims, photos, steps, reports, progress, lessons] = await Promise.all([
     safe<LogrosData['workouts'][number]>(() => supabase.from('workout_logs').select('id, log_date, started_at, finished_at').eq('client_id', id).not('finished_at', 'is', null).order('log_date')),
     fetchAll<LogrosData['sets'][number]>((from, to) => supabase.from('set_logs').select('workout_log_id, exercise_id, weight, reps, counts_for_progress').eq('client_id', id).eq('done', true).order('id').range(from, to)).catch(() => []),
     fetchAll<LogrosData['events'][number]>((from, to) => supabase.from('events').select('event_date, type, completed').eq('client_id', id).order('id').range(from, to)).catch(() => []),
     safe<LogrosData['weights'][number]>(() => supabase.from('weight_logs').select('log_date, weight').eq('client_id', id).order('log_date')),
-    count('perimeter_logs'),
+    safe<{ log_date: string; cintura: number | null; brazo: number | null }>(() => supabase.from('perimeter_logs').select('log_date, cintura, brazo').eq('client_id', id).order('log_date')),
     count('progress_photos'),
     safe<LogrosData['steps'][number]>(() => supabase.from('step_logs').select('log_date, steps').eq('client_id', id)),
     safe<{ created_at: string }>(() => supabase.from('form_submissions').select('created_at').eq('client_id', id).eq('form_type', 'reporte')),
@@ -100,7 +111,7 @@ export async function loadLogrosData(p: Profile): Promise<LogrosData> {
     workouts, sets, events,
     exerciseNames: new Map(exRows.map((r) => [r.id, r.name])),
     weights: weights.map((w) => ({ log_date: w.log_date, weight: Number(w.weight) })),
-    perimeters, photos, steps,
+    perimeters: perims.length, perimSeries: perims.map((x) => ({ log_date: x.log_date, cintura: x.cintura != null ? Number(x.cintura) : null, brazo: x.brazo != null ? Number(x.brazo) : null })), photos, steps,
     reports: reports.map((r) => r.created_at),
     lessonsDone: done.size,
     modulesDone,
@@ -129,6 +140,9 @@ function bestWeekStreak(weeks: Map<string, { total: number; done: number }>, ok:
 }
 
 export interface Metrics {
+  halfKg: number // medios kilos hacia el objetivo
+  goodWeeks: number // semanas en que el peso mejora respecto a la anterior
+  cmGain: number // cm de cintura menos (o de brazo más si el objetivo es ganar)
   perfectTrainingWeeksStreak: number
   workouts: number
   perfectWeeks: number
@@ -231,7 +245,22 @@ export function computeMetrics(d: LogrosData): Metrics {
   const comeback = dates.some((x, i) => i > 0 && daysBetween(dates[i - 1], x) > 14) ? 1 : 0
 
   const doneEntrenos = d.events.filter((e) => e.type === 'entreno' && e.completed).length
+  // Rayos: progreso medible del cuerpo.
+  const loseGoal = d.weights.length && d.targetWeight != null ? d.targetWeight < d.weights[0].weight : true
+  const halfKg = Math.floor(weightChange * 2)
+  // Peso de cada semana = el último registro de esa semana.
+  const wk = new Map<string, number>()
+  for (const w of d.weights) wk.set(mondayOf(w.log_date), w.weight)
+  const wkVals = Array.from(wk.entries()).sort(([a], [b]) => a.localeCompare(b)).map(([, v]) => v)
+  let goodWeeks = 0
+  for (let i = 1; i < wkVals.length; i++) { const dd = wkVals[i] - wkVals[i - 1]; if (loseGoal ? dd <= -0.1 : dd >= 0.1) goodWeeks++ }
+  const cin = d.perimSeries.filter((x) => x.cintura != null).map((x) => x.cintura!)
+  const bra = d.perimSeries.filter((x) => x.brazo != null).map((x) => x.brazo!)
+  const cmGain = Math.max(0, Math.floor(loseGoal
+    ? (cin.length > 1 ? cin[0] - Math.min(...cin) : 0)
+    : (bra.length > 1 ? Math.max(...bra) - bra[0] : 0)))
   return {
+    halfKg, goodWeeks, cmGain,
     perfectTrainingWeeksStreak: bestWeekStreak(trainW, (w) => w.done === w.total),
     workouts: Math.max(d.workouts.length, doneEntrenos),
     perfectWeeks,
@@ -422,8 +451,6 @@ export interface Progreso {
   metrics: Metrics
 }
 
-const XP_LOGRO = 100
-
 export function computeProgreso(d: LogrosData): Progreso {
   const m = computeMetrics(d)
   const base: LogroState[] = L.map((l) => { const value = Number(m[(l as Def).metric]) || 0; return { ...l, value, done: value >= l.target } })
@@ -431,7 +458,8 @@ export function computeProgreso(d: LogrosData): Progreso {
   const meta: LogroState[] = META.map((l) => ({ ...l, value: n, done: n >= l.target }))
   const logros = [...base, ...meta]
   const done = logros.filter((l) => l.done).length
-  const xp = m.workouts * 50 + m.perfectWeeks * 100 + m.prs * 30 + m.weights * 10 + m.perimeters * 10 + m.photos * 20 + m.stepDays * 5 + m.reports * 40 + m.lessonsDone * 15 + done * XP_LOGRO
+  // Rayos: solo resultados medibles (logros, récords y progreso del cuerpo), nada que se consiga con un clic.
+  const xp = done * 50 + m.prs * 40 + m.halfKg * 30 + m.goodWeeks * 25 + m.cmGain * 30
   let ri = 0
   RANGOS.forEach((r, i) => { if (xp >= r.xp) ri = i })
   const rango = RANGOS[ri], next = RANGOS[ri + 1] ?? null
@@ -467,7 +495,7 @@ export function setDemo(uid: string, on: boolean) {
 }
 export function applyDemo(p: Progreso): Progreso {
   const top = RANGOS[RANGOS.length - 1]
-  return { ...p, logros: p.logros.map((l) => ({ ...l, done: true, value: Math.max(l.value, l.target) })), done: p.logros.length, xp: Math.max(p.xp, top.xp + 4200), rango: top, next: null, pct: 1 }
+  return { ...p, logros: p.logros.map((l) => ({ ...l, done: true, value: Math.max(l.value, l.target) })), done: p.logros.length, xp: Math.max(p.xp, top.xp + 1240), rango: top, next: null, pct: 1 }
 }
 
 // ---------- Zeus elegido ----------

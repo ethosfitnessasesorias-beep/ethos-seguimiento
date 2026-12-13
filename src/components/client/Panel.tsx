@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { colors, mut } from '../../theme'
 import { listWeights, type Profile, type WeightLog } from '../../lib/db'
-import { getAdherenceStats, type AdherenceStats, type FormLink, type MetricAction } from '../../lib/events'
+import { EVENT_TYPES, getAdherenceStats, listEvents, todayStr, type AdherenceStats, type CalEvent, type EventType, type FormLink, type MetricAction } from '../../lib/events'
 import { getActiveRoutine, liftSummaries, type LiftSummary } from '../../lib/routines'
 import { hasFeature } from '../../lib/features'
 import Zeus, { ZeusBubble, ZeusTip, type ZeusExpresion, type ZeusPose } from '../zeus/Zeus'
@@ -9,7 +9,8 @@ import RegalosFidelidad from './RegalosFidelidad'
 import { applyDemo, demoOn, getSeen, loadProgreso, saveSeen, setDemo, RANGOS, type Progreso } from '../../lib/logros'
 import { useZeusRango } from '../zeus/useZeusRango'
 import LogroUnlock, { type Celebracion } from '../logros/LogroUnlock'
-import LogrosScreen, { RangoCard } from '../logros/LogrosScreen'
+import LogrosScreen from '../logros/LogrosScreen'
+import { TOTAL_LOGROS } from '../../lib/logros'
 import Hoy from './Hoy'
 
 // ============================================================
@@ -127,6 +128,20 @@ export default function Panel({ profile: p, onOpenForm, onOpenMetric, onOpenWhat
   const [demo, setDemoState] = useState(() => demoOn(p.id))
   const prog = realProg && demo ? applyDemo(realProg) : realProg
   const skin = useZeusRango(p.id)
+  // Aviso de Zeus al entrar: tareas pendientes de hoy (una vez al día, en este dispositivo).
+  const [reminder, setReminder] = useState<CalEvent[] | null>(null)
+  useEffect(() => {
+    const today = todayStr()
+    const key = `ethos.recordatorio.${p.id}`
+    let seenToday = false, tourDone = false
+    try { seenToday = localStorage.getItem(key) === today; tourDone = !!localStorage.getItem(`ethos.tour.v1.${p.id}`) } catch { /* nada */ }
+    if (seenToday || !tourDone) return
+    listEvents(p.id, today, today).then((evs) => {
+      const pend = evs.filter((e) => !e.completed)
+      if (pend.length) setReminder(pend)
+      try { localStorage.setItem(key, today) } catch { /* nada */ }
+    }).catch(() => {})
+  }, [p.id])
   const [showLogros, setShowLogros] = useState(false)
   const [queue, setQueue] = useState<Celebracion[]>([])
 
@@ -151,7 +166,7 @@ export default function Panel({ profile: p, onOpenForm, onOpenMetric, onOpenWhat
           fresh.slice(0, 5).forEach((l) => q.push({ kind: 'logro', logro: l }))
           if (fresh.length > 5) q.push({ kind: 'resumen', n: done.length, rango: pr.rango })
           const before = RANGOS.findIndex((r) => r.id === seen.rango)
-          if (RANGOS.findIndex((r) => r.id === pr.rango.id) > before) q.push({ kind: 'rango', rango: pr.rango })
+          if (RANGOS.findIndex((r) => r.id === pr.rango.id) > before) q.push({ kind: 'rango', rango: pr.rango, from: RANGOS[Math.max(0, before)] })
         }
         if (q.length) setQueue(q)
         saveSeen(p.id, { logros: done.map((l) => l.id), rango: pr.rango.id })
@@ -178,6 +193,7 @@ export default function Panel({ profile: p, onOpenForm, onOpenMetric, onOpenWhat
   }, [p.id, showLifts])
 
   const z = zeusLine(stats, name)
+  const topLift = showLifts && lifts && lifts.length ? lifts[0] : null
   const tip = TIPS[Math.floor(Date.now() / 86400000) % TIPS.length]
   const lastW = weights && weights.length ? weights[weights.length - 1].weight : p.current_weight
   const firstW = weights && weights.length ? weights[0].weight : null
@@ -194,30 +210,15 @@ export default function Panel({ profile: p, onOpenForm, onOpenMetric, onOpenWhat
         <div style={{ fontSize: 12.5, color: mut(0.5), marginTop: 2 }}>{dateCap}</div>
       </div>
 
-      {/* Zeus */}
-      <div className={appear(1).className} style={{ ...appear(1).style, ...card, marginTop: 14, position: 'relative', overflow: 'hidden', border: '1px solid rgba(225,6,0,0.55)', boxShadow: '0 0 28px rgba(225,6,0,0.18)', minHeight: 196 }}>
-        <div style={{ position: 'absolute', left: -46, top: 8, width: 230, height: 230, borderRadius: '50%', background: 'radial-gradient(circle, rgba(225,6,0,0.22) 0%, rgba(225,6,0,0.06) 55%, transparent 70%)' }} />
-        <div style={{ position: 'absolute', left: 4, bottom: -8 }}>
-          <div className="zeus-pop"><div className="zeus-float"><Zeus expresion={z.expresion} pose={z.pose} rango={skin} size={skin === 'olimpico' ? 168 : 150} /></div></div>
-        </div>
-        <div style={{ marginLeft: 150, padding: '16px 14px 14px 4px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minHeight: 196, gap: 12 }}>
-          <div className="bubble-in" style={{ animationDelay: '.45s' }}><ZeusBubble>{z.text}</ZeusBubble></div>
-          <div style={{ textAlign: 'right' }}>
-            <div style={{ ...label, fontSize: 10 }}>ESTA SEMANA</div>
-            <div style={{ fontSize: 30, fontWeight: 800, color: '#FF5A4E', lineHeight: 1.05, letterSpacing: -0.5 }}>
-              {stats ? <><CountUp value={stats.weekCompleted} /><span style={{ fontSize: 17, color: mut(0.45) }}> / {stats.weekTotal}</span></> : '—'}
-            </div>
-            <div style={{ fontSize: 10.5, color: mut(0.45), marginTop: 1 }}>tareas hechas</div>
-          </div>
-        </div>
+      {/* Zeus: franja compacta */}
+      <div className={appear(1).className} style={{ ...appear(1).style, ...card, marginTop: 12, position: 'relative', overflow: 'hidden', border: '1px solid rgba(225,6,0,0.45)', display: 'flex', alignItems: 'flex-end', gap: 6, padding: '10px 12px 0 2px', background: 'radial-gradient(circle at 12% 90%, rgba(225,6,0,0.2), transparent 55%), #111' }}>
+        <div className="zeus-pop" style={{ flex: 'none', marginBottom: -6 }}><div className="zeus-float"><Zeus expresion={z.expresion} pose={z.pose} rango={skin} size={skin === 'olimpico' ? 84 : 72} /></div></div>
+        <div className="bubble-in" style={{ flex: 1, minWidth: 0, paddingBottom: 12, animationDelay: '.35s' }}><ZeusBubble style={{ fontSize: 12.5, padding: '9px 12px' }}>{z.text}</ZeusBubble></div>
       </div>
-
-      {/* rango y logros */}
-      {prog && <RangoCard prog={prog} skin={skin} onOpen={() => setShowLogros(true)} className={appear(2).className} style={{ ...appear(2).style, marginTop: 12 }} />}
 
       {/* lo de hoy */}
       <div {...appear(2)}>
-        <div style={{ marginTop: 16 }}>
+        <div id="hoy-tareas" style={{ marginTop: 14 }}>
           <Hoy clientId={p.id} onOpenForm={onOpenForm} onOpenMetric={onOpenMetric} onOpenWhatsApp={onOpenWhatsApp} onDone={() => { onAdherenceChange?.(); getAdherenceStats(p.id).then(setStats).catch(() => {}) }} onOpenWorkout={onOpenWorkout} />
         </div>
       </div>
@@ -252,34 +253,34 @@ export default function Panel({ profile: p, onOpenForm, onOpenMetric, onOpenWhat
         </div>
       </div>
 
-      {/* fuerza */}
-      {showLifts && lifts && lifts.length > 0 && (
-        <button onClick={() => onOpenTab('entreno')} className={appear(6).className} style={{ ...appear(6).style, ...card, width: '100%', marginTop: 10, padding: '14px 14px 6px', textAlign: 'left', color: colors.text, fontFamily: 'inherit', cursor: 'pointer', display: 'block' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-            <div style={label}>FUERZA · RM ESTIMADO</div>
-            <span style={{ fontSize: 11, color: colors.accent, fontWeight: 700 }}>Ver entreno ›</span>
-          </div>
-          {lifts.map((l, i) => (
-            <div key={l.exercise_id} style={{ display: 'grid', gridTemplateColumns: '1fr 70px 66px', gap: 10, alignItems: 'center', padding: '10px 0', borderTop: i ? '1px solid rgba(255,255,255,0.05)' : 'none', marginTop: i ? 0 : 6 }}>
-              <div style={{ minWidth: 0 }}>
-                <div style={{ fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{l.name}</div>
-                <div style={{ fontSize: 10.5, color: mut(0.4), marginTop: 1 }}>{l.sessions.length} {l.sessions.length === 1 ? 'sesión' : 'sesiones'}</div>
-              </div>
-              <Spark values={l.sessions.slice(-12).map((s) => s.e1rm)} color={l.delta >= 0 ? colors.green : '#f5a99f'} width={70} height={26} />
-              <div style={{ textAlign: 'right' }}>
-                <div style={{ fontSize: 15, fontWeight: 800 }}><CountUp value={l.current} decimals={0} /><span style={{ fontSize: 10.5, color: mut(0.45), fontWeight: 600 }}> kg</span></div>
-                {Math.round(l.delta) !== 0 && <div style={{ fontSize: 10, fontWeight: 700, color: l.delta > 0 ? colors.green : '#f5a99f' }}>{l.delta > 0 ? '▲' : '▼'} {Math.abs(Math.round(l.delta))} kg</div>}
-              </div>
-            </div>
-          ))}
-        </button>
-      )}
+      {/* logros y fuerza, en tarjetas como el peso */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 10 }}>
+        {prog && (
+          <button onClick={() => setShowLogros(true)} className={appear(6).className} style={{ ...appear(6).style, ...card, padding: '14px 14px 12px', textAlign: 'left', color: colors.text, fontFamily: 'inherit', cursor: 'pointer', position: 'relative', overflow: 'hidden', border: '1px solid rgba(245,197,66,0.3)', gridColumn: topLift ? undefined : '1 / -1' }}>
+            <div style={{ ...label, color: '#F5C542' }}>RANGO</div>
+            <div style={{ position: 'absolute', right: 6, top: 6 }}><Zeus rango={skin} expresion="feliz" size={skin === 'olimpico' ? 50 : 42} /></div>
+            <div style={{ fontSize: 22, fontWeight: 800, marginTop: 6, letterSpacing: -0.4, paddingRight: 34 }}>{prog.rango.name}</div>
+            <div style={{ fontSize: 11, marginTop: 2, fontWeight: 600, color: mut(0.6) }}>{prog.done}/{TOTAL_LOGROS} logros</div>
+            <div style={{ marginTop: 12 }}><Bar pct={prog.pct * 100} color="#F5C542" /></div>
+            <div style={{ fontSize: 10.5, color: mut(0.45), marginTop: 6 }}>{prog.next ? `${(prog.next.xp - prog.xp).toLocaleString('es-ES')} rayos para ${prog.next.name}` : 'Rango máximo'}</div>
+          </button>
+        )}
+        {topLift && (
+          <button onClick={() => onOpenTab('entreno')} className={appear(7).className} style={{ ...appear(7).style, ...card, padding: '14px 14px 12px', textAlign: 'left', color: colors.text, fontFamily: 'inherit', cursor: 'pointer', gridColumn: prog ? undefined : '1 / -1' }}>
+            <div style={label}>FUERZA · RM</div>
+            <div style={{ fontSize: 22, fontWeight: 800, marginTop: 6, letterSpacing: -0.4 }}><CountUp value={topLift.current} /><span style={{ fontSize: 12, color: mut(0.5), fontWeight: 600 }}> kg</span></div>
+            <div style={{ fontSize: 11, marginTop: 2, fontWeight: 600, color: mut(0.6), whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{topLift.name}</div>
+            <div style={{ marginTop: 8 }}><Spark values={topLift.sessions.slice(-12).map((x) => x.e1rm)} color={topLift.delta >= 0 ? colors.green : '#f5a99f'} /></div>
+            <div style={{ fontSize: 10.5, marginTop: 4, fontWeight: 700, color: Math.round(topLift.delta) ? (topLift.delta > 0 ? colors.green : '#f5a99f') : mut(0.45) }}>{Math.round(topLift.delta) ? `${topLift.delta > 0 ? '▲' : '▼'} ${Math.abs(Math.round(topLift.delta))} kg última sesión` : `${lifts!.length > 1 ? `y ${lifts!.length - 1} ejercicios más` : 'Sigue sumando'}`}</div>
+          </button>
+        )}
+      </div>
 
       {/* regalos */}
-      <div {...appear(7)}><RegalosFidelidad clientId={p.id} startISO={p.start_date ?? p.created_at} /></div>
+      <div {...appear(8)}><RegalosFidelidad clientId={p.id} startISO={p.start_date ?? p.created_at} /></div>
 
       {/* consejo */}
-      <div {...appear(8)}><div style={{ marginTop: 16 }}><ZeusTip text={tip} /></div></div>
+      <div {...appear(9)}><div style={{ marginTop: 16 }}><ZeusTip text={tip} /></div></div>
 
       {/* perfil completo */}
       <button onClick={onOpenSettings} className={appear(9).className} style={{ ...appear(9).style, ...card, width: '100%', marginTop: 10, padding: '13px 15px', display: 'flex', alignItems: 'center', gap: 12, color: colors.text, fontFamily: 'inherit', cursor: 'pointer', textAlign: 'left' }}>
@@ -294,7 +295,47 @@ export default function Panel({ profile: p, onOpenForm, onOpenMetric, onOpenWhat
       </button>
 
       {showLogros && prog && <LogrosScreen prog={prog} uid={p.id} canDemo={p.beta === true} demo={demo} onDemo={(v) => { setDemo(p.id, v); setDemoState(v) }} onClose={() => setShowLogros(false)} />}
-      {queue.length > 0 && <LogroUnlock item={queue[0]} remaining={queue.length - 1} onNext={() => setQueue((q) => q.slice(1))} />}
+      {reminder && (
+        <Recordatorio name={name} tasks={reminder} skin={skin} onClose={() => setReminder(null)} onGo={() => { setReminder(null); setTimeout(() => document.getElementById('hoy-tareas')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80) }} />
+      )}
+      {!reminder && queue.length > 0 && <LogroUnlock item={queue[0]} remaining={queue.length - 1} onNext={() => setQueue((q) => q.slice(1))} />}
+    </div>
+  )
+}
+
+/** Aviso central de Zeus con las tareas pendientes del día. */
+function Recordatorio({ name, tasks, skin, onClose, onGo }: { name: string; tasks: CalEvent[]; skin: ReturnType<typeof useZeusRango>; onClose: () => void; onGo: () => void }) {
+  const n = tasks.length
+  const hasWorkout = tasks.some((t) => t.type === 'entreno')
+  return (
+    <div onClick={onClose} role="dialog" aria-label="Tareas de hoy" style={{ position: 'fixed', inset: 0, zIndex: 450, background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(14px)', WebkitBackdropFilter: 'blur(14px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20, animation: 'lu-bg .25s ease-out both' }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: 360, position: 'relative', animation: 'modal-pop .35s cubic-bezier(.2,.9,.3,1.15) both' }}>
+        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: -26, position: 'relative', zIndex: 1 }}>
+          <div className="zeus-pop"><div className="zeus-float"><Zeus rango={skin} expresion={hasWorkout ? 'motivado' : 'guino'} pose={hasWorkout ? 'rayo' : 'reposo'} size={skin === 'olimpico' ? 150 : 128} /></div></div>
+        </div>
+        <div style={{ background: colors.surface1, border: '1px solid rgba(225,6,0,0.45)', borderRadius: 22, padding: '34px 18px 16px', boxShadow: '0 20px 60px rgba(0,0,0,0.6), 0 0 40px rgba(225,6,0,0.15)' }}>
+          <div style={{ textAlign: 'center' }}>
+            <div style={{ fontSize: 10.5, letterSpacing: 1.6, fontWeight: 800, color: '#FF5A4E' }}>ZEUS TE RECUERDA</div>
+            <div style={{ fontSize: 19, fontWeight: 900, marginTop: 4, lineHeight: 1.2 }}>{name ? `${name}, hoy` : 'Hoy'} tienes {n} {n === 1 ? 'tarea' : 'tareas'}</div>
+            <div style={{ fontSize: 12.5, color: mut(0.55), marginTop: 4 }}>{hasWorkout ? 'Y una de ellas es entrenar. Sin excusas.' : 'Pocas cosas, pero cuentan.'}</div>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginTop: 14 }}>
+            {tasks.slice(0, 5).map((t) => {
+              const cfg = EVENT_TYPES[t.type as EventType]
+              return (
+                <div key={t.id} style={{ display: 'flex', alignItems: 'center', gap: 10, background: colors.surface2, borderRadius: 12, padding: '10px 12px' }}>
+                  <span style={{ width: 9, height: 9, borderRadius: 999, background: cfg?.color ?? colors.accent, boxShadow: `0 0 8px ${cfg?.color ?? colors.accent}`, flex: 'none' }} />
+                  <span style={{ flex: 1, fontSize: 13.5, fontWeight: 600, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.title || cfg?.label || 'Tarea'}</span>
+                  {t.time && <span style={{ fontSize: 11.5, color: mut(0.5) }}>{t.time}</span>}
+                </div>
+              )
+            })}
+            {n > 5 && <div style={{ fontSize: 11.5, color: mut(0.45), textAlign: 'center' }}>y {n - 5} más</div>}
+          </div>
+          <button onClick={onGo} style={{ width: '100%', marginTop: 14, background: colors.accent, color: '#fff', border: 'none', borderRadius: 13, padding: 13, fontFamily: 'inherit', fontSize: 14.5, fontWeight: 800, cursor: 'pointer', boxShadow: '0 10px 24px rgba(219,24,9,0.35)' }}>¡Vamos a por ello!</button>
+          <button onClick={onClose} style={{ width: '100%', marginTop: 6, background: 'none', color: mut(0.55), border: 'none', padding: 8, fontFamily: 'inherit', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>Luego lo miro</button>
+        </div>
+      </div>
     </div>
   )
 }

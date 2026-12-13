@@ -169,8 +169,14 @@ function MyProfileSection({ profile: p, onSaved }: { profile: Profile; onSaved: 
   const [height, setHeight] = useState(p.height_cm != null ? String(p.height_cm) : '')
   const [phone, setPhone] = useState(p.phone ?? '')
   const [city, setCity] = useState(p.city ?? '')
+  const [target, setTarget] = useState(p.target_weight != null ? String(p.target_weight) : '')
+  const [goal, setGoal] = useState(p.main_goal ?? '')
+  const [injuries, setInjuries] = useState(p.injuries ?? '')
+  const [patho, setPatho] = useState(p.pathologies ?? '')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
+  const [busy2, setBusy2] = useState(false)
+  const [msg2, setMsg2] = useState<string | null>(null)
   const age = ageFrom(p.birth_date) ?? p.age
   const bday = p.birth_date ? `${Number(p.birth_date.slice(8, 10))} de ${MONTHS_ES[Number(p.birth_date.slice(5, 7)) - 1]}` : null
 
@@ -181,7 +187,9 @@ function MyProfileSection({ profile: p, onSaved }: { profile: Profile; onSaved: 
       const h = height.trim() ? Number(height.replace(',', '.')) : null
       if (h != null && (!Number.isFinite(h) || h < 100 || h > 250)) throw new Error('La altura va en centímetros (p. ej. 175).')
       const a = ageFrom(birth || null)
-      await updateProfile(p.id, { birth_date: birth || null, height_cm: h, phone: phone.trim() || null, city: city.trim() || null, ...(a != null ? { age: a } : {}) })
+      const t = target.trim() ? Number(target.replace(',', '.')) : null
+      if (t != null && (!Number.isFinite(t) || t < 30 || t > 250)) throw new Error('El peso objetivo va en kg (p. ej. 78).')
+      await updateProfile(p.id, { birth_date: birth || null, height_cm: h, target_weight: t, phone: phone.trim() || null, city: city.trim() || null, ...(a != null ? { age: a } : {}) })
       await onSaved()
       setMsg('Guardado ✓')
     } catch (e) {
@@ -191,16 +199,30 @@ function MyProfileSection({ profile: p, onSaved }: { profile: Profile; onSaved: 
     }
   }
 
+  const saveHealth = async () => {
+    setBusy2(true)
+    setMsg2(null)
+    try {
+      await updateProfile(p.id, { main_goal: goal.trim() || null, injuries: injuries.trim() || null, pathologies: patho.trim() || null })
+      await onSaved()
+      setMsg2('Guardado ✓')
+    } catch (e) {
+      setMsg2(e instanceof Error ? e.message : 'Error al guardar.')
+    } finally {
+      setBusy2(false)
+    }
+  }
+  const area = (lbl: string, value: string, set: (v: string) => void, ph: string) => (
+    <label style={{ display: 'block', marginBottom: 10 }}>
+      <span style={{ fontSize: 11, color: mut(0.5), fontWeight: 600, display: 'block', marginBottom: 5 }}>{lbl}</span>
+      <textarea value={value} onChange={(e) => set(e.target.value)} placeholder={ph} rows={3} style={{ ...inputStyle(), resize: 'vertical', minHeight: 70, lineHeight: 1.45 }} />
+    </label>
+  )
+
   const tile = (value: string, lbl: string, accent?: boolean) => (
     <div style={{ background: colors.surface1, border: `1px solid ${accent ? 'rgba(219,24,9,0.35)' : 'rgba(255,255,255,0.06)'}`, borderRadius: 13, padding: '12px 8px', textAlign: 'center' }}>
       <div style={{ fontSize: 17, fontWeight: 800, color: accent ? colors.accent : colors.text }}>{value}</div>
       <div style={{ fontSize: 10, color: mut(0.45), marginTop: 2 }}>{lbl}</div>
-    </div>
-  )
-  const textCard = (lbl: string, value: string | null, empty: string) => (
-    <div style={{ background: colors.surface1, border: '1px solid rgba(255,255,255,0.06)', borderRadius: 13, padding: '12px 14px', marginBottom: 8 }}>
-      <div style={{ fontSize: 10, letterSpacing: 1.1, color: mut(0.4), fontWeight: 700, marginBottom: 4 }}>{lbl}</div>
-      <div style={{ fontSize: 13, lineHeight: 1.45, color: value ? mut(0.8) : mut(0.4) }}>{value || empty}</div>
     </div>
   )
 
@@ -223,6 +245,7 @@ function MyProfileSection({ profile: p, onSaved }: { profile: Profile; onSaved: 
       <Section title="MIS DATOS">
         <Field label="Fecha de nacimiento" value={birth} onChange={setBirth} type="date" />
         <Field label="Altura (cm)" value={height} onChange={setHeight} placeholder="175" />
+        <Field label="Peso objetivo (kg)" value={target} onChange={setTarget} placeholder="78" />
         <Field label="Teléfono" value={phone} onChange={setPhone} placeholder="+34 600 12 34 56" />
         <Field label="Ciudad" value={city} onChange={setCity} placeholder="Valencia" />
         <SaveButton onClick={save} busy={busy} msg={msg} />
@@ -230,10 +253,11 @@ function MyProfileSection({ profile: p, onSaved }: { profile: Profile; onSaved: 
       </Section>
 
       <Section title="SALUD Y OBJETIVO">
-        {textCard('OBJETIVO PRINCIPAL', p.main_goal, 'Aún no has definido tu objetivo principal.')}
-        {textCard('LESIONES', p.injuries, 'Sin lesiones registradas.')}
-        {textCard('PATOLOGÍAS Y ALERGIAS', p.pathologies, 'Sin patologías ni alergias registradas.')}
-        <div style={{ fontSize: 11, color: mut(0.35), marginTop: 2 }}>Esta parte la completa tu entrenador. Si algo ha cambiado, díselo.</div>
+        {area('Objetivo principal', goal, setGoal, 'Ej.: perder grasa manteniendo fuerza, correr una media maratón…')}
+        {area('Lesiones', injuries, setInjuries, 'Ej.: tendinopatía rotuliana izquierda (2024). Déjalo vacío si no tienes.')}
+        {area('Patologías y alergias', patho, setPatho, 'Ej.: hipotiroidismo, alergia a los frutos secos…')}
+        <SaveButton onClick={saveHealth} busy={busy2} msg={msg2} />
+        <div style={{ fontSize: 11, color: mut(0.35), marginTop: 8 }}>Tu entrenador ve estos cambios en tu ficha.</div>
       </Section>
     </>
   )

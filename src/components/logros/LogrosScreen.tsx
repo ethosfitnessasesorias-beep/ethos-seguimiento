@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { colors, mut } from '../../theme'
-import { CAT_ORDER, CATS, RANGOS, TOTAL_LOGROS, setSkin, type LogroState, type Progreso } from '../../lib/logros'
+import { CAT_ORDER, CATS, RANGOS, RAYOS_REGLAS, TOTAL_LOGROS, setSkin, type LogroState, type Progreso } from '../../lib/logros'
 import Zeus, { type ZeusRango } from '../zeus/Zeus'
 import { useZeusRango } from '../zeus/useZeusRango'
 import Badge, { metalName } from './Badge'
@@ -8,7 +8,7 @@ import LogroUnlock, { type Celebracion } from './LogroUnlock'
 
 const fmt = (v: number) => (Math.round(v * 100) / 100).toString().replace('.', ',')
 
-/** Tarjeta del Inicio: rango actual, XP y mejores logros. */
+/** Tarjeta del Inicio: rango actual, rayos y mejores logros. */
 export function RangoCard({ prog, skin, onOpen, style, className }: { prog: Progreso; skin: ZeusRango; onOpen: () => void; style?: React.CSSProperties; className?: string }) {
   const [w, setW] = useState(0)
   useEffect(() => { const t = setTimeout(() => setW(prog.pct), 250); return () => clearTimeout(t) }, [prog.pct])
@@ -29,7 +29,7 @@ export function RangoCard({ prog, skin, onOpen, style, className }: { prog: Prog
             <div style={{ width: `${Math.min(100, w * 100)}%`, height: '100%', borderRadius: 999, background: 'linear-gradient(90deg,#B7791F,#F5C542)', transition: 'width 1.1s cubic-bezier(.3,.8,.3,1)' }} />
           </div>
           <div style={{ fontSize: 10.5, color: mut(0.5), marginTop: 4 }}>
-            {prog.next ? `${prog.xp.toLocaleString('es-ES')} / ${prog.next.xp.toLocaleString('es-ES')} XP · siguiente: ${prog.next.name}` : `${prog.xp.toLocaleString('es-ES')} XP · rango máximo`}
+            {prog.next ? `${prog.xp.toLocaleString('es-ES')} / ${prog.next.xp.toLocaleString('es-ES')} rayos · siguiente: ${prog.next.name}` : `${prog.xp.toLocaleString('es-ES')} rayos · rango máximo`}
           </div>
         </div>
       </div>
@@ -78,7 +78,7 @@ export default function LogrosScreen({ prog, uid, canDemo, demo, onDemo, onClose
           <div style={{ fontSize: 30, fontWeight: 900 }}>{prog.rango.name}</div>
           <div style={{ fontSize: 12.5, color: mut(0.55), marginTop: 2 }}>{prog.rango.lema}</div>
           <div style={{ fontSize: 12, color: mut(0.6), marginTop: 10 }}>
-            <b style={{ color: colors.text }}>{prog.xp.toLocaleString('es-ES')} XP</b>{prog.next ? ` · faltan ${(prog.next.xp - prog.xp).toLocaleString('es-ES')} para ${prog.next.name}` : ''}
+            <b style={{ color: colors.text }}>{prog.xp.toLocaleString('es-ES')} rayos</b>{prog.next ? ` · faltan ${(prog.next.xp - prog.xp).toLocaleString('es-ES')} para ${prog.next.name}` : ''}
           </div>
         </div>
 
@@ -91,13 +91,26 @@ export default function LogrosScreen({ prog, uid, canDemo, demo, onDemo, onClose
               <button key={r.id} onClick={() => open && setSelRank(r)} style={{ background: using ? 'rgba(245,197,66,0.10)' : 'none', border: `1px solid ${using ? 'rgba(245,197,66,0.5)' : 'transparent'}`, borderRadius: 12, padding: '4px 0 6px', textAlign: 'center', opacity: open ? 1 : 0.35, filter: open ? undefined : 'grayscale(1) brightness(.6)', cursor: open ? 'pointer' : 'default', color: colors.text, fontFamily: 'inherit' }}>
                 <div style={{ height: 66, display: 'flex', alignItems: 'flex-end', justifyContent: 'center' }}><Zeus rango={r.id} expresion={open ? 'feliz' : 'serio'} size={r.id === 'olimpico' ? 62 : 52} /></div>
                 <div style={{ fontSize: 9.5, fontWeight: 800, marginTop: 4, color: using ? '#F5C542' : mut(0.75) }}>{r.name}</div>
-                <div style={{ fontSize: 8.5, color: using ? '#F5C542' : mut(0.4), fontWeight: using ? 800 : 500 }}>{using ? 'EN USO' : open ? 'Elegir' : `${r.xp / 1000}k XP`}</div>
+                <div style={{ fontSize: 8.5, color: using ? '#F5C542' : mut(0.4), fontWeight: using ? 800 : 500 }}>{using ? 'EN USO' : open ? 'Elegir' : `${r.xp.toLocaleString('es-ES')} ⚡`}</div>
               </button>
             )
           })}
         </div>
         <div style={{ fontSize: 11, color: mut(0.4), textAlign: 'center', margin: '6px 0 6px', lineHeight: 1.5 }}>
-          Toca un rango desbloqueado para vestir a Zeus con ese diseño. Sumas XP entrenando, registrando, enviando reportes, viendo la Academia y consiguiendo logros.
+          Toca un rango desbloqueado para vestir a Zeus con ese diseño. Los rayos nunca se pierden: el rango solo sube.
+        </div>
+
+        {/* cómo se ganan rayos */}
+        <div className="pn-in" style={{ animationDelay: '95ms', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 10 }}>
+          {RAYOS_REGLAS.map((r) => (
+            <div key={r.title} style={{ background: colors.surface1, border: '1px solid rgba(255,255,255,0.06)', borderRadius: 13, padding: '10px 11px', display: 'flex', gap: 9, alignItems: 'center' }}>
+              <span style={{ fontSize: 19, fontWeight: 900, color: '#FF5A4E', fontFamily: 'Georgia, serif', flex: 'none' }}>+{r.pts}</span>
+              <span style={{ minWidth: 0 }}>
+                <span style={{ display: 'block', fontSize: 11.5, fontWeight: 800, lineHeight: 1.2 }}>{r.title}</span>
+                <span style={{ display: 'block', fontSize: 10, color: mut(0.5), marginTop: 2, lineHeight: 1.3 }}>{r.desc}</span>
+              </span>
+            </div>
+          ))}
         </div>
 
         {/* modo demostración (sólo cuentas de pruebas) */}

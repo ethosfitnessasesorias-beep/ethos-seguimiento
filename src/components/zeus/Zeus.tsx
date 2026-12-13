@@ -22,8 +22,6 @@ const RED = '#E10600'
 const NEON = '#FF2B2B'
 const SHADE = '#CFC9C0'
 const GOLD = '#E8B53A'
-const GOLD_D = '#A87A12'
-const BRONZE = '#C98A3A'
 
 const BROWS: Record<ZeusExpresion, [string, string]> = {
   serio: ['M152 144 Q168 134 188 150', 'M248 144 Q232 134 212 150'],
@@ -45,19 +43,22 @@ const MOUTH: Record<ZeusExpresion, [string, string]> = {
 const EYES: Record<ZeusExpresion, ['o' | 'h' | 's', 'o' | 'h' | 's']> = {
   serio: ['o', 'o'], feliz: ['h', 'h'], motivado: ['o', 'o'], guino: ['o', 'h'], cansado: ['s', 's'], sorprendido: ['o', 'o'],
 }
-const ARMS: Record<ZeusPose, { l: string; r: string; lf: [number, number]; rf: [number, number]; bolt: string; b: boolean; bi: boolean }> = {
-  reposo: { l: 'M140 306 Q116 346 124 386', r: 'M260 306 Q284 346 276 386', lf: [124, 392], rf: [276, 392], bolt: 'translate(286 392) rotate(14)', b: true, bi: false },
-  flexion: { l: 'M140 306 L100 300 L104 242', r: 'M260 306 L300 300 L296 242', lf: [106, 232], rf: [294, 232], bolt: 'translate(0 0)', b: false, bi: true },
-  rayo: { l: 'M140 306 Q116 346 124 386', r: 'M260 306 Q292 268 300 218', lf: [124, 392], rf: [302, 210], bolt: 'translate(308 168) rotate(14)', b: true, bi: false },
-  victoria: { l: 'M140 306 Q118 262 104 214', r: 'M260 306 Q282 262 296 214', lf: [102, 206], rf: [298, 206], bolt: 'translate(0 0)', b: false, bi: false },
+// Brazos por pose. mu = líneas de músculo (semidiós+), sp = lanza [x0,y0,x1,y1] (espartano).
+const ARMS: Record<ZeusPose, { l: string; r: string; lf: [number, number]; rf: [number, number]; bolt: string; b: boolean; bi: boolean; mu: string; sp: [number, number, number, number] }> = {
+  reposo: { l: 'M140 306 Q116 346 124 386', r: 'M260 306 Q284 346 276 386', lf: [124, 392], rf: [276, 392], bolt: 'translate(286 392) rotate(14)', b: true, bi: false, mu: 'M112 330 Q123 343 121 362 M288 330 Q277 343 279 362', sp: [114, 452, 114, 36] },
+  flexion: { l: 'M140 306 L100 300 L104 242', r: 'M260 306 L300 300 L296 242', lf: [106, 232], rf: [294, 232], bolt: 'translate(0 0)', b: false, bi: true, mu: '', sp: [80, 422, 126, 32] },
+  rayo: { l: 'M140 306 Q116 346 124 386', r: 'M260 306 Q292 268 300 218', lf: [124, 392], rf: [302, 210], bolt: 'translate(308 168) rotate(14)', b: true, bi: false, mu: 'M112 330 Q123 343 121 362 M276 284 Q290 272 294 252', sp: [114, 452, 114, 36] },
+  victoria: { l: 'M140 306 Q118 262 104 214', r: 'M260 306 Q282 262 296 214', lf: [102, 206], rf: [298, 206], bolt: 'translate(0 0)', b: false, bi: false, mu: 'M122 280 Q110 264 108 244 M278 280 Q290 264 292 244', sp: [76, 396, 122, 8] },
   // brazos cruzados delante, como apoyado en una mesa (la tarjeta tapa el cuerpo)
-  apoyado: { l: 'M140 306 Q122 346 170 352', r: 'M260 306 Q278 346 230 352', lf: [174, 352], rf: [226, 352], bolt: 'translate(0 0)', b: false, bi: false },
+  apoyado: { l: 'M140 306 Q122 346 170 352', r: 'M260 306 Q278 346 230 352', lf: [174, 352], rf: [226, 352], bolt: 'translate(0 0)', b: false, bi: false, mu: '', sp: [114, 452, 114, 36] },
 }
 
-const HAIR: [number, number, number][] = [[200, 100, 64], [145, 118, 52], [255, 118, 52], [118, 165, 44], [282, 165, 44], [122, 210, 36], [278, 210, 36], [168, 78, 42], [232, 78, 42]]
+const HAIR_TOP: [number, number, number][] = [[200, 100, 64], [145, 118, 52], [255, 118, 52], [168, 78, 42], [232, 78, 42]]
+const HAIR_SIDE: [number, number, number][] = [[118, 165, 44], [282, 165, 44], [122, 210, 36], [278, 210, 36]]
 const CURLS: [number, number, number][] = [[162, 104, 30], [200, 96, 34], [238, 104, 30], [134, 128, 23], [266, 128, 23]]
 const BEARD_C: [number, number, number][] = [[138, 222, 40], [158, 262, 46], [200, 288, 54], [242, 262, 46], [262, 222, 40], [200, 248, 50], [176, 308, 36], [224, 308, 36], [200, 322, 34]]
 const LAUREL: [number, number, number][] = [[127, 93, -70], [140, 70, -50], [161, 53, -30], [186, 43, -10], [214, 43, 10], [239, 53, 30], [260, 70, 50], [273, 93, 70]]
+const BOLT_D = 'M8 -62 L-18 0 L2 0 L-10 60 L22 -12 L2 -12 L18 -62 Z'
 
 /** Bolas con contorno: primero el borde (negro, 6px más grande) y encima el relleno. */
 function Puffs({ list, fill }: { list: [number, number, number][]; fill: string }) {
@@ -82,15 +83,20 @@ function Eye({ cx, kind, pr, iris }: { cx: number; kind: 'o' | 'h' | 's'; pr: nu
   )
 }
 
-/** Rayo suelto (firma de Zeus). */
-function Bolt({ x, y, rot = 0, s = 1, fill = NEON }: { x: number; y: number; rot?: number; s?: number; fill?: string }) {
-  return (
-    <g transform={`translate(${x} ${y}) rotate(${rot}) scale(${s})`}>
-      <path d="M8 -62 L-18 0 L2 0 L-10 60 L22 -12 L2 -12 L18 -62 Z" fill={fill} stroke={INK} strokeWidth={5} strokeLinejoin="round" />
-      <path d="M10 -52 L-6 -8" fill="none" stroke="#FFF1D6" strokeWidth={3} strokeLinecap="round" />
-    </g>
-  )
-}
+const polar = (cx: number, cy: number, r: number, deg: number) => { const a = (deg * Math.PI) / 180; return `${(cx + r * Math.sin(a)).toFixed(1)} ${(cy - r * Math.cos(a)).toFixed(1)}` }
+const CROWN_D = [-56, -28, 0, 28, 56].map((d) => `M${polar(200, 120.5, 74, d - 7)} L${polar(200, 120.5, d === 0 ? 124 : 112, d)} L${polar(200, 120.5, 74, d + 7)} Z`).join(' ')
+const SUN_D = Array.from({ length: 20 }, (_, i) => { const dg = i * 18; return `M${polar(200, 235, 148, dg - 5)} L${polar(200, 235, 204, dg)} L${polar(200, 235, 148, dg + 5)} Z` }).join(' ')
+
+// Por rango (diseño "Los 6 rangos de Zeus").
+const GLOW: [string, number, string, number, string, number, number][] = [
+  ['#E10600', 0.08, '#E10600', 0.10, '#FF2B2B', 0.5, 3],
+  ['#E10600', 0.08, '#E10600', 0.10, '#FF2B2B', 0.5, 3],
+  ['#E10600', 0.10, '#E10600', 0.13, '#FF2B2B', 0.6, 3],
+  ['#E10600', 0.12, '#E10600', 0.16, '#FF2B2B', 0.7, 4],
+  ['#E10600', 0.12, '#E8B04A', 0.10, '#E8B04A', 0.7, 4],
+  ['#FFC94A', 0.14, '#E10600', 0.14, '#FFD45C', 0.9, 5],
+]
+const CAPE: [string, string][] = [['#B30500', '#6E0300'], ['#B30500', '#6E0300'], ['#B30500', '#6E0300'], ['#B30500', '#6E0300'], ['#7A0300', '#4A0200'], ['#E10600', '#8A0400']]
 
 interface ZeusProps {
   expresion?: ZeusExpresion
@@ -110,114 +116,141 @@ export default function Zeus({ expresion = 'serio', pose = 'reposo', rango = 'mo
   const e = expresion
   const prof = traje === 'profesor'
   // El profesor sujeta la regla en alto con la mano derecha.
-  const a = prof && pose === 'reposo' ? ARMS.rayo : ARMS[pose]
+  const p: ZeusPose = prof && pose === 'reposo' ? 'rayo' : pose
+  const a = ARMS[p]
   const [bl, br] = BROWS[e]
   const [md, mf] = MOUTH[e]
   const [el, er] = EYES[e]
   const pr = e === 'sorprendido' ? 5 : 8
-  const R = ['mortal', 'espartano', 'heroe', 'semidios', 'titan', 'olimpico'].indexOf(rango)
-  const strong = R >= 3 // semidiós en adelante: musculoso
-  const godly = R >= 5
-  const tunic = R === 4 ? GOLD : godly ? '#F3EEE4' : '#2B2B2E'
-  const stripe = R === 4 ? GOLD_D : godly ? GOLD : RED
-  const laurel = R >= 4 ? GOLD : RED
-  const iris = godly ? '#FFB300' : RED
-  const armO = strong ? 56 : 46, armI = strong ? 44 : 34
-  const vb = head ? '84 28 232 232' : godly ? '-30 -40 460 530' : R === 1 ? '0 -50 400 520' : '0 0 400 470'
+  const ri = Math.max(0, ['mortal', 'espartano', 'heroe', 'semidios', 'titan', 'olimpico'].indexOf(rango))
+  const spartan = ri === 1, cape = ri >= 2, muscular = ri >= 3, armor = ri >= 4, god = ri === 5
+  const rays = head ? 0 : [0, 0, 1, 2, 2, 3][ri]
+  const AR = god
+    ? { fill: '#F2C14E', line: '#A8741A', glow: '#FFF0B8', trim: '#FFD45C', belt: '#E10600', buckle: '#FFD45C', sA: '#FFD45C', sB: '#FFF4DE' }
+    : { fill: '#2B2B2E', line: '#E8B04A', glow: '#FF2B2B', trim: '#E8B04A', belt: '#E8B04A', buckle: '#E10600', sA: '#E10600', sB: '#2B2B2E' }
+  const trim = armor ? AR.trim : '#E8B04A'
+  const T = muscular ? {
+    torso: 'M124 298 Q200 280 276 298 Q288 352 268 404 Q200 418 132 404 Q112 352 124 298 Z',
+    chest: 'M200 304 L200 332 M208 324 Q238 332 264 314',
+    tunic: 'M124 298 Q148 290 172 292 L276 370 Q274 390 268 404 Q200 418 132 404 Q112 352 124 298 Z',
+    sash: 'M174 296 L272 369',
+    belt: 'M126 366 Q200 382 276 366 L274 383 Q200 399 128 383 Z',
+    skirt: 'M160 394 L158 409 M188 398 L187 413 M212 398 L213 413 M240 394 L242 409',
+  } : {
+    torso: 'M138 300 Q200 284 262 300 L262 404 Q200 416 138 404 Z',
+    chest: 'M200 308 L200 352 M168 334 Q184 342 198 336 M232 334 Q216 342 202 336',
+    tunic: 'M138 300 Q160 294 178 296 L262 366 L262 404 Q200 416 138 404 Z',
+    sash: 'M180 301 L258 366',
+    belt: 'M140 366 Q200 380 260 366 L260 382 Q200 396 140 382 Z',
+    skirt: 'M165 393 L163 407 M190 396 L189 411 M215 396 L216 411 M240 393 L242 407',
+  }
+  const GL = GLOW[ri], CP = CAPE[ri]
+  const sp = a.sp, sdx = sp[2] - sp[0], sdy = sp[3] - sp[1]
+  const L = Math.round(Math.sqrt(sdx * sdx + sdy * sdy))
+  const sang = (Math.atan2(sdx, -sdy) * 180) / Math.PI
+  const handR = muscular ? 24 : 19
+  const iris = god ? '#E8A400' : RED
+  const vb = head ? '84 28 232 232' : god ? '-12 -16 424 496' : spartan ? '0 -6 400 476' : '0 0 400 470'
   const [, , vw, vh] = vb.split(' ').map(Number)
   const h = Math.round((size * vh) / vw)
-  const uid = `z${R}${prof ? 'p' : ''}`
+
   return (
-    <svg viewBox={vb} width={size} height={h} role="img" aria-label={`Zeus, ${e}`} className={className} style={{ display: 'block', overflow: 'visible', ...style }}>
-      <defs>
-        <radialGradient id={`${uid}-aura`}>
-          <stop offset="0%" stopColor="#FFD54F" stopOpacity="0.55" />
-          <stop offset="55%" stopColor="#FF8F00" stopOpacity="0.18" />
-          <stop offset="100%" stopColor="#FF8F00" stopOpacity="0" />
-        </radialGradient>
-      </defs>
+    <svg viewBox={vb} width={size} height={h} role="img" aria-label={`Zeus ${['mortal', 'espartano', 'héroe', 'semidiós', 'titán', 'olímpico'][ri]}, ${e}`} className={className} style={{ display: 'block', overflow: 'visible', ...style }}>
+      {/* OLÍMPICO: aura solar */}
+      {god && !head && (
+        <g>
+          <path d={SUN_D} fill="#FFC94A" opacity="0.28" />
+          <circle cx="200" cy="235" r="206" fill="none" stroke={RED} strokeWidth="3" opacity="0.45" />
+        </g>
+      )}
       {brillo && !head && (
         <g>
-          <circle cx="200" cy="235" r="196" fill={RED} opacity="0.08" />
-          <circle cx="200" cy="235" r="150" fill={RED} opacity="0.10" />
-          <circle cx="200" cy="235" r="192" fill="none" stroke={NEON} opacity="0.5" strokeWidth={3} />
+          <circle cx="200" cy="235" r="196" fill={GL[0]} opacity={GL[1]} />
+          <circle cx="200" cy="235" r="150" fill={GL[2]} opacity={GL[3]} />
+          <circle cx="200" cy="235" r="192" fill="none" stroke={GL[4]} opacity={GL[5]} strokeWidth={GL[6]} />
         </g>
       )}
-      {/* OLÍMPICO: aura dorada con rayos de luz */}
-      {godly && !head && (
-        <g>
-          <circle cx="200" cy="220" r="250" fill={`url(#${uid}-aura)`} />
-          <g stroke="#FFD54F" strokeWidth={6} strokeLinecap="round" opacity="0.55">
-            {Array.from({ length: 16 }, (_, i) => { const t = (i / 16) * Math.PI * 2; return <line key={i} x1={200 + Math.cos(t) * 205} y1={220 + Math.sin(t) * 205} x2={200 + Math.cos(t) * 245} y2={220 + Math.sin(t) * 245} /> })}
-          </g>
-          <circle cx="200" cy="220" r="214" fill="none" stroke="#FFD54F" strokeWidth={3} opacity="0.6" />
-          <circle cx="200" cy="220" r="226" fill="none" stroke="#FFD54F" strokeWidth={1.5} opacity="0.35" strokeDasharray="6 10" />
-        </g>
-      )}
-      {/* HÉROE en adelante: capa */}
-      {R >= 2 && !head && (
-        <path d="M134 300 Q90 380 72 452 Q200 476 328 452 Q310 380 266 300 Z" fill={godly ? '#F3EEE4' : R === 4 ? '#7A0D04' : RED} stroke={INK} strokeWidth={6} strokeLinejoin="round" />
-      )}
-      {/* ESPARTANO: lanza (detrás del brazo) */}
-      {R === 1 && !head && pose !== 'apoyado' && (
-        <g>
-          <line x1={a.rf[0] + 4} y1={-30} x2={a.rf[0] - 2} y2={455} stroke={INK} strokeWidth={12} strokeLinecap="round" />
-          <line x1={a.rf[0] + 4} y1={-30} x2={a.rf[0] - 2} y2={455} stroke="#8B5A2B" strokeWidth={6} strokeLinecap="round" />
-          <path d={`M${a.rf[0] + 4} -78 L${a.rf[0] + 20} -30 L${a.rf[0] + 4} -18 L${a.rf[0] - 12} -30 Z`} fill="#C9CED6" stroke={INK} strokeWidth={5} strokeLinejoin="round" />
-        </g>
-      )}
+      {/* rayos alrededor (héroe en adelante) */}
+      <g fill={god ? '#FFD45C' : NEON} stroke={INK} strokeWidth={5} strokeLinejoin="round">
+        {rays >= 1 && <><path d={BOLT_D} transform="translate(52 126) rotate(-18) scale(0.85)" /><path d={BOLT_D} transform="translate(348 126) rotate(18) scale(-0.85 0.85)" /></>}
+        {rays >= 2 && <><path d={BOLT_D} transform="translate(46 304) rotate(-8) scale(0.6)" /><path d={BOLT_D} transform="translate(354 304) rotate(8) scale(-0.6 0.6)" /></>}
+        {rays >= 3 && <><path d={BOLT_D} transform="translate(34 214) rotate(-26) scale(0.5)" /><path d={BOLT_D} transform="translate(366 214) rotate(26) scale(-0.5 0.5)" /></>}
+      </g>
+
       {!head && (
         <g>
-          <ellipse cx="200" cy="452" rx={godly ? 70 : 100} ry="11" fill="#000" opacity={godly ? 0.25 : 0.45} />
+          <ellipse cx="200" cy="452" rx="100" ry="11" fill="#000" opacity="0.45" />
+          {cape && (
+            <g>
+              <path d="M146 292 Q200 280 254 292 Q304 344 320 438 Q292 428 268 440 Q240 428 214 442 Q200 432 186 442 Q160 428 132 440 Q108 428 80 438 Q96 344 146 292 Z" fill={CP[0]} stroke={INK} strokeWidth={6} strokeLinejoin="round" />
+              <path d="M112 360 Q102 398 98 430 M288 360 Q298 398 302 430" fill="none" stroke={CP[1]} strokeWidth={4} strokeLinecap="round" />
+              {armor && <path d="M84 434 Q110 424 132 436 Q160 424 186 438 Q200 428 214 438 Q240 424 268 436 Q290 424 316 434" fill="none" stroke={trim} strokeWidth={5} strokeLinecap="round" />}
+            </g>
+          )}
           <rect x="164" y="384" width="30" height="58" rx="13" fill={MARBLE} stroke={INK} strokeWidth={6} />
           <rect x="206" y="384" width="30" height="58" rx="13" fill={MARBLE} stroke={INK} strokeWidth={6} />
-          <rect x="155" y="434" width="44" height="15" rx="7" fill={R >= 4 ? GOLD : RED} stroke={INK} strokeWidth={5} />
-          <rect x="201" y="434" width="44" height="15" rx="7" fill={R >= 4 ? GOLD : RED} stroke={INK} strokeWidth={5} />
-          <path d="M138 300 Q200 284 262 300 L262 404 Q200 416 138 404 Z" fill={MARBLE} stroke={INK} strokeWidth={6} strokeLinejoin="round" />
-          <path d="M200 308 L200 352 M168 334 Q184 342 198 336 M232 334 Q216 342 202 336" fill="none" stroke="#A9A198" strokeWidth={4} strokeLinecap="round" />
-          {strong && <path d="M150 318 Q170 312 190 322 M146 346 Q156 352 166 346" fill="none" stroke="#A9A198" strokeWidth={4} strokeLinecap="round" />}
-          <path d="M138 300 Q160 294 178 296 L262 366 L262 404 Q200 416 138 404 Z" fill={tunic} stroke={INK} strokeWidth={6} strokeLinejoin="round" />
-          <path d="M180 301 L258 366" fill="none" stroke={stripe} strokeWidth={6} strokeLinecap="round" />
-          {R === 4 && <path d="M200 340 L250 372 M186 360 L230 390" fill="none" stroke={GOLD_D} strokeWidth={4} strokeLinecap="round" />}
-          <path d="M140 366 Q200 380 260 366 L260 382 Q200 396 140 382 Z" fill={R >= 4 ? GOLD : RED} stroke={INK} strokeWidth={5} strokeLinejoin="round" />
-          <path d="M165 393 L163 407 M190 396 L189 411 M215 396 L216 411 M240 393 L242 407" fill="none" stroke={godly ? '#C9B98F' : '#4A4A50'} strokeWidth={4} strokeLinecap="round" />
+          {armor && (
+            <g fill={trim} stroke={INK} strokeWidth={4}>
+              <rect x="168" y="406" width="22" height="28" rx="8" />
+              <rect x="210" y="406" width="22" height="28" rx="8" />
+            </g>
+          )}
+          <rect x="155" y="434" width="44" height="15" rx="7" fill={RED} stroke={INK} strokeWidth={5} />
+          <rect x="201" y="434" width="44" height="15" rx="7" fill={RED} stroke={INK} strokeWidth={5} />
+          <path d={T.torso} fill={armor ? AR.fill : MARBLE} stroke={INK} strokeWidth={6} strokeLinejoin="round" />
+          {!armor ? (
+            <g>
+              <path d={T.chest} fill="none" stroke="#A9A198" strokeWidth={4} strokeLinecap="round" />
+              <path d={T.tunic} fill="#2B2B2E" stroke={INK} strokeWidth={6} strokeLinejoin="round" />
+              <path d={T.sash} fill="none" stroke={RED} strokeWidth={6} strokeLinecap="round" />
+              <path d={T.belt} fill={RED} stroke={INK} strokeWidth={5} strokeLinejoin="round" />
+              <path d={T.skirt} fill="none" stroke="#4A4A50" strokeWidth={4} strokeLinecap="round" />
+            </g>
+          ) : (
+            <g>
+              <path d="M200 304 L200 362 M146 318 Q170 342 198 332 M254 318 Q230 342 202 332" fill="none" stroke={AR.line} strokeWidth={4} strokeLinecap="round" />
+              <path d="M180 346 L197 346 M203 346 L220 346 M182 359 L197 359 M203 359 L218 359" fill="none" stroke={AR.glow} strokeWidth={3} strokeLinecap="round" />
+              <path d="M146 300 Q200 318 254 300" fill="none" stroke={trim} strokeWidth={5} strokeLinecap="round" />
+              {[[141, 388, AR.sA], [165, 390, AR.sB], [189, 391, AR.sA], [213, 390, AR.sB], [237, 388, AR.sA]].map(([x, y, f], i) => <rect key={i} x={x as number} y={y as number} width="22" height="30" rx="5" fill={f as string} stroke={INK} strokeWidth={4} />)}
+              <path d="M126 366 Q200 382 276 366 L274 383 Q200 399 128 383 Z" fill={AR.belt} stroke={INK} strokeWidth={5} strokeLinejoin="round" />
+              <circle cx="200" cy="383" r="10" fill={AR.buckle} stroke={INK} strokeWidth={3} />
+            </g>
+          )}
+          {cape && (
+            <g fill={trim} stroke={INK} strokeWidth={3}>
+              <circle cx="148" cy="300" r="9" />
+              <circle cx="252" cy="300" r="9" />
+            </g>
+          )}
         </g>
       )}
 
-      {/* pelo */}
-      <Puffs list={HAIR} fill={BEARD} />
+      {/* pelo (el casco espartano tapa la parte de arriba) */}
+      {!spartan && <Puffs list={HAIR_TOP} fill={BEARD} />}
+      <Puffs list={HAIR_SIDE} fill={BEARD} />
       <path d="M140 112 q12 -12 26 -2 M234 110 q12 -10 26 2 M104 158 q-8 14 4 26 M296 158 q8 14 -4 26 M186 66 q14 -10 28 0 M112 206 q-4 10 4 18 M288 206 q4 10 -4 18" fill="none" stroke={SHADE} strokeWidth={4} strokeLinecap="round" />
 
       {/* cara */}
       <circle cx="200" cy="172" r="80" fill={MARBLE} stroke={INK} strokeWidth={6} />
 
-      {/* rizos y laurel (o casco espartano) */}
-      {R === 1 ? (
+      {/* corona de rayos (olímpico), rizos y laurel */}
+      {god && <path d={CROWN_D} fill="#FFD45C" stroke={INK} strokeWidth={4} strokeLinejoin="round" />}
+      <Puffs list={CURLS} fill={BEARD} />
+      {!spartan && (
         <g>
-          {/* penacho */}
-          <path d="M120 70 Q200 -60 280 70 Q200 10 120 70 Z" fill={RED} stroke={INK} strokeWidth={6} strokeLinejoin="round" />
-          <path d="M150 40 Q200 -18 250 40" fill="none" stroke="#8E0400" strokeWidth={4} strokeLinecap="round" />
-          {/* casco con carrilleras */}
-          <path d="M112 196 L112 120 Q112 52 200 46 Q288 52 288 120 L288 196 Q270 198 262 178 L262 132 Q200 118 138 132 L138 178 Q130 198 112 196 Z" fill={BRONZE} stroke={INK} strokeWidth={6} strokeLinejoin="round" />
-          <path d="M130 118 Q200 100 270 118" fill="none" stroke="#F2C27B" strokeWidth={5} strokeLinecap="round" />
-          <path d="M138 132 Q200 118 262 132" fill="none" stroke={INK} strokeWidth={5} />
-        </g>
-      ) : (
-        <g>
-          <Puffs list={CURLS} fill={BEARD} />
-          <path d="M127 93 A78 78 0 0 1 273 93" fill="none" stroke={laurel} strokeWidth={5} strokeLinecap="round" />
-          <g fill={laurel} stroke={INK} strokeWidth={3}>
-            {LAUREL.map(([x, y, r], i) => <ellipse key={i} cx={x} cy={y} rx={godly ? 16 : 13} ry={godly ? 7 : 6} transform={`rotate(${r} ${x} ${y})`} />)}
+          <path d="M127 93 A78 78 0 0 1 273 93" fill="none" stroke={god ? '#FFD45C' : armor ? '#E8B04A' : RED} strokeWidth={5} strokeLinecap="round" />
+          <g fill={god ? '#FFD45C' : armor ? '#E8B04A' : RED} stroke={INK} strokeWidth={3}>
+            {LAUREL.map(([x, y, r], i) => <ellipse key={i} cx={x} cy={y} rx="13" ry="6" transform={`rotate(${r} ${x} ${y})`} />)}
           </g>
-          {prof && (
-            <g>
-              {/* birrete */}
-              <path d="M200 8 L282 36 L200 64 L118 36 Z" fill="#1d1d1f" stroke={INK} strokeWidth={5} strokeLinejoin="round" />
-              <path d="M146 46 L146 70 Q200 90 254 70 L254 46" fill="#2a2a2e" stroke={INK} strokeWidth={5} strokeLinejoin="round" />
-              <path d="M200 36 L262 52 L262 88" fill="none" stroke={GOLD} strokeWidth={4} strokeLinecap="round" />
-              <circle cx="262" cy="92" r="7" fill={GOLD} stroke={INK} strokeWidth={3} />
-            </g>
-          )}
+        </g>
+      )}
+      {prof && !spartan && (
+        <g>
+          {/* birrete */}
+          <path d="M200 8 L282 36 L200 64 L118 36 Z" fill="#1d1d1f" stroke={INK} strokeWidth={5} strokeLinejoin="round" />
+          <path d="M146 46 L146 70 Q200 90 254 70 L254 46" fill="#2a2a2e" stroke={INK} strokeWidth={5} strokeLinejoin="round" />
+          <path d="M200 36 L262 52 L262 88" fill="none" stroke={GOLD} strokeWidth={4} strokeLinecap="round" />
+          <circle cx="262" cy="92" r="7" fill={GOLD} stroke={INK} strokeWidth={3} />
         </g>
       )}
 
@@ -225,11 +258,25 @@ export default function Zeus({ expresion = 'serio', pose = 'reposo', rango = 'mo
       <Puffs list={BEARD_C} fill={BEARD} />
       <path d="M166 256 q12 10 0 24 M234 256 q-12 10 0 24 M200 292 q12 12 0 26 M144 228 q10 8 2 20 M256 228 q-10 8 -2 20 M184 322 q6 8 0 14 M216 322 q-6 8 0 14" fill="none" stroke={SHADE} strokeWidth={4} strokeLinecap="round" />
 
-      {/* gesto */}
-      {(e === 'motivado' || godly) && (
+      {/* ESPARTANO: casco con penacho */}
+      {spartan && (
         <g>
-          <circle cx="170" cy="162" r="24" fill={godly ? '#FFD54F' : NEON} opacity="0.28" />
-          <circle cx="230" cy="162" r="24" fill={godly ? '#FFD54F' : NEON} opacity="0.28" />
+          <path d="M112 92 Q200 -30 288 92" fill="none" stroke={INK} strokeWidth={36} strokeLinecap="round" />
+          <path d="M112 92 Q200 -30 288 92" fill="none" stroke={RED} strokeWidth={24} strokeLinecap="round" />
+          <path d="M138 56 L130 42 M168 36 L164 20 M200 28 L200 12 M232 36 L236 20 M262 56 L270 42" fill="none" stroke="#8A0400" strokeWidth={4} strokeLinecap="round" />
+          <path d="M118 150 Q112 52 200 46 Q288 52 282 150 L262 150 Q258 128 236 124 Q200 118 164 124 Q142 128 138 150 Z" fill="#C9923E" stroke={INK} strokeWidth={6} strokeLinejoin="round" />
+          <path d="M118 148 Q116 186 128 206 Q142 204 146 188 L140 150 Z M282 148 Q284 186 272 206 Q258 204 254 188 L260 150 Z" fill="#C9923E" stroke={INK} strokeWidth={5} strokeLinejoin="round" />
+          <path d="M194 120 L196 150 Q200 156 204 150 L206 120 Z" fill="#C9923E" stroke={INK} strokeWidth={4} strokeLinejoin="round" />
+          <path d="M126 132 Q200 100 274 132" fill="none" stroke="#8C5E22" strokeWidth={4} strokeLinecap="round" />
+          <path d="M142 98 Q160 66 198 60" fill="none" stroke="#F2C77A" strokeWidth={5} strokeLinecap="round" />
+        </g>
+      )}
+
+      {/* gesto */}
+      {(e === 'motivado' || ri >= 3) && (
+        <g>
+          <circle cx="170" cy="162" r="24" fill={god ? '#FFD45C' : NEON} opacity={god ? 0.45 : 0.25} />
+          <circle cx="230" cy="162" r="24" fill={god ? '#FFD45C' : NEON} opacity={god ? 0.45 : 0.25} />
         </g>
       )}
       <Eye cx={170} kind={el} pr={pr} iris={iris} />
@@ -251,33 +298,43 @@ export default function Zeus({ expresion = 'serio', pose = 'reposo', rango = 'mo
 
       {!head && (
         <g>
-          {/* TITÁN: hombreras de oro */}
-          {R === 4 && (
-            <g fill={GOLD} stroke={INK} strokeWidth={5} strokeLinejoin="round">
-              <path d="M104 300 Q118 270 156 282 L150 316 Q124 318 104 300 Z" />
-              <path d="M296 300 Q282 270 244 282 L250 316 Q276 318 296 300 Z" />
-            </g>
-          )}
-          {[a.l, a.r].map((d, i) => <path key={'ao' + i} d={d} fill="none" stroke={INK} strokeWidth={armO} strokeLinecap="round" strokeLinejoin="round" />)}
-          {[a.l, a.r].map((d, i) => <path key={'ai' + i} d={d} fill="none" stroke={MARBLE} strokeWidth={armI} strokeLinecap="round" strokeLinejoin="round" />)}
-          {(a.bi || (strong && pose === 'flexion')) && (
+          {[a.l, a.r].map((d, i) => <path key={'ao' + i} d={d} fill="none" stroke={INK} strokeWidth={muscular ? 62 : 46} strokeLinecap="round" strokeLinejoin="round" />)}
+          {[a.l, a.r].map((d, i) => <path key={'ai' + i} d={d} fill="none" stroke={MARBLE} strokeWidth={muscular ? 50 : 34} strokeLinecap="round" strokeLinejoin="round" />)}
+          {a.bi && (
             <g>
-              <circle cx="120" cy="290" r={strong ? 22 : 16} fill={MARBLE} />
-              <circle cx="280" cy="290" r={strong ? 22 : 16} fill={MARBLE} />
-              <path d={strong ? 'M96 294 Q120 252 144 288 M304 294 Q280 252 256 288' : 'M102 292 Q120 262 138 288 M298 292 Q280 262 262 288'} fill="none" stroke={INK} strokeWidth={5} strokeLinecap="round" />
+              <circle cx="120" cy="290" r={muscular ? 22 : 16} fill={MARBLE} />
+              <circle cx="280" cy="290" r={muscular ? 22 : 16} fill={MARBLE} />
+              <path d="M102 292 Q120 262 138 288 M298 292 Q280 262 262 288" fill="none" stroke={INK} strokeWidth={5} strokeLinecap="round" />
             </g>
           )}
-          {strong && pose !== 'flexion' && pose !== 'apoyado' && (
-            <path d={pose === 'victoria' ? 'M116 262 q-10 -10 -4 -24 M284 262 q10 -10 4 -24' : 'M118 330 q-12 6 -10 22 M282 330 q12 6 10 22'} fill="none" stroke="#A9A198" strokeWidth={4} strokeLinecap="round" />
-          )}
-          {/* brazaletes de oro (titán y olímpico) */}
-          {R >= 4 && pose !== 'apoyado' && (
-            <g fill={GOLD} stroke={INK} strokeWidth={4}>
-              <circle cx={a.lf[0]} cy={a.lf[1]} r={25} />
-              <circle cx={a.rf[0]} cy={a.rf[1]} r={25} />
+          {muscular && !armor && p !== 'victoria' && p !== 'apoyado' && (
+            <g>
+              <path d="M96 332 Q86 290 132 284 Q156 284 160 304 Q126 300 96 332 Z M304 332 Q314 290 268 284 Q244 284 240 304 Q274 300 304 332 Z" fill={MARBLE} stroke={INK} strokeWidth={5} strokeLinejoin="round" />
+              <path d="M108 312 Q122 298 142 298 M292 312 Q278 298 258 298" fill="none" stroke="#9C948A" strokeWidth={4} strokeLinecap="round" />
             </g>
           )}
-          {a.b && !prof && R !== 1 && <g transform={a.bolt}><Bolt x={0} y={0} fill={godly ? '#FFD54F' : NEON} /></g>}
+          {muscular && a.mu && <path d={a.mu} fill="none" stroke="#9C948A" strokeWidth={5} strokeLinecap="round" />}
+          {armor && (
+            <g>
+              <path d="M98 320 Q98 284 138 282 Q162 284 162 306 Q132 302 98 320 Z M302 320 Q302 284 262 282 Q238 284 238 306 Q268 302 302 320 Z" fill={AR.fill} stroke={INK} strokeWidth={5} strokeLinejoin="round" />
+              <path d="M106 308 Q126 294 152 296 M294 308 Q274 294 248 296" fill="none" stroke={trim} strokeWidth={4} strokeLinecap="round" />
+            </g>
+          )}
+          {a.b && !prof && (
+            <g transform={a.bolt}>
+              <path d={BOLT_D} fill={god ? '#FFD45C' : NEON} stroke={INK} strokeWidth={5} strokeLinejoin="round" />
+              <path d="M10 -52 L-6 -8" fill="none" stroke="#FFF0E0" strokeWidth={3} strokeLinecap="round" />
+            </g>
+          )}
+          {spartan && p !== 'apoyado' && (
+            <g transform={`translate(${sp[0]} ${sp[1]}) rotate(${sang.toFixed(1)})`}>
+              <path d="M-5 0 L0 16 L5 0 Z" fill="#C9923E" stroke={INK} strokeWidth={3} strokeLinejoin="round" />
+              <rect x="-4" y={-(L - 58)} width="8" height={L - 58} fill="#6B4A2B" stroke={INK} strokeWidth={3} />
+              <rect x="-6" y={-L + 52} width="12" height="9" rx="2" fill="#8C5E22" stroke={INK} strokeWidth={3} />
+              <path d={`M0 ${-L} Q17 ${-L + 30} 7 ${-L + 56} L-7 ${-L + 56} Q-17 ${-L + 30} 0 ${-L} Z`} fill="#C9923E" stroke={INK} strokeWidth={4} strokeLinejoin="round" />
+              <path d={`M0 ${-L + 10} L0 ${-L + 48}`} fill="none" stroke="#F2C77A" strokeWidth={3} strokeLinecap="round" />
+            </g>
+          )}
           {/* PROFESOR: regla en la mano */}
           {prof && (
             <g transform={`translate(${a.rf[0]} ${a.rf[1]}) rotate(24)`}>
@@ -285,26 +342,18 @@ export default function Zeus({ expresion = 'serio', pose = 'reposo', rango = 'mo
               <path d="M-11 -130 h9 M-11 -110 h13 M-11 -90 h9 M-11 -70 h13 M-11 -50 h9 M-11 -30 h13" stroke={INK} strokeWidth={3} />
             </g>
           )}
-          <circle cx={a.lf[0]} cy={a.lf[1]} r="19" fill={MARBLE} stroke={INK} strokeWidth={6} />
-          <circle cx={a.rf[0]} cy={a.rf[1]} r="19" fill={MARBLE} stroke={INK} strokeWidth={6} />
-          {/* HÉROE y SEMIDIÓS: rayos alrededor · OLÍMPICO: rayos dorados en ambas manos */}
-          {(R === 2 || R === 3) && (
-            <g>
-              <Bolt x={58} y={110} rot={-18} s={0.7} />
-              <Bolt x={344} y={96} rot={16} s={0.8} />
-              {R === 3 && <Bolt x={40} y={250} rot={-8} s={0.55} />}
+          {armor && (
+            <g fill={trim} stroke={INK} strokeWidth={5}>
+              <circle cx={a.lf[0]} cy={a.lf[1]} r={29} />
+              <circle cx={a.rf[0]} cy={a.rf[1]} r={29} />
             </g>
           )}
-          {godly && pose !== 'apoyado' && (
-            <g>
-              <Bolt x={a.lf[0] - 18} y={a.lf[1] - 70} rot={-12} s={1.05} fill="#FFD54F" />
-              <Bolt x={a.rf[0] + 18} y={a.rf[1] - 70} rot={12} s={1.05} fill="#FFD54F" />
-            </g>
-          )}
+          <circle cx={a.lf[0]} cy={a.lf[1]} r={handR} fill={MARBLE} stroke={INK} strokeWidth={6} />
+          <circle cx={a.rf[0]} cy={a.rf[1]} r={handR} fill={MARBLE} stroke={INK} strokeWidth={6} />
         </g>
       )}
-      {!head && (e === 'motivado' || pose === 'rayo' || R >= 3) && !prof && (
-        <path d="M86 66 L66 46 M314 66 L334 46 M64 134 L40 130 M336 134 L360 130 M78 102 L56 92 M322 102 L344 92" fill="none" stroke={godly ? '#FFD54F' : NEON} strokeWidth={6} strokeLinecap="round" />
+      {!head && (e === 'motivado' || p === 'rayo' || god) && !prof && (
+        <path d="M86 66 L66 46 M314 66 L334 46 M64 134 L40 130 M336 134 L360 130 M78 102 L56 92 M322 102 L344 92" fill="none" stroke={god ? '#FFD45C' : NEON} strokeWidth={6} strokeLinecap="round" />
       )}
       {e === 'cansado' && (
         <g fill={BEARD} stroke={INK} strokeWidth={2} fontFamily="Georgia, serif" fontWeight={700}>
