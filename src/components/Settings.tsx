@@ -6,6 +6,9 @@ import { updateProfile, type Profile } from '../lib/db'
 import { disablePush, enablePush, notificationPermission } from '../lib/push'
 import StoragePanel from './trainer/StoragePanel'
 import BetaPanel from './trainer/BetaPanel'
+import { hasFeature } from '../lib/features'
+import { replayTour } from './client/Tutorial'
+import { ZeusAvatar } from './zeus/Zeus'
 
 const APP_VERSION = '7.19'
 
@@ -23,6 +26,7 @@ function initials(name: string | null): string {
 export default function Settings({ profile, onClose, onSignOut }: Props) {
   const { refreshProfile } = useAuth()
   const isClient = profile.role === 'client'
+  const exp = isClient && hasFeature(profile, 'experiencia')
 
   return (
     <div style={{ position: 'fixed', inset: 0, zIndex: 200, background: colors.bg, display: 'flex', justifyContent: 'center', overflowY: 'auto' }} className="om-scroll">
@@ -45,9 +49,22 @@ export default function Settings({ profile, onClose, onSignOut }: Props) {
         </div>
 
         <AccountSection profile={profile} onSaved={refreshProfile} />
-        {isClient && <MyDataSection profile={profile} onSaved={refreshProfile} />}
+        {exp && <MyProfileSection profile={profile} onSaved={refreshProfile} />}
+        {isClient && !exp && <MyDataSection profile={profile} onSaved={refreshProfile} />}
         {isClient && <NotificationsSection clientId={profile.id} />}
         <PasswordSection />
+        {exp && (
+          <Section title="AYUDA">
+            <button onClick={() => replayTour()} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 12, background: colors.surface1, border: '1px solid rgba(255,255,255,0.06)', borderRadius: 14, padding: '12px 14px', color: colors.text, fontFamily: 'inherit', cursor: 'pointer', textAlign: 'left' }}>
+              <ZeusAvatar size={38} expresion="guino" />
+              <span style={{ flex: 1 }}>
+                <span style={{ display: 'block', fontSize: 13.5, fontWeight: 700 }}>Ver el tutorial otra vez</span>
+                <span style={{ display: 'block', fontSize: 11.5, color: mut(0.5), marginTop: 1 }}>Zeus te enseña la app en un minuto</span>
+              </span>
+              <span style={{ color: mut(0.4), fontSize: 18 }}>›</span>
+            </button>
+          </Section>
+        )}
         {!isClient && <BetaPanel />}
         {!isClient && <StoragePanel />}
 
@@ -131,6 +148,94 @@ function MyDataSection({ profile, onSaved }: { profile: Profile; onSaved: () => 
       <Field label="Ciudad" value={city} onChange={setCity} placeholder="Valencia" />
       <SaveButton onClick={save} busy={busy} msg={msg} />
     </Section>
+  )
+}
+
+// Perfil completo del cliente (antes estaba en la pantalla de Inicio).
+// Lo que rellena el entrenador se ve pero no se edita.
+function ageFrom(birth: string | null): number | null {
+  if (!birth) return null
+  const [y, m, d] = birth.slice(0, 10).split('-').map(Number)
+  const now = new Date()
+  let a = now.getFullYear() - y
+  if (now.getMonth() + 1 < m || (now.getMonth() + 1 === m && now.getDate() < d)) a--
+  return a >= 0 && a < 120 ? a : null
+}
+const fmtD = (iso: string | null) => { if (!iso) return null; const [y, m, d] = iso.slice(0, 10).split('-'); return `${Number(d)}/${Number(m)}/${y}` }
+const MONTHS_ES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
+
+function MyProfileSection({ profile: p, onSaved }: { profile: Profile; onSaved: () => Promise<void> }) {
+  const [birth, setBirth] = useState(p.birth_date?.slice(0, 10) ?? '')
+  const [height, setHeight] = useState(p.height_cm != null ? String(p.height_cm) : '')
+  const [phone, setPhone] = useState(p.phone ?? '')
+  const [city, setCity] = useState(p.city ?? '')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
+  const age = ageFrom(p.birth_date) ?? p.age
+  const bday = p.birth_date ? `${Number(p.birth_date.slice(8, 10))} de ${MONTHS_ES[Number(p.birth_date.slice(5, 7)) - 1]}` : null
+
+  const save = async () => {
+    setBusy(true)
+    setMsg(null)
+    try {
+      const h = height.trim() ? Number(height.replace(',', '.')) : null
+      if (h != null && (!Number.isFinite(h) || h < 100 || h > 250)) throw new Error('La altura va en centímetros (p. ej. 175).')
+      const a = ageFrom(birth || null)
+      await updateProfile(p.id, { birth_date: birth || null, height_cm: h, phone: phone.trim() || null, city: city.trim() || null, ...(a != null ? { age: a } : {}) })
+      await onSaved()
+      setMsg('Guardado ✓')
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : 'Error al guardar.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const tile = (value: string, lbl: string, accent?: boolean) => (
+    <div style={{ background: colors.surface1, border: `1px solid ${accent ? 'rgba(219,24,9,0.35)' : 'rgba(255,255,255,0.06)'}`, borderRadius: 13, padding: '12px 8px', textAlign: 'center' }}>
+      <div style={{ fontSize: 17, fontWeight: 800, color: accent ? colors.accent : colors.text }}>{value}</div>
+      <div style={{ fontSize: 10, color: mut(0.45), marginTop: 2 }}>{lbl}</div>
+    </div>
+  )
+  const textCard = (lbl: string, value: string | null, empty: string) => (
+    <div style={{ background: colors.surface1, border: '1px solid rgba(255,255,255,0.06)', borderRadius: 13, padding: '12px 14px', marginBottom: 8 }}>
+      <div style={{ fontSize: 10, letterSpacing: 1.1, color: mut(0.4), fontWeight: 700, marginBottom: 4 }}>{lbl}</div>
+      <div style={{ fontSize: 13, lineHeight: 1.45, color: value ? mut(0.8) : mut(0.4) }}>{value || empty}</div>
+    </div>
+  )
+
+  return (
+    <>
+      <Section title="MI PERFIL">
+        <div className="pn-in" style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8, marginBottom: 8 }}>
+          {tile(age != null ? `${age}` : '—', 'Años')}
+          {tile(p.height_cm != null ? `${p.height_cm}` : '—', 'Altura (cm)')}
+          {tile(p.current_weight != null ? `${p.current_weight}`.replace('.', ',') : '—', 'Peso (kg)')}
+        </div>
+        <div className="pn-in" style={{ animationDelay: '70ms', display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8 }}>
+          {tile(p.target_weight != null ? `${p.target_weight}`.replace('.', ',') : '—', 'Objetivo (kg)', true)}
+          {tile(bday ?? '—', 'Cumpleaños')}
+          {tile(fmtD(p.start_date ?? p.created_at) ?? '—', 'Cliente desde')}
+        </div>
+        {p.plan && <div className="pn-in" style={{ animationDelay: '140ms', fontSize: 12, color: mut(0.5), margin: '10px 2px 0' }}>Plan: <b style={{ color: mut(0.8) }}>{p.plan}</b></div>}
+      </Section>
+
+      <Section title="MIS DATOS">
+        <Field label="Fecha de nacimiento" value={birth} onChange={setBirth} type="date" />
+        <Field label="Altura (cm)" value={height} onChange={setHeight} placeholder="175" />
+        <Field label="Teléfono" value={phone} onChange={setPhone} placeholder="+34 600 12 34 56" />
+        <Field label="Ciudad" value={city} onChange={setCity} placeholder="Valencia" />
+        <SaveButton onClick={save} busy={busy} msg={msg} />
+        <div style={{ fontSize: 11, color: mut(0.35), marginTop: 8 }}>El peso se actualiza solo con lo que registras en Seguimiento.</div>
+      </Section>
+
+      <Section title="SALUD Y OBJETIVO">
+        {textCard('OBJETIVO PRINCIPAL', p.main_goal, 'Aún no has definido tu objetivo principal.')}
+        {textCard('LESIONES', p.injuries, 'Sin lesiones registradas.')}
+        {textCard('PATOLOGÍAS Y ALERGIAS', p.pathologies, 'Sin patologías ni alergias registradas.')}
+        <div style={{ fontSize: 11, color: mut(0.35), marginTop: 2 }}>Esta parte la completa tu entrenador. Si algo ha cambiado, díselo.</div>
+      </Section>
+    </>
   )
 }
 

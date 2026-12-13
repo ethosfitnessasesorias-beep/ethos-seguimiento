@@ -8,6 +8,8 @@ import { listNotifications, type NotificationItem } from '../../lib/messages'
 import { Bell, User, Pulse, Calendar, FileIcon, Gear, Dumbbell, GraduationCap } from '../icons'
 import Settings from '../Settings'
 import Perfil from './Perfil'
+import Panel from './Panel'
+import Tutorial, { TOUR_EVENT, tourSeen } from './Tutorial'
 import Seguimiento from './Seguimiento'
 import Material from './Material'
 import Agenda from './Agenda'
@@ -81,9 +83,21 @@ export default function ClientApp({ profile, onSignOut }: Props) {
 
   const showEntreno = hasFeature(profile, 'rutinas')
   const showAcademia = hasFeature(profile, 'academia')
+  const showExp = hasFeature(profile, 'experiencia')
+
+  // Tutorial de bienvenida: la primera vez que entra, y cuando lo pide desde Ajustes.
+  const [tour, setTour] = useState(false)
+  useEffect(() => {
+    if (!showExp) return
+    let alive = true
+    tourSeen(profile.id).then((seen) => { if (alive && !seen) { setCTab('perfil'); setTour(true) } })
+    const replay = () => { setShowSettings(false); setShowNotif(false); setImmersive(false); setCTab('perfil'); setTour(true) }
+    window.addEventListener(TOUR_EVENT, replay)
+    return () => { alive = false; window.removeEventListener(TOUR_EVENT, replay) }
+  }, [profile.id, showExp])
   const tabColor = (k: ClientTab) => (cTab === k ? colors.accent : mut(0.45))
   const tabs: { key: ClientTab; label: string; icon: React.ReactNode }[] = [
-    { key: 'perfil', label: 'Perfil', icon: <User /> },
+    { key: 'perfil', label: showExp ? 'Inicio' : 'Perfil', icon: showExp ? <HomeIcon /> : <User /> },
     ...(showEntreno ? [{ key: 'entreno' as const, label: 'Entreno', icon: <Dumbbell /> }] : []),
     { key: 'seguimiento', label: 'Seguimiento', icon: <Pulse /> },
     { key: 'agenda', label: 'Agenda', icon: <Calendar /> },
@@ -128,17 +142,17 @@ export default function ClientApp({ profile, onSignOut }: Props) {
             <img src="/assets/ethos-logo.png" style={{ height: 30, width: 'auto' }} />
             <div style={{ lineHeight: 1.05 }}>
               <div style={{ fontSize: 9, letterSpacing: 2.5, color: mut(0.45), fontWeight: 600 }}>ETHOS GYM</div>
-              <div style={{ fontSize: 15, fontWeight: 700 }}>{titles[cTab]}</div>
+              <div style={{ fontSize: 15, fontWeight: 700 }}>{cTab === 'perfil' && showExp ? 'Inicio' : titles[cTab]}</div>
             </div>
           </div>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             {trainer?.phone && (
-              <IconCircle onClick={openChat} title="Chatear con tu entrenador">
+              <IconCircle onClick={openChat} title="Chatear con tu entrenador" tour="chat">
                 <ChatIcon />
               </IconCircle>
             )}
             <div style={{ position: 'relative' }}>
-              <IconCircle onClick={() => setShowNotif(true)} title="Notificaciones">
+              <IconCircle onClick={() => setShowNotif(true)} title="Notificaciones" tour="notif">
                 <Bell size={18} />
               </IconCircle>
               {unread > 0 && (
@@ -147,7 +161,7 @@ export default function ClientApp({ profile, onSignOut }: Props) {
                 </span>
               )}
             </div>
-            <IconCircle onClick={() => setShowSettings(true)} title="Ajustes">
+            <IconCircle onClick={() => setShowSettings(true)} title="Ajustes" tour="ajustes">
               <Gear size={18} />
             </IconCircle>
           </div>
@@ -159,7 +173,8 @@ export default function ClientApp({ profile, onSignOut }: Props) {
         <div className="om-scroll" data-app-scroll style={{ flex: 1, overflowY: 'auto', padding: immersive ? '0 18px 0' : '4px 18px 26px' }}>
           <InstallPrompt />
           <NotifPrompt clientId={profile.id} />
-          {cTab === 'perfil' && <Perfil profile={profile} onOpenForm={openForm} onOpenMetric={openMetric} onOpenWhatsApp={openWhatsApp} onAdherenceChange={refreshProfile} onOpenWorkout={showEntreno ? (dayId) => { setOpenDayId(dayId); setCTab('entreno') } : undefined} />}
+          {cTab === 'perfil' && showExp && <Panel profile={profile} onOpenForm={openForm} onOpenMetric={openMetric} onOpenWhatsApp={openWhatsApp} onAdherenceChange={refreshProfile} onOpenWorkout={showEntreno ? (dayId) => { setOpenDayId(dayId); setCTab('entreno') } : undefined} onOpenSettings={() => setShowSettings(true)} onOpenTab={(t) => { if (t === 'entreno' && !showEntreno) return; setCTab(t) }} />}
+          {cTab === 'perfil' && !showExp && <Perfil profile={profile} onOpenForm={openForm} onOpenMetric={openMetric} onOpenWhatsApp={openWhatsApp} onAdherenceChange={refreshProfile} onOpenWorkout={showEntreno ? (dayId) => { setOpenDayId(dayId); setCTab('entreno') } : undefined} />}
           {cTab === 'entreno' && showEntreno && <Entreno profile={profile} openDayId={openDayId} onConsumed={() => setOpenDayId(null)} onImmersiveChange={setImmersive} />}
           {cTab === 'seguimiento' && <Seguimiento profile={profile} initialAction={openMetricAction} onConsumed={() => setOpenMetricAction(null)} />}
           {cTab === 'agenda' && <Agenda clientId={profile.id} onOpenForm={openForm} onOpenMetric={openMetric} onOpenWhatsApp={openWhatsApp} onAdherenceChange={refreshProfile} onOpenWorkout={showEntreno ? (dayId) => { setOpenDayId(dayId); setCTab('entreno') } : undefined} />}
@@ -183,6 +198,7 @@ export default function ClientApp({ profile, onSignOut }: Props) {
           {tabs.map((t) => (
             <button
               key={t.key}
+              data-tour={`tab-${t.key}`}
               onClick={() => { if (t.key !== 'entreno') setImmersive(false); setCTab(t.key) }}
               style={{ background: 'none', border: 'none', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, color: tabColor(t.key) }}
             >
@@ -206,6 +222,8 @@ export default function ClientApp({ profile, onSignOut }: Props) {
       )}
 
       {showSettings && <Settings profile={profile} onSignOut={onSignOut} onClose={() => setShowSettings(false)} />}
+
+      {tour && <Tutorial uid={profile.id} name={profile.full_name?.trim().split(/\s+/)[0] ?? ''} onClose={() => setTour(false)} />}
     </div>
   )
 }
@@ -218,11 +236,20 @@ function ChatIcon() {
   )
 }
 
-function IconCircle({ children, onClick, title }: { children: React.ReactNode; onClick?: () => void; title?: string }) {
+function HomeIcon() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 10.5L12 3l9 7.5" /><path d="M5 9.5V20h5v-6h4v6h5V9.5" />
+    </svg>
+  )
+}
+
+function IconCircle({ children, onClick, title, tour }: { children: React.ReactNode; onClick?: () => void; title?: string; tour?: string }) {
   return (
     <button
       onClick={onClick}
       title={title}
+      data-tour={tour}
       style={{
         width: 38,
         height: 38,
