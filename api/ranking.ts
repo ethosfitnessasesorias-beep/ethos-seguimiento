@@ -1,7 +1,9 @@
-// Clasificación del mes por RAYOS entre los clientes de un mismo entrenador.
-// - Entran todos sus clientes activos, con su nombre (los rayos premian
+// Clasificación del mes por RAYOS entre TODOS los clientes del gimnasio
+// (de cualquier entrenador).
+// - Entran todos los clientes activos, con su nombre (los rayos premian
 //   cumplir el plan y registrar, no quién levanta más).
-// - Activa por defecto; el entrenador puede apagarla (ranking_enabled = false).
+// - Activa por defecto; cada entrenador puede ocultarla a SUS clientes
+//   (ranking_enabled = false).
 import { createClient } from '@supabase/supabase-js'
 import { refrescarCliente, SOLO_PRUEBAS, type ServerState } from './_zeus.js'
 
@@ -35,16 +37,15 @@ export default async function handler(req: Req, res: Res) {
   if (!me) return res.status(404).json({ error: 'Sin ficha.' })
   const isTrainer = me.role === 'trainer'
   const trainerId = isTrainer ? me.id : me.trainer_id
-  if (!trainerId) return res.status(200).json({ enabled: false })
 
-  const { data: tu } = await supabase.auth.admin.getUserById(trainerId)
+  const { data: tu } = trainerId ? await supabase.auth.admin.getUserById(trainerId) : { data: null }
   const enabled = (tu?.user?.user_metadata as Record<string, unknown> | undefined)?.ranking_enabled !== false
   if (!enabled && !isTrainer) return res.status(200).json({ enabled: false })
 
   const today = madridToday()
   const month = today.slice(0, 7)
   const monthStart = month + '-01'
-  let q = supabase.from('profiles').select('id, full_name, start_date, created_at, target_weight, current_weight').eq('role', 'client').eq('status', 'active').eq('trainer_id', trainerId)
+  let q = supabase.from('profiles').select('id, full_name, start_date, created_at, target_weight, current_weight').eq('role', 'client').eq('status', 'active')
   if (SOLO_PRUEBAS) q = q.eq('beta', true)
   const { data: clients } = await q.limit(MAX_CLIENTES)
   const list = clients ?? []

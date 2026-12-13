@@ -55,7 +55,7 @@ export function RankingEntrenador() {
         <span style={{ fontSize: 20 }}>🏆</span>
         <div style={{ flex: 1 }}>
           <div style={{ fontSize: 14, fontWeight: 700 }}>Clasificación del mes (rayos)</div>
-          <div style={{ fontSize: 11.5, color: mut(0.5), marginTop: 2 }}>{on ? `Activa · tus clientes la ven en su Inicio${r?.entries ? ` · ${r.entries.length} clientes` : ''}` : 'Apagada: tus clientes no la ven.'}</div>
+          <div style={{ fontSize: 11.5, color: mut(0.5), marginTop: 2 }}>{on ? `Activa · todos los clientes del gimnasio compiten juntos${r?.entries ? ` · ${r.entries.length} clientes` : ''}` : 'Oculta para tus clientes (los de otros entrenadores la siguen viendo).'}</div>
         </div>
         <button role="switch" aria-checked={on} aria-label="Activar clasificación" onClick={() => !busy && toggle(!on)} style={{ width: 48, height: 28, flex: 'none', borderRadius: 999, border: 'none', background: on ? '#F5C542' : colors.surface2, position: 'relative', cursor: 'pointer', transition: 'background .2s' }}>
           <span style={{ position: 'absolute', top: 3, left: on ? 23 : 3, width: 22, height: 22, borderRadius: '50%', background: '#fff', transition: 'left .2s' }} />
