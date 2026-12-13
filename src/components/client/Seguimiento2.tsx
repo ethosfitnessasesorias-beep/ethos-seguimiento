@@ -181,7 +181,7 @@ export default function Seguimiento2({ profile, initialAction, onConsumed }: { p
 }
 
 // ---------- Análisis de una métrica ----------
-function Detalle({ metric, msg: baseMsg, onClose, weights, steps, perims, fat, comp, goal, profile, lastW, photoPick, onAdd, onEditW, onEditS, onEditP, onDeleted }: {
+function Detalle({ metric, msg: baseMsg, onClose, weights, steps, perims, comp, goal, profile, lastW, photoPick, onAdd, onEditW, onEditS, onEditP, onDeleted }: {
   metric: Metric; msg: ZeusMsg; onClose: () => void
   weights: WeightLog[]; steps: StepLog[]; perims: PerimeterLog[]; fat: { date: string; value: number }[]; comp: CompositionPoint[]; goal: Goal; profile: Profile; lastW: number | null; photoPick: number
   onAdd: () => void; onEditW: (w: WeightLog) => void; onEditS: (s: StepLog) => void; onEditP: (p: PerimeterLog) => void; onDeleted: () => Promise<void>

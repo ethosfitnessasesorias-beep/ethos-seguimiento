@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { CATS, RANGOS, type LogroCat, type LogroState } from '../../lib/logros'
 import Zeus from '../zeus/Zeus'
 import Badge from './Badge'
