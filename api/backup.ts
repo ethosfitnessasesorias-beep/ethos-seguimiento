@@ -97,6 +97,18 @@ export default async function handler(req: Req, res: Res) {
   const manual = byTrainer && (req.url ?? '').includes('manual=1')
   const listOnly = byTrainer && (req.url ?? '').includes('list=1')
 
+  // Deja la copia en .zip en "drive/" y devuelve un enlace temporal para el script de Drive.
+  const toDrive = async (base: string, json: Uint8Array) => {
+    const zip = await zipOne(`${base}.json`, json)
+    const { data: prev } = await supabase.storage.from(BUCKET).list('drive', { limit: 100 })
+    if (prev?.length) await supabase.storage.from(BUCKET).remove(prev.map((f) => `drive/${f.name}`))
+    const { error: zErr } = await supabase.storage.from(BUCKET).upload(`drive/${base}.zip`, zip, { contentType: 'application/zip', upsert: true })
+    if (zErr) throw new Error(`guardar zip: ${zErr.message}`)
+    const link = (await supabase.storage.from(BUCKET).createSignedUrl(`drive/${base}.zip`, 300)).data?.signedUrl ?? null
+    if (!link) throw new Error('no se pudo crear el enlace')
+    return { ok: true, name: `${base}.zip`, bytes: zip.length, link }
+  }
+
   try {
     // Almacén privado (se crea la primera vez).
     const { data: buckets } = await supabase.storage.listBuckets()
@@ -107,20 +119,13 @@ export default async function handler(req: Req, res: Res) {
       // La clave de Drive solo puede hacer esto: llevarse la última copia en .zip.
       if (!(req.url ?? '').includes('drive=1')) return res.status(401).json({ error: 'no autorizado' })
       const last = existing[0]?.name
-      if (!last) return res.status(404).json({ ok: false, error: 'Todavía no hay ninguna copia.' })
-      const { data: blob, error: dlErr } = await supabase.storage.from(BUCKET).download(last)
-      if (dlErr || !blob) throw new Error(`leer copia: ${dlErr?.message ?? 'vacía'}`)
-      const { gunzipSync } = (await import('node:zlib' as string)) as { gunzipSync: (b: Uint8Array) => Uint8Array }
-      const json = gunzipSync(new Uint8Array(await blob.arrayBuffer()))
-      const base = last.replace(/\.json\.gz$/, '')
-      const zip = await zipOne(`${base}.json`, json)
-      const { data: prev } = await supabase.storage.from(BUCKET).list('drive', { limit: 100 })
-      if (prev?.length) await supabase.storage.from(BUCKET).remove(prev.map((f) => `drive/${f.name}`))
-      const { error: zErr } = await supabase.storage.from(BUCKET).upload(`drive/${base}.zip`, zip, { contentType: 'application/zip', upsert: true })
-      if (zErr) throw new Error(`guardar zip: ${zErr.message}`)
-      const link = (await supabase.storage.from(BUCKET).createSignedUrl(`drive/${base}.zip`, 300)).data?.signedUrl ?? null
-      if (!link) throw new Error('no se pudo crear el enlace')
-      return res.status(200).json({ ok: true, name: `${base}.zip`, bytes: zip.length, link })
+      // Si aún no hay ninguna copia, se crea ahora (sigue más abajo).
+      if (last) {
+        const { data: blob, error: dlErr } = await supabase.storage.from(BUCKET).download(last)
+        if (dlErr || !blob) throw new Error(`leer copia: ${dlErr?.message ?? 'vacía'}`)
+        const { gunzipSync } = (await import('node:zlib' as string)) as { gunzipSync: (b: Uint8Array) => Uint8Array }
+        return res.status(200).json(await toDrive(last.replace(/\.json\.gz$/, ''), gunzipSync(new Uint8Array(await blob.arrayBuffer()))))
+      }
     }
     if (listOnly) return res.status(200).json({ ok: true, copias: existing.slice(0, KEEP).map((f) => ({ name: f.name, size: (f.metadata as { size?: number } | null)?.size ?? null })) })
 
@@ -172,7 +177,8 @@ export default async function handler(req: Req, res: Res) {
     counts['(cuentas)'] = users.length
 
     const { gzipSync } = (await import('node:zlib' as string)) as { gzipSync: (b: string) => Uint8Array }
-    const gz = gzipSync(JSON.stringify({ app: 'ethos-seguimiento', created_at: new Date().toISOString(), counts, errors, auth_users: users, tables: dump }))
+    const jsonText = JSON.stringify({ app: 'ethos-seguimiento', created_at: new Date().toISOString(), counts, errors, auth_users: users, tables: dump })
+    const gz = gzipSync(jsonText)
     const { error: upErr } = await supabase.storage.from(BUCKET).upload(name, gz, { contentType: 'application/gzip', upsert: true })
     if (upErr) throw new Error(`guardar: ${upErr.message}`)
 
@@ -204,6 +210,7 @@ export default async function handler(req: Req, res: Res) {
       } catch (e) { errors.push(`correo: ${e instanceof Error ? e.message : e}`) }
     }
 
+    if (byDrive) return res.status(200).json(await toDrive(name.replace(/\.json\.gz$/, ''), Buffer.from(jsonText, 'utf8')))
     let link: string | null = null
     if (manual) link = (await supabase.storage.from(BUCKET).createSignedUrl(name, 600, { download: name })).data?.signedUrl ?? null
     const rows = Object.values(counts).reduce((a, b) => a + b, 0)
