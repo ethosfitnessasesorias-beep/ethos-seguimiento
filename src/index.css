@@ -340,3 +340,16 @@ select:focus {
 .bubble-in { animation: bubble-in .35s ease-out both; }
 @keyframes tour-ring { 0%,100% { box-shadow: 0 0 0 9999px rgba(0,0,0,.78), 0 0 0 2px #FF2B2B, 0 0 18px 2px rgba(255,43,43,.55); } 50% { box-shadow: 0 0 0 9999px rgba(0,0,0,.78), 0 0 0 3px #FF2B2B, 0 0 28px 6px rgba(255,43,43,.7); } }
 @media (prefers-reduced-motion: reduce) { .pn-in, .zeus-pop, .bubble-in { animation-duration: .01s; } .zeus-float { animation: none; } }
+
+/* ---------- Logros: desbloqueo ---------- */
+@keyframes lu-bg { from { opacity: 0; } to { opacity: 1; } }
+@keyframes lu-rays { to { transform: translate(-50%,-50%) rotate(360deg); } }
+@keyframes lu-badge { 0% { opacity: 0; transform: scale(.2) rotate(-25deg); } 55% { opacity: 1; transform: scale(1.18) rotate(6deg); } 75% { transform: scale(.95) rotate(-2deg); } 100% { transform: scale(1) rotate(0); } }
+@keyframes lu-ring { 0% { opacity: .9; transform: translate(-50%,-50%) scale(.3); } 100% { opacity: 0; transform: translate(-50%,-50%) scale(2.6); } }
+@keyframes lu-part { 0% { opacity: 1; transform: translate(0,0) rotate(0) scale(1); } 100% { opacity: 0; transform: translate(var(--dx),var(--dy)) rotate(var(--rot)) scale(.4); } }
+@keyframes lu-up { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: none; } }
+@keyframes lu-shine { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
+@keyframes lu-zeus { 0% { opacity: 0; transform: translateY(80px); } 60% { opacity: 1; transform: translateY(-8px); } 100% { transform: none; } }
+@keyframes lu-flash { 0% { opacity: 0; } 15% { opacity: .9; } 100% { opacity: 0; } }
+@keyframes lu-glow { 0%,100% { filter: drop-shadow(0 0 18px var(--c)); } 50% { filter: drop-shadow(0 0 38px var(--c)); } }
+@keyframes modal-pop { from { opacity: 0; transform: scale(.92) translateY(10px); } to { opacity: 1; transform: none; } }

@@ -17,6 +17,9 @@ import { scrollAppToTop } from '../../lib/scroll'
 import YouTubePlayer from '../YouTubePlayer'
 import MetricChart from '../MetricChart'
 import Modal from '../Modal'
+import { hasFeature } from '../../lib/features'
+import Zeus, { ZeusBubble } from '../zeus/Zeus'
+import { rangoLocal } from '../../lib/logros'
 
 // ============================================================
 //  ENTRENO (cliente) · home → live → done, e historial por ejercicio
@@ -341,7 +344,11 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
   const daysByWeekday = routine.days.map((d, i) => ({ day: d, wd: dayWeekday(d, i) }))
   const todayDay = daysByWeekday.find((x) => x.wd === todayWd)?.day ?? null
   const selDay = selDayId ? routine.days.find((d) => d.id === selDayId) ?? null : null
-  const nextDay = selDay ?? todayDay ?? routine.days[0]
+  // Si hoy no toca nada, se destaca la PRÓXIMA sesión de la semana (no la primera de la rutina).
+  const upcoming = [...daysByWeekday].sort((a, b) => ((a.wd - todayWd + 7) % 7) - ((b.wd - todayWd + 7) % 7))[0]?.day ?? null
+  const nextDay = selDay ?? todayDay ?? upcoming ?? routine.days[0]
+  const showZeus = hasFeature(profile, 'experiencia')
+  const restDay = !todayDay && !selDay && weekOffset === 0
   const featuredWd = nextDay ? daysByWeekday.find((x) => x.day.id === nextDay.id)?.wd ?? null : null
   const featuredIsToday = featuredWd === todayWd && weekOffset === 0
   // Rango de semanas navegable: dentro del bloque (si hay fechas), si no ±8.
@@ -381,9 +388,27 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
         onPickDay={(d) => { setSelDayId(d.id); scrollAppToTop(true) }}
       />
 
+      {/* Zeus apoyado sobre la sesión que toca (dormido si hoy es de descanso) */}
+      {nextDay && showZeus && (() => {
+        const st = todayState.get(nextDay.id)
+        const z = restDay
+          ? { e: 'cansado' as const, t: featuredWd === (todayWd + 1) % 7 ? `Hoy toca descansar. Mañana, a por todas con ${nextDay.name}.` : `Hoy toca descansar. La próxima: ${nextDay.name}, el ${featuredWd != null ? ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'][featuredWd] : 'próximo día'}.` }
+          : st === 'done' && featuredIsToday ? { e: 'feliz' as const, t: 'Entreno hecho. Así me gusta. Ahora come y descansa.' }
+          : st === 'open' ? { e: 'serio' as const, t: 'Lo has dejado a medias. Vamos, que queda poco.' }
+          : featuredIsToday ? { e: 'motivado' as const, t: `Hoy toca ${nextDay.name}. Sin excusas.` }
+          : { e: 'guino' as const, t: 'Échale un ojo a esta sesión y llega preparado.' }
+        return (
+          <div style={{ position: 'relative', height: 98, marginTop: 10, marginBottom: -4, zIndex: 0 }}>
+            <div className="bubble-in" style={{ position: 'absolute', left: 0, right: 128, top: 6 }}><ZeusBubble tail="none" style={{ fontSize: 12.5 }}>{z.t}</ZeusBubble><span style={{ position: 'absolute', right: -7, top: 16, width: 0, height: 0, borderTop: '7px solid transparent', borderBottom: '7px solid transparent', borderLeft: '8px solid #F5F3EF' }} /></div>
+            <div className="zeus-pop" style={{ position: 'absolute', right: 6, top: 0 }}>
+              <Zeus expresion={z.e} pose="apoyado" rango={rangoLocal(profile.id)} size={116} />
+            </div>
+          </div>
+        )
+      })()}
       {nextDay && (
-        <div style={{ background: 'linear-gradient(160deg,#1f0603 0%,#111111 62%)', border: '1px solid rgba(219,24,9,0.35)', borderRadius: 20, padding: 18, marginTop: 18 }}>
-          <div style={{ fontSize: 10.5, letterSpacing: 1.8, color: colors.accent, fontWeight: 700 }}>{featuredIsToday ? 'HOY' : featuredWd != null ? ['LUNES', 'MARTES', 'MIÉRCOLES', 'JUEVES', 'VIERNES', 'SÁBADO', 'DOMINGO'][featuredWd] : 'SELECCIONADO'} · {fullDate(featuredWd != null ? isoAddDays(monday, featuredWd) : today).toUpperCase()}</div>
+        <div style={{ background: 'linear-gradient(160deg,#1f0603 0%,#111111 62%)', border: '1px solid rgba(219,24,9,0.35)', borderRadius: 20, padding: 18, marginTop: 18, position: 'relative', zIndex: 1 }}>
+          <div style={{ fontSize: 10.5, letterSpacing: 1.8, color: colors.accent, fontWeight: 700 }}>{featuredIsToday ? 'HOY' : featuredWd != null ? ['LUNES', 'MARTES', 'MIÉRCOLES', 'JUEVES', 'VIERNES', 'SÁBADO', 'DOMINGO'][featuredWd] : 'SELECCIONADO'} · {fullDate(featuredWd != null ? isoAddDays(monday, featuredWd + (!selDay && !todayDay && weekOffset === 0 && featuredWd < todayWd ? 7 : 0)) : today).toUpperCase()}</div>
           <div style={{ fontSize: 24, fontWeight: 800, marginTop: 6, letterSpacing: -0.3 }}>{nextDay.name}</div>
           <div style={{ fontSize: 12, color: mut(0.6), marginTop: 4 }}>{nextDay.items.length} ejercicios{ssCount ? ` · ${ssCount} superserie${ssCount > 1 ? 's' : ''}` : ''}</div>
           {groups.length > 0 && (

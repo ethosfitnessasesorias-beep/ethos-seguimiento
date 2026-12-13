@@ -4,11 +4,19 @@ import type { Profile } from '../../lib/db'
 import type { MetricAction } from '../../lib/events'
 import Metricas from './Metricas'
 import Analisis from './Analisis'
+import Seguimiento2 from './Seguimiento2'
+import { hasFeature } from '../../lib/features'
 
 // SEGUIMIENTO = registro de métricas + análisis, en dos sub-pestañas.
 type Sub = 'metricas' | 'analisis'
 
-export default function Seguimiento({ profile, initialAction, onConsumed }: { profile: Profile; initialAction: MetricAction | null; onConsumed: () => void }) {
+export default function Seguimiento(props: { profile: Profile; initialAction: MetricAction | null; onConsumed: () => void }) {
+  // Cuentas de pruebas: el seguimiento nuevo con Zeus.
+  if (hasFeature(props.profile, 'experiencia')) return <Seguimiento2 {...props} />
+  return <SeguimientoClasico {...props} />
+}
+
+function SeguimientoClasico({ profile, initialAction, onConsumed }: { profile: Profile; initialAction: MetricAction | null; onConsumed: () => void }) {
   const [sub, setSub] = useState<Sub>('metricas')
   // Si llega una acción de registro desde la agenda, abrir Métricas.
   useEffect(() => { if (initialAction) setSub('metricas') }, [initialAction])

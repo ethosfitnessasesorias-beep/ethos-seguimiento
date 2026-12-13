@@ -389,7 +389,7 @@ export default function Metricas({ profile, initialAction, onConsumed }: Metrica
 }
 
 // ---------- Modal: registrar media de pasos ----------
-function StepModal({ clientId, last, onClose, onSaved }: { clientId: string; last: number | null; onClose: () => void; onSaved: () => Promise<void>; }) {
+export function StepModal({ clientId, last, onClose, onSaved }: { clientId: string; last: number | null; onClose: () => void; onSaved: () => Promise<void>; }) {
   const [value, setValue] = useState(last != null ? String(last) : '')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -426,7 +426,7 @@ function StepModal({ clientId, last, onClose, onSaved }: { clientId: string; las
 }
 
 // ---------- Modal: editar registro de pasos ----------
-function EditStepModal({ log, onClose, onSaved }: { log: StepLog; onClose: () => void; onSaved: () => Promise<void> }) {
+export function EditStepModal({ log, onClose, onSaved }: { log: StepLog; onClose: () => void; onSaved: () => Promise<void> }) {
   const [value, setValue] = useState(String(Number(log.steps)))
   const [date, setDate] = useState(log.log_date.slice(0, 10))
   const [busy, setBusy] = useState(false)
@@ -461,7 +461,7 @@ function EditStepModal({ log, onClose, onSaved }: { log: StepLog; onClose: () =>
 }
 
 // ---------- Modal: editar pesaje ----------
-function EditWeightModal({ clientId, log, onClose, onSaved }: { clientId: string; log: WeightLog; onClose: () => void; onSaved: () => Promise<void> }) {
+export function EditWeightModal({ clientId, log, onClose, onSaved }: { clientId: string; log: WeightLog; onClose: () => void; onSaved: () => Promise<void> }) {
   const [value, setValue] = useState(String(Number(log.weight)))
   const [date, setDate] = useState(log.log_date.slice(0, 10))
   const [busy, setBusy] = useState(false)
@@ -496,7 +496,7 @@ function EditWeightModal({ clientId, log, onClose, onSaved }: { clientId: string
 }
 
 // ---------- Modal: registrar peso ----------
-function WeightModal({ clientId, last, onClose, onSaved }: { clientId: string; last: number | null; onClose: () => void; onSaved: () => Promise<void>; }) {
+export function WeightModal({ clientId, last, onClose, onSaved }: { clientId: string; last: number | null; onClose: () => void; onSaved: () => Promise<void>; }) {
   const [value, setValue] = useState(last != null ? String(last) : '')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -530,7 +530,7 @@ function WeightModal({ clientId, last, onClose, onSaved }: { clientId: string; l
 }
 
 // ---------- Modal: registrar perímetros ----------
-function PerimModal({ clientId, last, onClose, onSaved }: { clientId: string; last: PerimeterLog | null; onClose: () => void; onSaved: () => Promise<void>; }) {
+export function PerimModal({ clientId, last, onClose, onSaved }: { clientId: string; last: PerimeterLog | null; onClose: () => void; onSaved: () => Promise<void>; }) {
   const [vals, setVals] = useState<Record<string, string>>(() => {
     const init: Record<string, string> = {}
     for (const f of PERIMETER_FIELDS) {

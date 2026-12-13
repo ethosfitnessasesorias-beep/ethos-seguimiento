@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { colors, mut } from '../theme'
 
 interface Props {
@@ -6,6 +6,9 @@ interface Props {
   onClose: () => void
   children: ReactNode
 }
+
+/** Estilo de las ventanas: 'sheet' (sube desde abajo) o 'center' (centrada, fondo difuminado). */
+export const ModalStyle = createContext<'sheet' | 'center'>('sheet')
 
 // Sigue el "visual viewport" para que, al abrirse el teclado del móvil, el
 // panel suba por encima de él y no tape los campos.
@@ -28,6 +31,7 @@ function useVisualViewport() {
 
 export default function Modal({ title, onClose, children }: Props) {
   const vp = useVisualViewport()
+  const center = useContext(ModalStyle) === 'center'
   return (
     <div
       onClick={onClose}
@@ -38,25 +42,29 @@ export default function Modal({ title, onClose, children }: Props) {
         width: '100%',
         height: vp.height,
         zIndex: 100,
-        background: 'rgba(0,0,0,0.6)',
-        backdropFilter: 'blur(4px)',
+        background: center ? 'rgba(0,0,0,0.55)' : 'rgba(0,0,0,0.6)',
+        backdropFilter: center ? 'blur(14px) saturate(120%)' : 'blur(4px)',
+        WebkitBackdropFilter: center ? 'blur(14px) saturate(120%)' : 'blur(4px)',
         display: 'flex',
-        alignItems: 'flex-end',
+        alignItems: center ? 'center' : 'flex-end',
         justifyContent: 'center',
+        padding: center ? 18 : 0,
+        animation: center ? 'lu-bg .2s ease-out both' : undefined,
       }}
     >
       <div
         onClick={(e) => e.stopPropagation()}
         style={{
           width: '100%',
-          maxWidth: 460,
+          maxWidth: center ? 400 : 460,
           maxHeight: '100%',
           overflowY: 'auto',
           background: colors.surface1,
           border: '1px solid rgba(255,255,255,0.1)',
-          borderRadius: '22px 22px 0 0',
+          borderRadius: center ? 22 : '22px 22px 0 0',
           padding: '20px 20px 24px',
-          animation: 'sheet-up .18s ease-out',
+          animation: center ? 'modal-pop .26s cubic-bezier(.2,.9,.3,1.15)' : 'sheet-up .18s ease-out',
+          boxShadow: center ? '0 24px 60px rgba(0,0,0,0.55)' : undefined,
         }}
         className="om-scroll"
       >

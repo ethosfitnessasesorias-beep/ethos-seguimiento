@@ -167,7 +167,7 @@ export async function archiveActiveRoutines(clientId: string, exceptId?: string 
 }
 
 /** Lee todas las filas de una consulta, de 1000 en 1000 (tope de Supabase por petición). */
-async function fetchAll<T>(
+export async function fetchAll<T>(
   page: (from: number, to: number) => PromiseLike<{ data: unknown[] | null; error: { message: string } | null }>,
   max = 30000,
 ): Promise<T[]> {

@@ -3,6 +3,7 @@ import { colors, mut } from '../../theme'
 import { COMPLETE_PCT, fmtDuration, listModules, myProgress, saveProgress, type AcademyLesson, type LessonProgress, type ModuleWithLessons } from '../../lib/academy'
 import { youtubeThumb } from '../../lib/exercises'
 import YouTubePlayer from '../YouTubePlayer'
+import Zeus, { ZeusAvatar, ZeusBubble } from '../zeus/Zeus'
 
 // ============================================================
 //  ACADEMIA (cliente) · módulos en acordeón → lección con reproductor
@@ -10,7 +11,7 @@ import YouTubePlayer from '../YouTubePlayer'
 
 const card: React.CSSProperties = { background: colors.surface1, border: '1px solid rgba(255,255,255,0.06)', borderRadius: 16 }
 
-export default function Academia({ clientId }: { clientId: string }) {
+export default function Academia({ clientId, zeus = false }: { clientId: string; zeus?: boolean }) {
   const [mods, setMods] = useState<ModuleWithLessons[] | null>(null)
   const [prog, setProg] = useState<Map<string, LessonProgress>>(new Map())
   const [open, setOpen] = useState<Set<string>>(new Set())
@@ -72,6 +73,23 @@ export default function Academia({ clientId }: { clientId: string }) {
 
   return (
     <div className="anim-fade">
+      {/* Zeus profesor */}
+      {zeus && (
+        <div className="pn-in" style={{ ...card, display: 'flex', alignItems: 'flex-end', gap: 4, padding: '12px 12px 0 2px', overflow: 'hidden', marginBottom: 10, border: '1px solid rgba(242,201,76,0.35)', background: 'radial-gradient(circle at 18% 85%, rgba(242,201,76,0.14), transparent 55%), #111' }}>
+          <div className="zeus-pop" style={{ flex: 'none', marginBottom: -8 }}><div className="zeus-float"><Zeus traje="profesor" expresion={done === total && total ? 'feliz' : 'guino'} size={112} /></div></div>
+          <div style={{ flex: 1, minWidth: 0, paddingBottom: 14 }}>
+            <div style={{ fontSize: 10, letterSpacing: 1.3, fontWeight: 700, color: '#F2C94C', margin: '0 0 6px 4px' }}>PROFESOR ZEUS</div>
+            <div className="bubble-in" style={{ animationDelay: '.35s' }}>
+              <ZeusBubble style={{ fontSize: 13 }}>
+                {done === 0 ? 'Bienvenido a mi clase. Aquí se aprende a entrenar con cabeza: abre un módulo y te cuento de qué va.'
+                  : done >= total ? '¡Academia completada! Ya sabes casi tanto como yo. Casi.'
+                  : `Llevas ${done} de ${total} lecciones. Sigue: el conocimiento también da músculo.`}
+              </ZeusBubble>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* progreso global */}
       <div style={{ ...card, padding: '14px 16px', display: 'flex', alignItems: 'center', gap: 14 }}>
         <Ring pct={total ? done / total : 0} size={54} />
@@ -107,13 +125,29 @@ export default function Academia({ clientId }: { clientId: string }) {
                 </div>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 14, fontWeight: 700 }}>{m.title}</div>
-                  <div style={{ fontSize: 11, color: mut(0.45), marginTop: 2 }}>{d}/{m.lessons.length} lecciones{m.sequential ? ' · en orden' : ''}{m.description ? ` · ${m.description}` : ''}</div>
+                  <div style={{ fontSize: 11, color: mut(0.45), marginTop: 2 }}>{d}/{m.lessons.length} lecciones{m.sequential ? ' · en orden' : ''}{m.description && !zeus ? ` · ${m.description}` : ''}</div>
                   <div style={{ height: 4, background: colors.surface2, borderRadius: 999, overflow: 'hidden', marginTop: 8 }}><div style={{ width: `${m.lessons.length ? (d / m.lessons.length) * 100 : 0}%`, height: '100%', background: complete ? colors.green : colors.accent, borderRadius: 999, transition: 'width .6s cubic-bezier(.22,1,.36,1)' }} /></div>
                 </div>
                 <span style={{ color: mut(0.4), fontSize: 12, transform: isOpen ? 'rotate(180deg)' : 'none', transition: 'transform .25s' }}>▾</span>
               </button>
-              <div className="acc-body" style={{ maxHeight: isOpen ? m.lessons.length * 92 + 20 : 0, opacity: isOpen ? 1 : 0 }}>
+              <div className="acc-body" style={{ maxHeight: isOpen ? m.lessons.length * 92 + 20 + (zeus ? 160 : 0) : 0, opacity: isOpen ? 1 : 0 }}>
                 <div style={{ padding: '0 12px 12px', display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  {zeus && isOpen && (() => {
+                    const mins = Math.round(m.lessons.reduce((a, l) => a + (l.duration_s ?? 0), 0) / 60)
+                    const intro = m.description?.trim()
+                      ? m.description.trim()
+                      : `Vamos con «${m.title}».`
+                    const extra = complete ? 'Este ya lo dominas. Repásalo cuando quieras.' : `${m.lessons.length} ${m.lessons.length === 1 ? 'lección' : 'lecciones'}${mins ? `, unos ${mins} minutos` : ''}${m.sequential ? ', en orden' : ''}. ¡Atento!`
+                    return (
+                      <div key={m.id + '-z'} className="bubble-in" style={{ display: 'flex', gap: 10, alignItems: 'flex-start', marginBottom: 4 }}>
+                        <ZeusAvatar size={40} expresion={complete ? 'feliz' : 'guino'} />
+                        <ZeusBubble style={{ flex: 1, fontSize: 12.5, fontWeight: 600 }}>
+                          <span style={{ display: 'block', fontSize: 10, letterSpacing: 1.2, fontWeight: 800, color: '#8a6d12', marginBottom: 3 }}>DE QUÉ VA ESTE MÓDULO</span>
+                          {intro} <span style={{ fontWeight: 500, color: '#3a3a3a' }}>{extra}</span>
+                        </ZeusBubble>
+                      </div>
+                    )
+                  })()}
                   {m.lessons.map((l, li) => {
                     const p = prog.get(l.id)
                     const isLocked = locked(m, li)

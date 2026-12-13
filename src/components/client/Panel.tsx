@@ -6,6 +6,9 @@ import { getActiveRoutine, liftSummaries, type LiftSummary } from '../../lib/rou
 import { hasFeature } from '../../lib/features'
 import Zeus, { ZeusBubble, ZeusTip, type ZeusExpresion, type ZeusPose } from '../zeus/Zeus'
 import RegalosFidelidad from './RegalosFidelidad'
+import { getSeen, loadProgreso, saveSeen, RANGOS, type Progreso } from '../../lib/logros'
+import LogroUnlock, { type Celebracion } from '../logros/LogroUnlock'
+import LogrosScreen, { RangoCard } from '../logros/LogrosScreen'
 import Hoy from './Hoy'
 
 // ============================================================
@@ -119,6 +122,39 @@ export default function Panel({ profile: p, onOpenForm, onOpenMetric, onOpenWhat
   const [lifts, setLifts] = useState<(LiftSummary & { name: string })[] | null>(null)
   const name = firstName(p.full_name)
   const showLifts = hasFeature(p, 'rutinas')
+  const [prog, setProg] = useState<Progreso | null>(null)
+  const [showLogros, setShowLogros] = useState(false)
+  const [queue, setQueue] = useState<Celebracion[]>([])
+
+  // Logros y rango. Lo nuevo desde la última vez se celebra con animación.
+  useEffect(() => {
+    let alive = true
+    ;(async () => {
+      try {
+        const pr = await loadProgreso(p)
+        if (!alive) return
+        setProg(pr)
+        const done = pr.logros.filter((l) => l.done)
+        const seen = await getSeen(p.id)
+        const q: Celebracion[] = []
+        if (!seen) {
+          // Primera vez: un único resumen, en vez de veinte animaciones seguidas.
+          if (done.length) q.push({ kind: 'resumen', n: done.length, rango: pr.rango })
+        } else {
+          const fresh = done.filter((l) => !seen.logros.includes(l.id))
+          // Primero los especiales (dorados) y como mucho 5 seguidos; el resto, en resumen.
+          fresh.sort((a, b) => Number(b.cat === 'especial') - Number(a.cat === 'especial'))
+          fresh.slice(0, 5).forEach((l) => q.push({ kind: 'logro', logro: l }))
+          if (fresh.length > 5) q.push({ kind: 'resumen', n: done.length, rango: pr.rango })
+          const before = RANGOS.findIndex((r) => r.id === seen.rango)
+          if (RANGOS.findIndex((r) => r.id === pr.rango.id) > before) q.push({ kind: 'rango', rango: pr.rango })
+        }
+        if (q.length) setQueue(q)
+        saveSeen(p.id, { logros: done.map((l) => l.id), rango: pr.rango.id })
+      } catch { /* sin logros: el panel sigue funcionando */ }
+    })()
+    return () => { alive = false }
+  }, [p])
 
   useEffect(() => {
     getAdherenceStats(p.id).then(setStats).catch(() => {})
@@ -158,7 +194,7 @@ export default function Panel({ profile: p, onOpenForm, onOpenMetric, onOpenWhat
       <div className={appear(1).className} style={{ ...appear(1).style, ...card, marginTop: 14, position: 'relative', overflow: 'hidden', border: '1px solid rgba(225,6,0,0.55)', boxShadow: '0 0 28px rgba(225,6,0,0.18)', minHeight: 196 }}>
         <div style={{ position: 'absolute', left: -46, top: 8, width: 230, height: 230, borderRadius: '50%', background: 'radial-gradient(circle, rgba(225,6,0,0.22) 0%, rgba(225,6,0,0.06) 55%, transparent 70%)' }} />
         <div style={{ position: 'absolute', left: 4, bottom: -8 }}>
-          <div className="zeus-pop"><div className="zeus-float"><Zeus expresion={z.expresion} pose={z.pose} size={150} /></div></div>
+          <div className="zeus-pop"><div className="zeus-float"><Zeus expresion={z.expresion} pose={z.pose} rango={prog?.rango.id} size={prog?.rango.id === 'olimpico' ? 168 : 150} /></div></div>
         </div>
         <div style={{ marginLeft: 150, padding: '16px 14px 14px 4px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minHeight: 196, gap: 12 }}>
           <div className="bubble-in" style={{ animationDelay: '.45s' }}><ZeusBubble>{z.text}</ZeusBubble></div>
@@ -171,6 +207,9 @@ export default function Panel({ profile: p, onOpenForm, onOpenMetric, onOpenWhat
           </div>
         </div>
       </div>
+
+      {/* rango y logros */}
+      {prog && <RangoCard prog={prog} onOpen={() => setShowLogros(true)} className={appear(2).className} style={{ ...appear(2).style, marginTop: 12 }} />}
 
       {/* lo de hoy */}
       <div {...appear(2)}>
@@ -249,6 +288,9 @@ export default function Panel({ profile: p, onOpenForm, onOpenMetric, onOpenWhat
         </div>
         <span style={{ color: mut(0.4), fontSize: 18 }}>›</span>
       </button>
+
+      {showLogros && prog && <LogrosScreen prog={prog} onClose={() => setShowLogros(false)} />}
+      {queue.length > 0 && <LogroUnlock item={queue[0]} remaining={queue.length - 1} onNext={() => setQueue((q) => q.slice(1))} />}
     </div>
   )
 }
