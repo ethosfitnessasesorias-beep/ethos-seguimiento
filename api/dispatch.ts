@@ -500,6 +500,14 @@ export default async function handler(req: Req, res: Res) {
     }
   }
 
+  // Copia de seguridad diaria: de madrugada se lanza /api/backup (función aparte,
+  // con su propio tiempo). Si la copia de hoy ya existe, responde al instante.
+  if (authorized && hhmm >= '04:00' && hhmm < '06:00' && process.env.CRON_SECRET && req.headers['host']) {
+    const ac = new AbortController()
+    const t = setTimeout(() => ac.abort(), 2500) // no se espera a que termine
+    try { await fetch(`https://${req.headers['host']}/api/backup`, { headers: { Authorization: `Bearer ${process.env.CRON_SECRET}` }, signal: ac.signal }) } catch { /* sigue trabajando sola */ } finally { clearTimeout(t) }
+  }
+
   // Avisos de Zeus: logros, subidas de rango y resumen del domingo.
   let zeus = { logros: 0, resumenes: 0 }
   if (withinBudget()) {

@@ -6,6 +6,7 @@ import { updateProfile, type Profile } from '../lib/db'
 import { disablePush, enablePush, notificationPermission } from '../lib/push'
 import StoragePanel from './trainer/StoragePanel'
 import BetaPanel from './trainer/BetaPanel'
+import BackupPanel from './trainer/BackupPanel'
 import { hasFeature } from '../lib/features'
 import { replayTour } from './client/Tutorial'
 import { ZeusAvatar } from './zeus/Zeus'
@@ -67,6 +68,7 @@ export default function Settings({ profile, onClose, onSignOut }: Props) {
         )}
         {!isClient && <BetaPanel />}
         {!isClient && <StoragePanel />}
+        {!isClient && <BackupPanel />}
 
         {/* cerrar sesión */}
         <Section title="SESIÓN">
