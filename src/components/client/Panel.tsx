@@ -5,11 +5,13 @@ import { EVENT_TYPES, getAdherenceStats, listEvents, todayStr, type AdherenceSta
 import { getActiveRoutine, liftSummaries, type LiftSummary } from '../../lib/routines'
 import { hasFeature } from '../../lib/features'
 import Zeus, { ZeusBubble, ZeusTip, type ZeusExpresion, type ZeusPose } from '../zeus/Zeus'
-import RegalosFidelidad from './RegalosFidelidad'
-import { applyDemo, demoOn, getSeen, loadProgreso, saveSeen, setDemo, RANGOS, type Progreso } from '../../lib/logros'
+import { claimGift, listClaims, type GiftClaim } from '../../lib/gifts'
+import { tourSeen } from './Tutorial'
+import { applyDemo, computeProgreso, demoOn, getSeen, loadLogrosData, resumenSemana, saveSeen, setDemo, RANGOS, type Progreso, type ResumenSemana } from '../../lib/logros'
 import { useZeusRango } from '../zeus/useZeusRango'
 import LogroUnlock, { type Celebracion } from '../logros/LogroUnlock'
 import LogrosScreen from '../logros/LogrosScreen'
+import { RankingCliente } from '../logros/Ranking'
 import { TOTAL_LOGROS } from '../../lib/logros'
 import Hoy from './Hoy'
 
@@ -130,19 +132,36 @@ export default function Panel({ profile: p, onOpenForm, onOpenMetric, onOpenWhat
   const skin = useZeusRango(p.id)
   // Aviso de Zeus al entrar: tareas pendientes de hoy (una vez al día, en este dispositivo).
   const [reminder, setReminder] = useState<CalEvent[] | null>(null)
+  const [resumen, setResumen] = useState<ResumenSemana | null>(null)
   useEffect(() => {
     const today = todayStr()
     const key = `ethos.recordatorio.${p.id}`
-    let seenToday = false, tourDone = false
-    try { seenToday = localStorage.getItem(key) === today; tourDone = !!localStorage.getItem(`ethos.tour.v1.${p.id}`) } catch { /* nada */ }
-    if (seenToday || !tourDone) return
-    listEvents(p.id, today, today).then((evs) => {
+    let seenToday = false
+    try { seenToday = localStorage.getItem(key) === today } catch { /* nada */ }
+    if (seenToday) return
+    let alive = true
+    ;(async () => {
+      // Si es su primera vez, va antes el tutorial: el aviso saldrá la próxima vez que entre.
+      if (!(await tourSeen(p.id))) return
+      const evs = await listEvents(p.id, today, today).catch(() => [] as CalEvent[])
       const pend = evs.filter((e) => !e.completed)
-      if (pend.length) setReminder(pend)
-      try { localStorage.setItem(key, today) } catch { /* nada */ }
-    }).catch(() => {})
+      if (alive && pend.length) {
+        setReminder(pend)
+        try { localStorage.setItem(key, today) } catch { /* nada */ }
+      }
+    })()
+    return () => { alive = false }
   }, [p.id])
-  const [showLogros, setShowLogros] = useState(false)
+  const [showLogros, setShowLogros] = useState<false | { sel?: string }>(false)
+  // Regalos de fidelidad: van dentro de los logros de Fidelidad.
+  const [claims, setClaims] = useState<GiftClaim[]>([])
+  useEffect(() => { listClaims(p.id).then(setClaims).catch(() => {}) }, [p.id])
+  const giftState = (m: string) => { const c = claims.find((x) => x.milestone === m); return c ? (c.delivered ? 'delivered' as const : 'claimed' as const) : 'available' as const }
+  const onClaimGift = async (m: string) => {
+    // En modo demostración todo sale desbloqueado: solo se pide el regalo si lo está de verdad.
+    if (!realProg?.logros.some((l) => l.gift === m && l.done)) { alert('Modo demostración: este regalo todavía no está desbloqueado de verdad.'); throw new Error('demo') }
+    await claimGift(p.id, m as GiftClaim['milestone']); setClaims(await listClaims(p.id).catch(() => claims))
+  }
   const [queue, setQueue] = useState<Celebracion[]>([])
 
   // Logros y rango. Lo nuevo desde la última vez se celebra con animación.
@@ -150,7 +169,21 @@ export default function Panel({ profile: p, onOpenForm, onOpenMetric, onOpenWhat
     let alive = true
     ;(async () => {
       try {
-        const pr = await loadProgreso(p)
+        const data = await loadLogrosData(p)
+        const pr = computeProgreso(data)
+        // Resumen de la semana: el domingo, o el lunes si no lo vio (de la semana anterior).
+        const wd = (new Date().getDay() + 6) % 7
+        if (wd === 6 || wd === 0) {
+          const ref = wd === 6 ? todayStr() : (() => { const d = new Date(); d.setDate(d.getDate() - 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` })()
+          const r = resumenSemana(data, ref)
+          const k = `ethos.resumen.${p.id}`
+          let shown = false
+          try { shown = localStorage.getItem(k) === r.monday } catch { /* nada */ }
+          if (!shown && (r.total > 0 || r.pesoCambio != null || r.records > 0)) {
+            setResumen(r)
+            try { localStorage.setItem(k, r.monday) } catch { /* nada */ }
+          }
+        }
         if (!alive) return
         setProg(pr)
         const done = pr.logros.filter((l) => l.done)
@@ -256,7 +289,7 @@ export default function Panel({ profile: p, onOpenForm, onOpenMetric, onOpenWhat
       {/* logros y fuerza, en tarjetas como el peso */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 10 }}>
         {prog && (
-          <button onClick={() => setShowLogros(true)} className={appear(6).className} style={{ ...appear(6).style, ...card, padding: '14px 14px 12px', textAlign: 'left', color: colors.text, fontFamily: 'inherit', cursor: 'pointer', position: 'relative', overflow: 'hidden', border: '1px solid rgba(245,197,66,0.3)', gridColumn: topLift ? undefined : '1 / -1' }}>
+          <button onClick={() => setShowLogros({})} className={appear(6).className} style={{ ...appear(6).style, ...card, padding: '14px 14px 12px', textAlign: 'left', color: colors.text, fontFamily: 'inherit', cursor: 'pointer', position: 'relative', overflow: 'hidden', border: '1px solid rgba(245,197,66,0.3)', gridColumn: topLift ? undefined : '1 / -1' }}>
             <div style={{ ...label, color: '#F5C542' }}>RANGO</div>
             <div style={{ position: 'absolute', right: 6, top: 6 }}><Zeus rango={skin} expresion="feliz" size={skin === 'olimpico' ? 50 : 42} /></div>
             <div style={{ fontSize: 22, fontWeight: 800, marginTop: 6, letterSpacing: -0.4, paddingRight: 34 }}>{prog.rango.name}</div>
@@ -276,8 +309,21 @@ export default function Panel({ profile: p, onOpenForm, onOpenMetric, onOpenWhat
         )}
       </div>
 
-      {/* regalos */}
-      <div {...appear(8)}><RegalosFidelidad clientId={p.id} startISO={p.start_date ?? p.created_at} /></div>
+      {/* regalo de fidelidad pendiente de solicitar */}
+      {(() => {
+        const g = realProg?.logros.find((l) => l.gift && l.done && giftState(l.gift) === 'available')
+        if (!g) return null
+        return (
+          <button onClick={() => setShowLogros({ sel: g.id })} className="pn-in" style={{ width: '100%', marginTop: 10, display: 'flex', alignItems: 'center', gap: 12, background: 'linear-gradient(135deg, rgba(225,6,0,0.22), #111 70%)', border: '1px solid rgba(225,6,0,0.5)', borderRadius: 16, padding: '12px 14px', color: colors.text, fontFamily: 'inherit', cursor: 'pointer', textAlign: 'left' }}>
+            <span style={{ fontSize: 26, animation: 'pr-pulse 1.6s ease-in-out infinite' }}>🎁</span>
+            <span style={{ flex: 1 }}>
+              <span style={{ display: 'block', fontSize: 13.5, fontWeight: 800 }}>¡Tienes un regalo por solicitar!</span>
+              <span style={{ display: 'block', fontSize: 11.5, color: mut(0.6), marginTop: 1 }}>{g.title} · tócalo para pedirlo</span>
+            </span>
+            <span style={{ color: mut(0.5), fontSize: 18 }}>›</span>
+          </button>
+        )
+      })()}
 
       {/* consejo */}
       <div {...appear(9)}><div style={{ marginTop: 16 }}><ZeusTip text={tip} /></div></div>
@@ -294,11 +340,49 @@ export default function Panel({ profile: p, onOpenForm, onOpenMetric, onOpenWhat
         <span style={{ color: mut(0.4), fontSize: 18 }}>›</span>
       </button>
 
-      {showLogros && prog && <LogrosScreen prog={prog} uid={p.id} canDemo={p.beta === true} demo={demo} onDemo={(v) => { setDemo(p.id, v); setDemoState(v) }} onClose={() => setShowLogros(false)} />}
+      {showLogros && prog && <LogrosScreen prog={prog} uid={p.id} canDemo={p.beta === true} demo={demo} onDemo={(v) => { setDemo(p.id, v); setDemoState(v) }} onClose={() => setShowLogros(false)} initialSel={showLogros.sel} giftState={giftState} onClaimGift={onClaimGift} extra={<RankingCliente />} />}
       {reminder && (
         <Recordatorio name={name} tasks={reminder} skin={skin} onClose={() => setReminder(null)} onGo={() => { setReminder(null); setTimeout(() => document.getElementById('hoy-tareas')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80) }} />
       )}
-      {!reminder && queue.length > 0 && <LogroUnlock item={queue[0]} remaining={queue.length - 1} onNext={() => setQueue((q) => q.slice(1))} />}
+      {!reminder && resumen && <Resumen r={resumen} skin={skin} name={name} onClose={() => setResumen(null)} />}
+      {!reminder && !resumen && queue.length > 0 && <LogroUnlock item={queue[0]} remaining={queue.length - 1} onNext={() => setQueue((q) => q.slice(1))} giftState={giftState} onClaimGift={onClaimGift} />}
+    </div>
+  )
+}
+
+/** Resumen de la semana con el comentario de Zeus. */
+function Resumen({ r, skin, name, onClose }: { r: ResumenSemana; skin: ReturnType<typeof useZeusRango>; name: string; onClose: () => void }) {
+  const good = (r.pesoBueno !== false) && (r.total === 0 || r.pct >= 60)
+  const n1 = (v: number) => (Math.round(Math.abs(v) * 10) / 10).toString().replace('.', ',')
+  const tiles: [string, string, string | undefined][] = [
+    ['PESO', r.pesoCambio == null ? '—' : `${r.pesoCambio > 0 ? '+' : r.pesoCambio < 0 ? '−' : ''}${n1(r.pesoCambio)} kg`, r.pesoBueno === true ? colors.green : r.pesoBueno === false ? '#f5a99f' : undefined],
+    ['RÉCORDS', String(r.records), r.records ? colors.green : undefined],
+    ['PLAN', r.total ? `${r.pct} %` : '—', r.total ? adhColor(r.pct) : undefined],
+    ['RAYOS', `+${r.rayos}`, '#F5C542'],
+  ]
+  return (
+    <div onClick={onClose} role="dialog" aria-label="Resumen de la semana" style={{ position: 'fixed', inset: 0, zIndex: 450, background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(14px)', WebkitBackdropFilter: 'blur(14px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20, animation: 'lu-bg .25s ease-out both' }}>
+      <div onClick={(e) => e.stopPropagation()} style={{ width: '100%', maxWidth: 360, animation: 'modal-pop .35s cubic-bezier(.2,.9,.3,1.15) both' }}>
+        <div style={{ display: 'flex', justifyContent: 'center', marginBottom: -24, position: 'relative', zIndex: 1 }}>
+          <div className="zeus-pop"><div className="zeus-float"><Zeus rango={skin} expresion={good ? 'feliz' : 'guino'} pose={good ? 'victoria' : 'reposo'} size={skin === 'olimpico' ? 140 : 120} /></div></div>
+        </div>
+        <div style={{ background: colors.surface1, border: '1px solid rgba(245,197,66,0.45)', borderRadius: 22, padding: '32px 16px 16px', boxShadow: '0 20px 60px rgba(0,0,0,0.6), 0 0 40px rgba(245,197,66,0.12)' }}>
+          <div style={{ textAlign: 'center' }}>
+            <div style={{ fontSize: 10.5, letterSpacing: 1.6, fontWeight: 800, color: '#F5C542' }}>RESUMEN DE TU SEMANA</div>
+            <div style={{ fontSize: 19, fontWeight: 900, marginTop: 4 }}>{good ? '¡Buena semana' : '¡Semana superada'}{name ? `, ${name}` : ''}!</div>
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 6, marginTop: 14 }}>
+            {tiles.map(([l, v, c]) => (
+              <div key={l} style={{ background: colors.surface2, borderRadius: 12, padding: '9px 4px', textAlign: 'center' }}>
+                <div style={{ fontSize: 15, fontWeight: 900, color: c ?? colors.text }}>{v}</div>
+                <div style={{ fontSize: 9, letterSpacing: 0.8, fontWeight: 700, color: mut(0.45), marginTop: 2 }}>{l}</div>
+              </div>
+            ))}
+          </div>
+          <div style={{ marginTop: 12 }}><ZeusBubble tail="none" style={{ fontSize: 13 }}>{r.texto}</ZeusBubble></div>
+          <button onClick={onClose} style={{ width: '100%', marginTop: 14, background: colors.accent, color: '#fff', border: 'none', borderRadius: 13, padding: 13, fontFamily: 'inherit', fontSize: 14.5, fontWeight: 800, cursor: 'pointer' }}>¡A por la siguiente!</button>
+        </div>
+      </div>
     </div>
   )
 }

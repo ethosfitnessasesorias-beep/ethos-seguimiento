@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { CATS, RANGOS, type LogroCat, type LogroState } from '../../lib/logros'
 import Zeus from '../zeus/Zeus'
 import Badge from './Badge'
@@ -21,6 +21,7 @@ export type Celebracion =
   | { kind: 'resumen'; n: number; rango: Rango }
 
 const GOLD = { color: '#F5C542', color2: '#B7791F' }
+const colorsGreen = '#4ade80'
 const ENTRANCE: Record<LogroCat, string> = {
   constancia: 'fx-rise 1s .2s cubic-bezier(.2,.9,.3,1.1) both',
   fuerza: 'fx-slam .7s .25s cubic-bezier(.3,1.4,.4,1) both',
@@ -31,14 +32,20 @@ const ENTRANCE: Record<LogroCat, string> = {
   especial: 'lu-badge .9s .15s cubic-bezier(.2,.9,.3,1.2) both',
 }
 
-export default function LogroUnlock({ item, remaining, onNext }: { item: Celebracion; remaining: number; onNext: () => void }) {
+export type GiftState = 'available' | 'claimed' | 'delivered'
+export interface GiftProps { giftState?: (m: string) => GiftState; onClaimGift?: (m: string) => Promise<void> }
+
+export default function LogroUnlock({ item, remaining, onNext, giftState, onClaimGift }: { item: Celebracion; remaining: number; onNext: () => void } & GiftProps) {
+  if (item.kind === 'rango' && item.rango.id === 'olimpico') return <AscensoOlimpo key={'oly' + (item.from?.id ?? '')} remaining={remaining} onNext={onNext} />
   if (item.kind === 'rango') return <Evolucion key={item.rango.id + (item.from?.id ?? '')} item={item} remaining={remaining} onNext={onNext} />
-  return <LogroFx key={item.kind === 'logro' ? item.logro.id : 'resumen'} item={item} remaining={remaining} onNext={onNext} />
+  return <LogroFx key={item.kind === 'logro' ? item.logro.id : 'resumen'} item={item} remaining={remaining} onNext={onNext} giftState={giftState} onClaimGift={onClaimGift} />
 }
 
 function rand(i: number, s = 1) { const x = Math.sin(i * 12.9898 + s * 78.233) * 43758.5453; return x - Math.floor(x) }
 
-function LogroFx({ item, remaining, onNext }: { item: Exclude<Celebracion, { kind: 'rango' }>; remaining: number; onNext: () => void }) {
+function LogroFx({ item, remaining, onNext, giftState, onClaimGift }: { item: Exclude<Celebracion, { kind: 'rango' }>; remaining: number; onNext: () => void } & GiftProps) {
+  const gift = item.kind === 'logro' ? item.logro.gift : undefined
+  const [gState, setGState] = useState<GiftState | 'busy' | null>(gift && giftState ? giftState(gift) : null)
   const cat: LogroCat = item.kind === 'logro' ? item.logro.cat : 'especial'
   const gold = cat === 'especial'
   const c = gold ? GOLD : CATS[cat]
@@ -72,6 +79,19 @@ function LogroFx({ item, remaining, onNext }: { item: Exclude<Celebracion, { kin
       <div style={{ position: 'absolute', bottom: 'calc(26px + env(safe-area-inset-bottom))', left: 0, right: 0, textAlign: 'center', fontSize: 12, color: 'rgba(245,245,245,.45)', animation: 'lu-up .5s 1.5s ease-out both' }}>
         {remaining > 0 ? `Toca para ver el siguiente (${remaining} más)` : 'Toca para continuar'}
       </div>
+      {gift && onClaimGift && gState && (
+        <div style={{ position: 'absolute', left: 24, right: 24, bottom: 'calc(64px + env(safe-area-inset-bottom))', display: 'flex', justifyContent: 'center', animation: 'lu-up .5s 1.4s ease-out both' }}>
+          {gState === 'available' || gState === 'busy' ? (
+            <button onClick={async (e) => { e.stopPropagation(); setGState('busy'); try { await onClaimGift(gift); setGState('claimed') } catch { setGState('available') } }} disabled={gState === 'busy'} style={{ width: '100%', maxWidth: 340, height: 52, borderRadius: 16, border: 'none', background: 'linear-gradient(180deg,#FF3B30,#C40500)', color: '#fff', fontFamily: 'inherit', fontSize: 15.5, fontWeight: 800, cursor: 'pointer', boxShadow: '0 10px 26px rgba(225,6,0,0.45)' }}>
+              {gState === 'busy' ? 'Solicitando…' : '🎁 Solicitar mi regalo'}
+            </button>
+          ) : (
+            <div onClick={(e) => e.stopPropagation()} style={{ fontSize: 14, fontWeight: 800, color: colorsGreen, background: 'rgba(74,222,128,0.12)', border: '1px solid rgba(74,222,128,0.4)', borderRadius: 14, padding: '12px 16px' }}>
+              {gState === 'delivered' ? '🎁 Regalo entregado ✓' : '🎁 ¡Regalo solicitado! Tu entrenador te lo entregará.'}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }
@@ -192,6 +212,96 @@ function Evolucion({ item, remaining, onNext }: { item: { rango: Rango; from?: R
         <button onClick={() => setRun((r) => r + 1)} style={{ height: 40, padding: '0 16px', border: 'none', background: 'transparent', color: '#A8A49E', fontFamily: 'inherit', fontSize: 13, textDecoration: 'underline', cursor: 'pointer' }}>Ver la evolución otra vez</button>
       </div>
       <div className="ev2-flash" style={{ position: 'absolute', inset: 0, background: '#fff' }} />
+    </div>
+  )
+}
+
+// ---------- Ascenso al Olimpo (último rango, diseño "Animación ascenso Olympo") ----------
+// Escena de 390×844 que se escala para encajar en la pantalla.
+const UPS: [number, number, number, number][] = [[150, 0, 6, 0], [178, 20, 4, 0.3], [205, 6, 7, 0.6], [232, 30, 5, 0.15], [162, 40, 4, 0.9], [218, 50, 6, 1.1], [190, 12, 5, 1.3], [140, 60, 4, 0.45], [246, 8, 5, 0.75], [175, 70, 6, 1.0], [212, 64, 4, 0.2], [196, 90, 5, 0.55], [130, 24, 3, 1.2], [258, 40, 3, 0.85]]
+const GOLDS: [number, number, number, string, number][] = [[20, 6, 10, '#FFD45C', 0], [60, 4, 8, '#FFF4DE', 1.1], [105, 7, 11, '#E8B04A', 0.5], [150, 5, 9, '#FFD45C', 2.0], [200, 6, 10, '#FFF4DE', 0.8], [245, 4, 8, '#E8B04A', 1.6], [290, 7, 12, '#FFD45C', 0.3], [330, 5, 9, '#FFF4DE', 2.4], [365, 6, 10, '#E8B04A', 1.3], [80, 5, 8, '#FFD45C', 2.8], [175, 4, 7, '#E8B04A', 2.2], [310, 6, 9, '#FFD45C', 1.9]]
+const CLOUD = (y: number) => [[20, 100], [80, 80], [150, 95], [215, 70], [285, 90], [350, 78], [400, 102], [-10, 120], [120, 125], [250, 130], [330, 132]].map(([x, cy], i) => <circle key={i} cx={x} cy={cy + y} r={[50, 62, 58, 70, 60, 64, 50, 45, 55, 60, 55][i]} />)
+
+function useStageScale() {
+  const calc = () => Math.min(window.innerWidth / 390, window.innerHeight / 844)
+  const [k, setK] = useState(calc)
+  useEffect(() => { const f = () => setK(calc()); window.addEventListener('resize', f); return () => window.removeEventListener('resize', f) }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  return k
+}
+
+function AscensoOlimpo({ remaining, onNext }: { remaining: number; onNext: () => void }) {
+  const [run, setRun] = useState(0)
+  const k = useStageScale()
+  return (
+    <div role="dialog" aria-label="Zeus asciende al Olimpo" style={{ position: 'fixed', inset: 0, zIndex: 900, background: '#030304', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center', fontFamily: 'Montserrat, system-ui, sans-serif' }}>
+      <div key={run} style={{ position: 'relative', width: 390, height: 844, flex: 'none', transform: `scale(${k})`, transformOrigin: 'center', overflow: 'hidden', background: '#030304', textAlign: 'center', color: '#F4F2EE' }}>
+        <div className="oly-dawn" style={{ position: 'absolute', inset: 0, background: 'radial-gradient(circle at 50% 42%, #7A4E0E 0%, #3A2406 32%, #140C03 62%, #030304 100%)' }} />
+        <div className="oly-shake" style={{ position: 'absolute', inset: 0 }}>
+          <svg viewBox="0 0 390 844" width="390" height="844" aria-hidden style={{ position: 'absolute', inset: 0 }}>
+            <path className="oly-bolt1" d="M268 0 L230 150 L262 160 L204 350 L240 362 L170 600" fill="none" stroke="#FFFFFF" strokeWidth="5" strokeLinejoin="round" style={{ filter: 'drop-shadow(0 0 10px #FFD45C)' }} />
+            <path className="oly-bolt2" d="M104 0 L136 130 L106 140 L158 320 L126 332 L176 520" fill="none" stroke="#FFFFFF" strokeWidth="4" strokeLinejoin="round" style={{ filter: 'drop-shadow(0 0 10px #FF2B2B)' }} />
+          </svg>
+          <div className="oly-temple" style={{ position: 'absolute', left: 0, top: 150, width: 390, height: 400 }}>
+            <svg viewBox="0 0 390 400" width="390" height="400" aria-hidden style={{ display: 'block', overflow: 'visible' }}>
+              <g fill="rgba(232,176,74,0.10)" stroke="#E8B04A" strokeWidth="2" strokeLinejoin="round" opacity="0.75">
+                <path d="M14 120 L195 40 L376 120 Z" />
+                <path d="M60 110 L195 58 L330 110 Z" fill="none" strokeWidth="1.5" />
+                <rect x="10" y="120" width="370" height="30" rx="2" />
+                {[28, 84, 140, 224, 280, 336].map((x) => <g key={x}><rect x={x} y="160" width="26" height="180" rx="3" /><rect x={x - 5} y="150" width="36" height="12" rx="2" /><rect x={x - 5} y="336" width="36" height="10" rx="2" /></g>)}
+                <rect x="6" y="346" width="378" height="14" rx="2" />
+                <rect x="-6" y="360" width="402" height="14" rx="2" />
+                <rect x="-18" y="374" width="426" height="14" rx="2" />
+              </g>
+              <path d="M30 135 L360 135" stroke="#FFD45C" strokeWidth="1.5" strokeDasharray="6 8" opacity="0.6" />
+            </svg>
+          </div>
+          <div className="oly-beam" style={{ position: 'absolute', left: 115, top: 0, width: 160, height: 600, background: 'linear-gradient(180deg, rgba(255,244,222,0.95) 0%, rgba(255,212,92,0.55) 55%, rgba(255,212,92,0) 100%)', filter: 'blur(10px)' }} />
+          <div className="oly-ups" style={{ position: 'absolute', left: 0, top: 0, width: 390, height: 600 }}>
+            {UPS.map(([l, b, sz, d], i) => <span key={i} className="oly-up" style={{ position: 'absolute', left: l, bottom: b, width: sz, height: sz, borderRadius: '50%', background: '#FFE9A8', boxShadow: '0 0 12px #FFD45C', animationDelay: `${d}s` }} />)}
+          </div>
+          <div className="oly-burst" style={{ position: 'absolute', left: -15, top: 165, width: 420, height: 420 }}>
+            <div className="oly-spin" style={{ position: 'absolute', inset: 0, borderRadius: '50%', background: 'repeating-conic-gradient(rgba(255,212,92,0.55) 0deg 5deg, transparent 5deg 15deg)' }} />
+            <div className="oly-spin2" style={{ position: 'absolute', inset: 60, borderRadius: '50%', background: 'repeating-conic-gradient(rgba(225,6,0,0.35) 0deg 4deg, transparent 4deg 24deg)' }} />
+            <div style={{ position: 'absolute', inset: 120, borderRadius: '50%', background: 'radial-gradient(circle, rgba(255,233,168,0.7), rgba(255,233,168,0) 70%)' }} />
+          </div>
+          <div className="oly-rise" style={{ position: 'absolute', left: 65, top: 222, width: 260, height: 306 }}>
+            <div className="oly-sil" style={{ position: 'absolute', inset: 0 }}>
+              <div className="oly-old" style={{ position: 'absolute', inset: 0 }}><Zeus rango="titan" expresion="motivado" pose="rayo" size={260} /></div>
+              <div className="oly-new" style={{ position: 'absolute', inset: 0 }}><Zeus rango="olimpico" expresion="motivado" pose="rayo" size={260} /></div>
+            </div>
+            <div className="oly-final" style={{ position: 'absolute', inset: 0 }}><Zeus rango="olimpico" expresion="feliz" pose="victoria" brillo size={260} /></div>
+          </div>
+          <div className="oly-clouds" style={{ position: 'absolute', left: 0, top: 470, width: 390, height: 380 }}>
+            <div className="oly-drift">
+              <svg viewBox="0 0 390 230" width="390" height="230" aria-hidden style={{ display: 'block', overflow: 'visible' }}>
+                <g fill="#6E6A64" opacity="0.9">{CLOUD(0)}</g>
+                <g fill="#C9C4BC">{CLOUD(30)}</g>
+                <g fill="#F4F2EE">{CLOUD(70)}</g>
+              </svg>
+            </div>
+          </div>
+          {[['#FFE9A8', 6, 0], ['#FF2B2B', 4, 0.18], ['#FFD45C', 3, 0.36]].map(([c, w, d], i) => (
+            <div key={i} className="oly-ring" style={{ position: 'absolute', left: 135, top: 315, width: 120, height: 120, borderRadius: '50%', border: `${w}px solid ${c}`, boxShadow: i === 0 ? '0 0 24px #FFD45C' : undefined, boxSizing: 'border-box', animationDelay: `${d}s` }} />
+          ))}
+          <div className="oly-golds" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
+            {GOLDS.map(([l, w, h, c, d], i) => <span key={i} className="oly-gold" style={{ position: 'absolute', left: l, top: -20, width: w, height: h, borderRadius: 2, background: c, animationDelay: `${d}s` }} />)}
+          </div>
+        </div>
+        <div style={{ position: 'absolute', left: 24, right: 24, top: 64, display: 'grid', placeItems: 'center', height: 60 }}>
+          <span className="oly-pre1" style={{ gridArea: '1 / 1', fontFamily: "'Cinzel', Georgia, serif", fontWeight: 700, fontSize: 20 }}>El cielo se abre…</span>
+          <span className="oly-pre2" style={{ gridArea: '1 / 1', fontFamily: "'Cinzel', Georgia, serif", fontWeight: 700, fontSize: 20, color: '#FFF4DE' }}>Zeus asciende al Olimpo</span>
+          <div className="oly-post" style={{ gridArea: '1 / 1', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
+            <span style={{ fontSize: 13, letterSpacing: 4, fontWeight: 700, color: '#FFD45C', textTransform: 'uppercase' }}>Rango máximo</span>
+            <span style={{ fontFamily: "'Cinzel', Georgia, serif", fontWeight: 700, fontSize: 20 }}>Has llegado al Olimpo</span>
+          </div>
+        </div>
+        <div className="oly-post2" style={{ position: 'absolute', left: 24, right: 24, bottom: 24, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, paddingTop: 28, background: 'linear-gradient(180deg, rgba(3,3,4,0) 0%, rgba(3,3,4,0.85) 30%)' }}>
+          <span className="oly-name" style={{ fontFamily: "'Cinzel', Georgia, serif", fontWeight: 900, fontSize: 46, lineHeight: 1.1, letterSpacing: 3, textTransform: 'uppercase' }}>Olímpico</span>
+          <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5, color: '#D6D1C8' }}>Corona de rayos, armadura dorada y aura divina. Pocos llegan hasta aquí.</p>
+          <button onClick={onNext} style={{ width: '100%', height: 54, marginTop: 4, borderRadius: 16, border: '1px solid #FFE9A8', background: 'linear-gradient(180deg, #FFD45C, #E8A400)', color: '#121212', fontFamily: 'inherit', fontSize: 16, fontWeight: 800, cursor: 'pointer', boxShadow: '0 0 24px rgba(255,212,92,0.45)' }}>{remaining > 0 ? `Entrar al Olimpo (${remaining} más)` : 'Entrar al Olimpo'}</button>
+          <button onClick={() => setRun((r) => r + 1)} style={{ height: 44, padding: '0 16px', border: 'none', background: 'transparent', color: '#D6D1C8', fontFamily: 'inherit', fontSize: 13, textDecoration: 'underline', cursor: 'pointer' }}>Ver el ascenso otra vez</button>
+        </div>
+      </div>
     </div>
   )
 }

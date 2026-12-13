@@ -409,3 +409,59 @@ select:focus {
 .ev2-dim{animation:ev2Dim 4.4s linear both}
 @keyframes ev2Dim{0%{background:rgba(11,11,12,.9)}20%,80%{background:rgba(4,4,6,.98)}100%{background:rgba(11,11,12,.95)}}
 @media (prefers-reduced-motion: reduce){.ev2-sil,.ev2-flash,.ev2-pre,.ev2-sparks{display:none}.ev2-final,.ev2-burst,.ev2-post,.ev2-dim{animation:none!important;opacity:1;visibility:visible}.ev2-spin,.ev2-spark{animation:none}}
+
+/* ---------- Ascenso al Olimpo (diseño "Animación ascenso Olympo") ---------- */
+.oly-shake{animation:olyShake 7.5s linear both}
+@keyframes olyShake{0%,2%{transform:none}3%{transform:translate(-6px,3px)}4%{transform:translate(5px,-4px)}5%{transform:translate(-4px,-2px)}6%{transform:translate(3px,4px)}7%,10%{transform:none}11%{transform:translate(6px,-3px)}12%{transform:translate(-5px,4px)}13%{transform:translate(2px,-2px)}14%,76%{transform:none}77%{transform:translate(-9px,5px)}78%{transform:translate(8px,-6px)}79%{transform:translate(-6px,-4px)}80%{transform:translate(5px,6px)}81%{transform:translate(-3px,2px)}82%,100%{transform:none}}
+.oly-dawn{animation:olyDawn 7.5s ease-in both}
+@keyframes olyDawn{0%,18%{opacity:0}48%{opacity:.55}76%{opacity:.7}82%,100%{opacity:1}}
+.oly-bolt1{animation:olyBolt1 7.5s linear both}
+@keyframes olyBolt1{0%,3.4%{opacity:0}3.5%{opacity:1}5%{opacity:.2}5.6%{opacity:1}7%,100%{opacity:0}}
+.oly-bolt2{animation:olyBolt2 7.5s linear both}
+@keyframes olyBolt2{0%,10.4%{opacity:0}10.5%{opacity:1}12%{opacity:.3}12.5%{opacity:1}14%,100%{opacity:0}}
+.oly-strobe{animation:olyStrobe 7.5s linear both;pointer-events:none}
+@keyframes olyStrobe{0%,3.4%{opacity:0}3.6%{opacity:.7}4.6%{opacity:0}10.4%{opacity:0}10.6%{opacity:.6}11.8%,100%{opacity:0}}
+.oly-clouds{animation:olyClouds 7.5s ease-in both}
+@keyframes olyClouds{0%{opacity:0;transform:translateY(40px)}10%,18%{opacity:1;transform:translateY(0)}48%{opacity:.15;transform:translateY(320px)}100%{opacity:0;transform:translateY(340px)}}
+.oly-drift{animation:olyDrift 6s ease-in-out infinite alternate}
+@keyframes olyDrift{from{transform:translateX(-14px)}to{transform:translateX(14px)}}
+.oly-beam{animation:olyBeam 7.5s ease-in-out both}
+@keyframes olyBeam{0%,16%{opacity:0;transform:scaleX(.2)}30%{opacity:.9;transform:scaleX(1)}60%{opacity:1;transform:scaleX(1.25)}74%{opacity:1;transform:scaleX(1.6)}80%,100%{opacity:0;transform:scaleX(3)}}
+.oly-rise{animation:olyRise 7.5s cubic-bezier(.45,0,.3,1) both}
+@keyframes olyRise{0%{opacity:0;transform:translateY(170px)}10%{opacity:1;transform:translateY(170px)}18%{transform:translateY(160px)}48%,100%{opacity:1;transform:translateY(0)}}
+.oly-sil{animation:olySil 7.5s ease-in-out both}
+@keyframes olySil{0%,40%{opacity:1;filter:none}48%{filter:brightness(0) invert(1) drop-shadow(0 0 16px #FFE9A8)}60%{transform:scale(1.03)}68%{transform:scale(.98)}74%{opacity:1;transform:scale(1.07);filter:brightness(0) invert(1) drop-shadow(0 0 30px #FFFFFF)}77%,100%{opacity:0;filter:brightness(0) invert(1)}}
+.oly-old{animation:olyOld 7.5s linear both}
+.oly-new{animation:olyNew 7.5s linear both}
+@keyframes olyOld{0%{opacity:1}51.99%{opacity:1}52.00%{opacity:0}55.99%{opacity:0}56.00%{opacity:1}58.99%{opacity:1}59.00%{opacity:0}61.99%{opacity:0}62.00%{opacity:1}63.49%{opacity:1}63.50%{opacity:0}65.49%{opacity:0}65.50%{opacity:1}66.99%{opacity:1}67.00%{opacity:0}68.49%{opacity:0}68.50%{opacity:1}69.49%{opacity:1}69.50%{opacity:0}70.49%{opacity:0}70.50%{opacity:1}71.19%{opacity:1}71.20%{opacity:0}71.99%{opacity:0}72.00%{opacity:1}72.59%{opacity:1}72.60%{opacity:0}73.19%{opacity:0}73.20%{opacity:1}73.79%{opacity:1}73.80%{opacity:0}76.49%{opacity:0}76.50%{opacity:1}100%{opacity:0}}
+@keyframes olyNew{0%{opacity:0}51.99%{opacity:0}52.00%{opacity:1}55.99%{opacity:1}56.00%{opacity:0}58.99%{opacity:0}59.00%{opacity:1}61.99%{opacity:1}62.00%{opacity:0}63.49%{opacity:0}63.50%{opacity:1}65.49%{opacity:1}65.50%{opacity:0}66.99%{opacity:0}67.00%{opacity:1}68.49%{opacity:1}68.50%{opacity:0}69.49%{opacity:0}69.50%{opacity:1}70.49%{opacity:1}70.50%{opacity:0}71.19%{opacity:0}71.20%{opacity:1}71.99%{opacity:1}72.00%{opacity:0}72.59%{opacity:0}72.60%{opacity:1}73.19%{opacity:1}73.20%{opacity:0}73.79%{opacity:0}73.80%{opacity:1}76.49%{opacity:1}76.50%{opacity:0}100%{opacity:0}}
+.oly-ups{animation:olyUps 7.5s linear both}
+@keyframes olyUps{0%,16%{opacity:0}24%,74%{opacity:1}80%,100%{opacity:0}}
+.oly-up{animation:olyUp 1.6s ease-in infinite}
+@keyframes olyUp{0%{transform:translateY(0) scale(.5);opacity:0}20%{opacity:1}100%{transform:translateY(-560px) scale(1.2);opacity:0}}
+.oly-flash{animation:olyFlash 8.3s ease-out both;pointer-events:none}
+@keyframes olyFlash{0%,72%{opacity:0}76%{opacity:1}82%{opacity:1}100%{opacity:0}}
+.oly-ring{animation:olyRing 8.5s ease-out both}
+@keyframes olyRing{0%,74%{opacity:0;transform:scale(.1)}76%{opacity:1;transform:scale(.3)}100%{opacity:0;transform:scale(4.5)}}
+.oly-temple{animation:olyTemple 8.1s ease-out both}
+@keyframes olyTemple{0%,78%{opacity:0;transform:translateY(40px)}100%{opacity:1;transform:none}}
+.oly-final{animation:olyFinal 7.5s cubic-bezier(.2,.8,.3,1.25) both}
+@keyframes olyFinal{0%,75%{opacity:0;transform:scale(.7)}86%{opacity:1;transform:scale(1.15)}100%{opacity:1;transform:scale(1)}}
+.oly-burst{animation:olyBurst 7.5s ease-out both}
+@keyframes olyBurst{0%,75%{opacity:0;transform:scale(.2)}88%{opacity:1;transform:scale(1.15)}100%{opacity:1;transform:scale(1)}}
+.oly-spin{animation:olySpin 18s linear infinite}
+.oly-spin2{animation:olySpin 26s linear infinite reverse}
+@keyframes olySpin{to{transform:rotate(360deg)}}
+.oly-golds{animation:olyIn .6s 6.5s ease-out both}
+.oly-gold{animation:olyFall 3.2s linear infinite}
+@keyframes olyFall{0%{transform:translateY(-40px) rotate(0);opacity:0}10%{opacity:1}100%{transform:translateY(900px) rotate(540deg);opacity:0}}
+.oly-pre1{animation:olyPre1 7.5s linear both}
+@keyframes olyPre1{0%,4%{opacity:0}9%,30%{opacity:1}36%,100%{opacity:0}}
+.oly-pre2{animation:olyPre2 7.5s linear both}
+@keyframes olyPre2{0%,36%{opacity:0}42%,70%{opacity:1}76%,100%{opacity:0}}
+.oly-post{animation:olyIn .7s 7.1s ease-out both}
+.oly-post2{animation:olyIn .7s 7.6s ease-out both}
+@keyframes olyIn{from{opacity:0;visibility:hidden;transform:translateY(12px)}to{opacity:1;visibility:visible;transform:none}}
+.oly-name{background:linear-gradient(90deg,#B07A1E,#FFE9A8,#FFD45C,#FFF7DA,#E8B04A,#B07A1E);background-size:250% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:olyShine 3.5s linear infinite;filter:drop-shadow(0 0 18px rgba(255,212,92,.55))}
+@keyframes olyShine{to{background-position:250% 0}}
+@media (prefers-reduced-motion: reduce){.oly-shake,.oly-bolt1,.oly-bolt2,.oly-strobe,.oly-clouds,.oly-beam,.oly-sil,.oly-ups,.oly-flash,.oly-ring,.oly-pre1,.oly-pre2,.oly-golds{display:none}.oly-dawn,.oly-rise,.oly-temple,.oly-final,.oly-burst,.oly-post,.oly-post2{animation:none!important;opacity:1;visibility:visible;transform:none}.oly-spin,.oly-spin2,.oly-name,.oly-drift{animation:none}}

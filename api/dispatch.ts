@@ -491,5 +491,15 @@ export default async function handler(req: Req, res: Res) {
     }
   }
 
-  return res.status(200).json({ ok: true, date: today, time: hhmm, emails, pushes, reminders, agenda, greetings, nudges, truncated: !withinBudget(), ms: Date.now() - startedAt, errors, channels: { email: EMAIL_ENABLED, push: PUSH_ENABLED } })
+  // Avisos de Zeus: logros, subidas de rango y resumen del domingo.
+  let zeus = { logros: 0, resumenes: 0 }
+  if (withinBudget()) {
+    // Carga aparte: si algo fallara aquí, el resto de avisos ya se han enviado.
+    try {
+      const { zeusTick } = await import('./_zeus.js')
+      zeus = await zeusTick({ supabase, today, hhmm, weekday, withinBudget, sendPush, errors })
+    } catch (e) { errors.push(`zeus: ${e instanceof Error ? e.message : e}`) }
+  }
+
+  return res.status(200).json({ ok: true, date: today, time: hhmm, emails, pushes, reminders, agenda, greetings, nudges, zeus, truncated: !withinBudget(), ms: Date.now() - startedAt, errors, channels: { email: EMAIL_ENABLED, push: PUSH_ENABLED } })
 }

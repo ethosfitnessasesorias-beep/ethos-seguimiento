@@ -4,7 +4,7 @@ import { CAT_ORDER, CATS, RANGOS, RAYOS_REGLAS, TOTAL_LOGROS, setSkin, type Logr
 import Zeus, { type ZeusRango } from '../zeus/Zeus'
 import { useZeusRango } from '../zeus/useZeusRango'
 import Badge, { metalName } from './Badge'
-import LogroUnlock, { type Celebracion } from './LogroUnlock'
+import LogroUnlock, { type Celebracion, type GiftProps } from './LogroUnlock'
 
 const fmt = (v: number) => (Math.round(v * 100) / 100).toString().replace('.', ',')
 
@@ -46,8 +46,9 @@ export function RangoCard({ prog, skin, onOpen, style, className }: { prog: Prog
 }
 
 /** Pantalla completa de logros y rangos. */
-export default function LogrosScreen({ prog, uid, canDemo, demo, onDemo, onClose }: { prog: Progreso; uid: string; canDemo: boolean; demo: boolean; onDemo: (v: boolean) => void; onClose: () => void }) {
-  const [sel, setSel] = useState<LogroState | null>(null)
+export default function LogrosScreen({ prog, uid, canDemo, demo, onDemo, onClose, initialSel, giftState, onClaimGift, extra }: { prog: Progreso; uid: string; canDemo: boolean; demo: boolean; onDemo: (v: boolean) => void; onClose: () => void; initialSel?: string; extra?: React.ReactNode } & GiftProps) {
+  const [sel, setSel] = useState<LogroState | null>(() => (initialSel ? prog.logros.find((l) => l.id === initialSel) ?? null : null))
+  const [claiming, setClaiming] = useState(false)
   const [selRank, setSelRank] = useState<(typeof RANGOS)[number] | null>(null)
   const [play, setPlay] = useState<Celebracion[]>([])
   const skin = useZeusRango(uid)
@@ -100,18 +101,19 @@ export default function LogrosScreen({ prog, uid, canDemo, demo, onDemo, onClose
           Toca un rango desbloqueado para vestir a Zeus con ese diseño. Los rayos nunca se pierden: el rango solo sube.
         </div>
 
-        {/* cómo se ganan rayos */}
-        <div className="pn-in" style={{ animationDelay: '95ms', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 10 }}>
-          {RAYOS_REGLAS.map((r) => (
-            <div key={r.title} style={{ background: colors.surface1, border: '1px solid rgba(255,255,255,0.06)', borderRadius: 13, padding: '10px 11px', display: 'flex', gap: 9, alignItems: 'center' }}>
-              <span style={{ fontSize: 19, fontWeight: 900, color: '#FF5A4E', fontFamily: 'Georgia, serif', flex: 'none' }}>+{r.pts}</span>
-              <span style={{ minWidth: 0 }}>
-                <span style={{ display: 'block', fontSize: 11.5, fontWeight: 800, lineHeight: 1.2 }}>{r.title}</span>
-                <span style={{ display: 'block', fontSize: 10, color: mut(0.5), marginTop: 2, lineHeight: 1.3 }}>{r.desc}</span>
+        {/* cómo se ganan rayos (compacto) */}
+        <div className="pn-in" style={{ animationDelay: '95ms', marginTop: 10, background: colors.surface1, border: '1px solid rgba(255,255,255,0.06)', borderRadius: 13, padding: '9px 11px' }}>
+          <div style={{ fontSize: 10, letterSpacing: 1.3, fontWeight: 800, color: mut(0.45), marginBottom: 6 }}>CÓMO SE GANAN RAYOS</div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+            {RAYOS_REGLAS.map((r) => (
+              <span key={r.title} title={r.desc} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: colors.surface2, borderRadius: 999, padding: '4px 9px', fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap' }}>
+                <span style={{ color: '#FF5A4E', fontWeight: 900 }}>+{r.pts}</span>{r.title.toLowerCase()}
               </span>
-            </div>
-          ))}
+            ))}
+          </div>
         </div>
+
+        {extra}
 
         {/* modo demostración (sólo cuentas de pruebas) */}
         {canDemo && (
@@ -145,7 +147,10 @@ export default function LogrosScreen({ prog, uid, canDemo, demo, onDemo, onClose
                   const hidden = l.secret && !l.done
                   return (
                     <button key={l.id} onClick={() => setSel(l)} style={{ background: l.done ? `radial-gradient(circle at 50% 30%, ${c.color}1f, #111 70%)` : colors.surface1, border: `1px solid ${l.done ? c.color + '55' : 'rgba(255,255,255,0.05)'}`, borderRadius: 14, padding: '12px 4px 10px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 7, color: colors.text, fontFamily: 'inherit', cursor: 'pointer' }}>
-                      <Badge l={l} size={68} locked={!l.done} />
+                      <div style={{ position: 'relative' }}>
+                        <Badge l={l} size={68} locked={!l.done} />
+                        {l.gift && l.done && giftState?.(l.gift) === 'available' && <span style={{ position: 'absolute', top: -4, right: -6, background: colors.accent, color: '#fff', fontSize: 9, fontWeight: 800, borderRadius: 999, padding: '2px 6px', boxShadow: '0 0 0 3px #111', animation: 'pr-pulse 1.6s ease-in-out infinite' }}>🎁</span>}
+                      </div>
                       <div style={{ fontSize: 10.5, fontWeight: 700, lineHeight: 1.2, textAlign: 'center', color: l.done ? colors.text : mut(0.5), minHeight: 26, display: 'flex', alignItems: 'center', padding: '0 4px' }}>{hidden ? '???' : l.title}</div>
                       {!l.done && !hidden && l.target > 1 && (
                         <div style={{ width: '76%', height: 3, borderRadius: 999, background: colors.surface2, overflow: 'hidden' }}>
@@ -172,6 +177,17 @@ export default function LogrosScreen({ prog, uid, canDemo, demo, onDemo, onClose
             {!(sel.secret && !sel.done) && (
               <div style={{ marginTop: 14, fontSize: 13, fontWeight: 700, color: sel.done ? colors.green : mut(0.7) }}>
                 {sel.done ? '✓ Conseguido' : `${fmt(Math.min(sel.value, sel.target))} / ${fmt(sel.target)}${sel.unit ? ` ${sel.unit}` : ''}`}
+              </div>
+            )}
+            {sel.gift && (
+              <div style={{ marginTop: 14 }}>
+                {!sel.done ? (
+                  <div style={{ fontSize: 12.5, color: mut(0.6) }}>🎁 Al conseguirlo podrás solicitar tu regalo.</div>
+                ) : giftState?.(sel.gift) === 'available' ? (
+                  <button disabled={claiming} onClick={async () => { if (!onClaimGift) return; setClaiming(true); try { await onClaimGift(sel.gift!) } finally { setClaiming(false) } }} style={{ width: '100%', background: 'linear-gradient(180deg,#FF3B30,#C40500)', color: '#fff', border: 'none', borderRadius: 12, padding: 12, fontFamily: 'inherit', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>{claiming ? 'Solicitando…' : '🎁 Solicitar mi regalo'}</button>
+                ) : (
+                  <div style={{ fontSize: 13, fontWeight: 700, color: colors.green }}>{giftState?.(sel.gift) === 'delivered' ? '🎁 Regalo entregado ✓' : '🎁 Regalo solicitado: tu entrenador te lo entregará.'}</div>
+                )}
               </div>
             )}
             <div style={{ display: 'flex', gap: 8, marginTop: 16, justifyContent: 'center' }}>
@@ -201,7 +217,7 @@ export default function LogrosScreen({ prog, uid, canDemo, demo, onDemo, onClose
         </div>
       )}
 
-      {play.length > 0 && <LogroUnlock item={play[0]} remaining={play.length - 1} onNext={() => setPlay((q) => q.slice(1))} />}
+      {play.length > 0 && <LogroUnlock item={play[0]} remaining={play.length - 1} onNext={() => setPlay((q) => q.slice(1))} giftState={giftState} onClaimGift={onClaimGift} />}
     </div>
   )
 }
