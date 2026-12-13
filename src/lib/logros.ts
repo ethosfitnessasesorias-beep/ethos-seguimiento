@@ -383,6 +383,34 @@ const META: Logro[] = [
 ]
 export const TOTAL_LOGROS = L.length + META.length
 
+// ---------- Aspecto de la medalla ----------
+export type Glyph = 'flame' | 'dumbbell' | 'calendar' | 'trophy' | 'chart' | 'balance' | 'kettlebell' | 'scale' | 'camera' | 'tape' | 'steps' | 'target' | 'summit' | 'shield' | 'scroll' | 'hourglass' | 'cap' | 'book' | 'temple' | 'sunrise' | 'moon' | 'gift' | 'cycle' | 'crown' | 'star'
+/** 0 bronce · 1 plata · 2 oro · 3 platino */
+export type Metal = 0 | 1 | 2 | 3
+
+const GLYPH_BY_METRIC: Partial<Record<keyof Metrics, Glyph>> = {
+  perfectTrainingWeeksStreak: 'flame', workouts: 'dumbbell', perfectWeeks: 'calendar', prs: 'trophy', rmGainPct: 'chart', bwRatio: 'balance', tons: 'kettlebell',
+  weights: 'scale', photos: 'camera', perimeters: 'tape', stepDays: 'steps', weightChange: 'target', goalReached: 'summit', goalKeptDays: 'shield',
+  reports: 'scroll', reportStreak: 'hourglass', modulesDone: 'cap', academyAll: 'book', daysAsClient: 'temple', earlyBird: 'sunrise', nightOwl: 'moon', holiday: 'gift', comeback: 'cycle',
+}
+const BADGE = new Map<string, { glyph: Glyph; metal: Metal }>()
+{
+  const fam = new Map<string, Def[]>()
+  for (const l of L) fam.set(l.metric, [...(fam.get(l.metric) ?? []), l])
+  for (const list of fam.values()) {
+    const sorted = [...list].sort((a, b) => a.target - b.target)
+    sorted.forEach((l, i) => {
+      // Reparte los metales a lo largo de la familia: el primero bronce, el último platino.
+      const n = sorted.length
+      const metal = (l.cat === 'especial' || n === 1 ? 2 : n === 2 ? (i ? 3 : 1) : Math.round((i / (n - 1)) * 3)) as Metal
+      BADGE.set(l.id, { glyph: GLYPH_BY_METRIC[l.metric] ?? 'star', metal })
+    })
+  }
+  BADGE.set('meta-25', { glyph: 'crown', metal: 2 })
+  BADGE.set('meta-50', { glyph: 'star', metal: 3 })
+}
+export const badgeOf = (id: string) => BADGE.get(id) ?? { glyph: 'star' as Glyph, metal: 2 as Metal }
+
 export interface Progreso {
   logros: LogroState[]
   done: number
@@ -429,12 +457,55 @@ export async function getSeen(uid: string): Promise<Seen | null> {
   } catch { return null }
 }
 
-/** Rango guardado en este dispositivo (para vestir a Zeus en otras pantallas sin recalcular). */
-export function rangoLocal(uid: string): ZeusRango {
+// ---------- Modo demostración (cuentas de pruebas) ----------
+// Muestra todo desbloqueado para enseñar la app; no toca los datos reales.
+const DEMO = (uid: string) => `ethos.logros.demo.${uid}`
+export function demoOn(uid: string): boolean { try { return localStorage.getItem(DEMO(uid)) === '1' } catch { return false } }
+export function setDemo(uid: string, on: boolean) {
+  try { if (on) localStorage.setItem(DEMO(uid), '1'); else localStorage.removeItem(DEMO(uid)) } catch { /* nada */ }
+  window.dispatchEvent(new Event('ethos:zeus'))
+}
+export function applyDemo(p: Progreso): Progreso {
+  const top = RANGOS[RANGOS.length - 1]
+  return { ...p, logros: p.logros.map((l) => ({ ...l, done: true, value: Math.max(l.value, l.target) })), done: p.logros.length, xp: Math.max(p.xp, top.xp + 4200), rango: top, next: null, pct: 1 }
+}
+
+// ---------- Zeus elegido ----------
+// Cada cliente puede vestir a Zeus con cualquier rango que ya haya desbloqueado.
+const SKIN = (uid: string) => `ethos.zeus.skin.${uid}`
+export function getSkin(uid: string): ZeusRango | null {
+  try { const v = localStorage.getItem(SKIN(uid)); return (RANGOS.find((r) => r.id === v)?.id ?? null) } catch { return null }
+}
+export async function setSkin(uid: string, r: ZeusRango | null) {
+  try { if (r) localStorage.setItem(SKIN(uid), r); else localStorage.removeItem(SKIN(uid)) } catch { /* nada */ }
+  window.dispatchEvent(new Event('ethos:zeus'))
+  try { await supabase.auth.updateUser({ data: { zeus_skin: r } }) } catch { /* se queda en el dispositivo */ }
+}
+/** Recupera el Zeus elegido desde la cuenta (otro móvil). */
+export async function syncSkin(uid: string) {
+  if (getSkin(uid)) return
+  try {
+    const { data } = await supabase.auth.getUser()
+    const r = data.user?.user_metadata?.zeus_skin as string | undefined
+    if (r && RANGOS.some((x) => x.id === r)) { localStorage.setItem(SKIN(uid), r); window.dispatchEvent(new Event('ethos:zeus')) }
+  } catch { /* nada */ }
+}
+
+/** Rango alcanzado guardado en este dispositivo. */
+export function rangoAlcanzado(uid: string): ZeusRango {
+  if (demoOn(uid)) return RANGOS[RANGOS.length - 1].id
   try { const v = localStorage.getItem(LS(uid)); const r = v ? (JSON.parse(v) as Seen).rango : null; return (RANGOS.find((x) => x.id === r)?.id ?? 'mortal') } catch { return 'mortal' }
+}
+/** El Zeus que se muestra: el elegido (si ya está desbloqueado) o el del rango alcanzado. */
+export function rangoLocal(uid: string): ZeusRango {
+  const max = rangoAlcanzado(uid)
+  const skin = getSkin(uid)
+  const idx = (r: string) => RANGOS.findIndex((x) => x.id === r)
+  return skin && idx(skin) <= idx(max) ? skin : max
 }
 
 export async function saveSeen(uid: string, s: Seen): Promise<void> {
   try { localStorage.setItem(LS(uid), JSON.stringify(s)) } catch { /* nada */ }
+  window.dispatchEvent(new Event('ethos:zeus'))
   try { await supabase.auth.updateUser({ data: { logros_seen: s } }) } catch { /* se queda en el dispositivo */ }
 }

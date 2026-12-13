@@ -335,9 +335,10 @@ export async function listPhotoFolders(clientId: string): Promise<PhotoFolder[]>
   return (data ?? []) as PhotoFolder[]
 }
 
-export async function createPhotoFolder(clientId: string, name: string): Promise<void> {
-  const { error } = await supabase.from('photo_folders').insert({ client_id: clientId, name: name.trim() })
+export async function createPhotoFolder(clientId: string, name: string): Promise<string> {
+  const { data, error } = await supabase.from('photo_folders').insert({ client_id: clientId, name: name.trim() }).select('id').single()
   if (error) throw error
+  return (data as { id: string }).id
 }
 
 export async function deletePhotoFolder(id: string): Promise<void> {

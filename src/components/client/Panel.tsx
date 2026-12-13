@@ -6,7 +6,8 @@ import { getActiveRoutine, liftSummaries, type LiftSummary } from '../../lib/rou
 import { hasFeature } from '../../lib/features'
 import Zeus, { ZeusBubble, ZeusTip, type ZeusExpresion, type ZeusPose } from '../zeus/Zeus'
 import RegalosFidelidad from './RegalosFidelidad'
-import { getSeen, loadProgreso, saveSeen, RANGOS, type Progreso } from '../../lib/logros'
+import { applyDemo, demoOn, getSeen, loadProgreso, saveSeen, setDemo, RANGOS, type Progreso } from '../../lib/logros'
+import { useZeusRango } from '../zeus/useZeusRango'
 import LogroUnlock, { type Celebracion } from '../logros/LogroUnlock'
 import LogrosScreen, { RangoCard } from '../logros/LogrosScreen'
 import Hoy from './Hoy'
@@ -122,7 +123,10 @@ export default function Panel({ profile: p, onOpenForm, onOpenMetric, onOpenWhat
   const [lifts, setLifts] = useState<(LiftSummary & { name: string })[] | null>(null)
   const name = firstName(p.full_name)
   const showLifts = hasFeature(p, 'rutinas')
-  const [prog, setProg] = useState<Progreso | null>(null)
+  const [realProg, setProg] = useState<Progreso | null>(null)
+  const [demo, setDemoState] = useState(() => demoOn(p.id))
+  const prog = realProg && demo ? applyDemo(realProg) : realProg
+  const skin = useZeusRango(p.id)
   const [showLogros, setShowLogros] = useState(false)
   const [queue, setQueue] = useState<Celebracion[]>([])
 
@@ -194,7 +198,7 @@ export default function Panel({ profile: p, onOpenForm, onOpenMetric, onOpenWhat
       <div className={appear(1).className} style={{ ...appear(1).style, ...card, marginTop: 14, position: 'relative', overflow: 'hidden', border: '1px solid rgba(225,6,0,0.55)', boxShadow: '0 0 28px rgba(225,6,0,0.18)', minHeight: 196 }}>
         <div style={{ position: 'absolute', left: -46, top: 8, width: 230, height: 230, borderRadius: '50%', background: 'radial-gradient(circle, rgba(225,6,0,0.22) 0%, rgba(225,6,0,0.06) 55%, transparent 70%)' }} />
         <div style={{ position: 'absolute', left: 4, bottom: -8 }}>
-          <div className="zeus-pop"><div className="zeus-float"><Zeus expresion={z.expresion} pose={z.pose} rango={prog?.rango.id} size={prog?.rango.id === 'olimpico' ? 168 : 150} /></div></div>
+          <div className="zeus-pop"><div className="zeus-float"><Zeus expresion={z.expresion} pose={z.pose} rango={skin} size={skin === 'olimpico' ? 168 : 150} /></div></div>
         </div>
         <div style={{ marginLeft: 150, padding: '16px 14px 14px 4px', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', minHeight: 196, gap: 12 }}>
           <div className="bubble-in" style={{ animationDelay: '.45s' }}><ZeusBubble>{z.text}</ZeusBubble></div>
@@ -209,7 +213,7 @@ export default function Panel({ profile: p, onOpenForm, onOpenMetric, onOpenWhat
       </div>
 
       {/* rango y logros */}
-      {prog && <RangoCard prog={prog} onOpen={() => setShowLogros(true)} className={appear(2).className} style={{ ...appear(2).style, marginTop: 12 }} />}
+      {prog && <RangoCard prog={prog} skin={skin} onOpen={() => setShowLogros(true)} className={appear(2).className} style={{ ...appear(2).style, marginTop: 12 }} />}
 
       {/* lo de hoy */}
       <div {...appear(2)}>
@@ -289,7 +293,7 @@ export default function Panel({ profile: p, onOpenForm, onOpenMetric, onOpenWhat
         <span style={{ color: mut(0.4), fontSize: 18 }}>›</span>
       </button>
 
-      {showLogros && prog && <LogrosScreen prog={prog} onClose={() => setShowLogros(false)} />}
+      {showLogros && prog && <LogrosScreen prog={prog} uid={p.id} canDemo={p.beta === true} demo={demo} onDemo={(v) => { setDemo(p.id, v); setDemoState(v) }} onClose={() => setShowLogros(false)} />}
       {queue.length > 0 && <LogroUnlock item={queue[0]} remaining={queue.length - 1} onNext={() => setQueue((q) => q.slice(1))} />}
     </div>
   )

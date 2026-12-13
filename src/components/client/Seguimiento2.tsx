@@ -12,7 +12,7 @@ import MetricChart from '../MetricChart'
 import { ModalStyle } from '../Modal'
 import ProgressPhotos from '../ProgressPhotos'
 import Composicion from '../Composicion'
-import { EditStepModal, EditWeightModal, PerimModal, StepModal, WeightModal } from './Metricas'
+import { EditPerimModal, EditStepModal, EditWeightModal, PerimModal, StepModal, WeightModal } from './Metricas'
 
 // ============================================================
 //  SEGUIMIENTO (nuevo) · tarjetas con minigráfica + análisis de Zeus
@@ -63,6 +63,7 @@ export default function Seguimiento2({ profile, initialAction, onConsumed }: { p
   const [modal, setModal] = useState<null | 'weight' | 'perim' | 'steps'>(null)
   const [editW, setEditW] = useState<WeightLog | null>(null)
   const [editS, setEditS] = useState<StepLog | null>(null)
+  const [editP, setEditP] = useState<PerimeterLog | null>(null)
   const [photoPick, setPhotoPick] = useState(0)
 
   const refresh = useCallback(async () => {
@@ -162,7 +163,7 @@ export default function Seguimiento2({ profile, initialAction, onConsumed }: { p
             msg={open === 'peso' ? wMsg : open === 'pasos' ? sMsg : open === 'perimetros' ? pMsg : open === 'composicion' ? cMsg : phMsg}
             weights={weights} steps={steps} perims={perims} fat={fat} profile={profile} lastW={lastW} photoPick={photoPick}
             onAdd={() => setModal(open === 'peso' ? 'weight' : open === 'pasos' ? 'steps' : 'perim')}
-            onEditW={setEditW} onEditS={setEditS}
+            onEditW={setEditW} onEditS={setEditS} onEditP={setEditP}
             onDeleted={refresh}
           />
         )}
@@ -171,6 +172,7 @@ export default function Seguimiento2({ profile, initialAction, onConsumed }: { p
         {modal === 'perim' && <PerimModal onClose={() => setModal(null)} onSaved={refresh} clientId={clientId} last={perims[perims.length - 1] ?? null} />}
         {modal === 'steps' && <StepModal onClose={() => setModal(null)} onSaved={refresh} clientId={clientId} last={lastS} />}
         {editW && <EditWeightModal clientId={clientId} log={editW} onClose={() => setEditW(null)} onSaved={async () => { setEditW(null); await refresh() }} />}
+        {editP && <EditPerimModal log={editP} onClose={() => setEditP(null)} onSaved={async () => { setEditP(null); await refresh() }} />}
         {editS && <EditStepModal log={editS} onClose={() => setEditS(null)} onSaved={async () => { setEditS(null); await refresh() }} />}
       </div>
     </ModalStyle.Provider>
@@ -178,10 +180,10 @@ export default function Seguimiento2({ profile, initialAction, onConsumed }: { p
 }
 
 // ---------- Análisis de una métrica ----------
-function Detalle({ metric, msg, onClose, weights, steps, perims, fat, profile, lastW, photoPick, onAdd, onEditW, onEditS, onDeleted }: {
+function Detalle({ metric, msg, onClose, weights, steps, perims, fat, profile, lastW, photoPick, onAdd, onEditW, onEditS, onEditP, onDeleted }: {
   metric: Metric; msg: ZeusMsg; onClose: () => void
   weights: WeightLog[]; steps: StepLog[]; perims: PerimeterLog[]; fat: { date: string; value: number }[]; profile: Profile; lastW: number | null; photoPick: number
-  onAdd: () => void; onEditW: (w: WeightLog) => void; onEditS: (s: StepLog) => void; onDeleted: () => Promise<void>
+  onAdd: () => void; onEditW: (w: WeightLog) => void; onEditS: (s: StepLog) => void; onEditP: (p: PerimeterLog) => void; onDeleted: () => Promise<void>
 }) {
   const [field, setField] = useState('cintura')
   const color = COLORS[metric]
@@ -256,7 +258,7 @@ function Detalle({ metric, msg, onClose, weights, steps, perims, fat, profile, l
               {!perims.length && <Empty text="Aún no has registrado tus perímetros." />}
             </div>
             <AddBtn color={color} label="+ Registrar perímetros" onClick={onAdd} />
-            <History rows={[...perims].reverse().map((p) => ({ id: p.id, date: p.log_date, value: PERIMETER_FIELDS.filter((f) => p[f.key] != null).map((f) => `${f.label.split(' ')[0]} ${p[f.key]}`).slice(0, 3).join(' · '), onDel: () => del(() => deletePerimeter(p.id), '¿Eliminar este registro de perímetros?') }))} />
+            <History rows={[...perims].reverse().map((p) => ({ id: p.id, date: p.log_date, value: PERIMETER_FIELDS.filter((f) => p[f.key] != null).map((f) => `${f.label.split(' ')[0]} ${p[f.key]}`).slice(0, 3).join(' · '), onEdit: () => onEditP(p), onDel: () => del(() => deletePerimeter(p.id), '¿Eliminar este registro de perímetros?') }))} />
           </>
         )}
         {metric === 'composicion' && (

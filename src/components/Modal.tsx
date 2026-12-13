@@ -41,7 +41,7 @@ export default function Modal({ title, onClose, children }: Props) {
         top: vp.top,
         width: '100%',
         height: vp.height,
-        zIndex: 100,
+        zIndex: center ? 400 : 100, // centrada: por encima de las pantallas de análisis
         background: center ? 'rgba(0,0,0,0.55)' : 'rgba(0,0,0,0.6)',
         backdropFilter: center ? 'blur(14px) saturate(120%)' : 'blur(4px)',
         WebkitBackdropFilter: center ? 'blur(14px) saturate(120%)' : 'blur(4px)',

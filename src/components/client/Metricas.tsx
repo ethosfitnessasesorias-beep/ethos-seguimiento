@@ -9,6 +9,7 @@ import {
   deleteStep,
   updateWeight,
   updateStep,
+  updatePerimeter,
   listPerimeters,
   listWeights,
   listSteps,
@@ -109,6 +110,7 @@ export default function Metricas({ profile, initialAction, onConsumed }: Metrica
   const [showSHist, setShowSHist] = useState(false)
   const [editW, setEditW] = useState<WeightLog | null>(null)
   const [editS, setEditS] = useState<StepLog | null>(null)
+  const [editP, setEditP] = useState<PerimeterLog | null>(null)
 
   const removeWeight = async (id: string) => {
     if (!confirm('¿Eliminar este registro de peso?')) return
@@ -345,6 +347,7 @@ export default function Metricas({ profile, initialAction, onConsumed }: Metrica
                         <div style={{ fontSize: 12.5, color: mut(0.7), fontWeight: 600 }}>{fullDate(p.log_date)}</div>
                         <div style={{ fontSize: 11, color: mut(0.45), marginTop: 2, lineHeight: 1.4 }}>{vals || 'Sin valores'}</div>
                       </div>
+                      <button onClick={() => setEditP(p)} title="Editar" style={{ ...delBtn, color: mut(0.6) }}>✎</button>
                       <button onClick={() => removePerimeter(p.id)} title="Eliminar" style={delBtn}>✕</button>
                     </div>
                   )
@@ -380,6 +383,9 @@ export default function Metricas({ profile, initialAction, onConsumed }: Metrica
       )}
       {editW && (
         <EditWeightModal clientId={clientId} log={editW} onClose={() => setEditW(null)} onSaved={async () => { setEditW(null); await refresh() }} />
+      )}
+      {editP && (
+        <EditPerimModal log={editP} onClose={() => setEditP(null)} onSaved={async () => { setEditP(null); await refresh() }} />
       )}
       {editS && (
         <EditStepModal log={editS} onClose={() => setEditS(null)} onSaved={async () => { setEditS(null); await refresh() }} />
@@ -524,6 +530,57 @@ export function WeightModal({ clientId, last, onClose, onSaved }: { clientId: st
       {err && <div style={{ fontSize: 12, color: '#f5a99f', marginTop: 10 }}>{err}</div>}
       <button style={{ ...primaryBtn, marginTop: 16, opacity: busy ? 0.6 : 1 }} disabled={busy} onClick={save}>
         {busy ? 'Guardando…' : 'Guardar'}
+      </button>
+    </Modal>
+  )
+}
+
+// ---------- Modal: corregir un registro de perímetros ----------
+export function EditPerimModal({ log, onClose, onSaved }: { log: PerimeterLog; onClose: () => void; onSaved: () => Promise<void> }) {
+  const [vals, setVals] = useState<Record<string, string>>(() => {
+    const init: Record<string, string> = {}
+    for (const f of PERIMETER_FIELDS) { const v = log[f.key] as number | null; init[f.key] = v != null ? String(v) : '' }
+    return init
+  })
+  const [date, setDate] = useState(log.log_date.slice(0, 10))
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+
+  const save = async () => {
+    const payload: Record<string, number | null> = {}
+    for (const f of PERIMETER_FIELDS) {
+      const raw = vals[f.key]?.trim()
+      if (!raw) { payload[f.key] = null; continue }
+      const n = parseFloat(raw.replace(',', '.'))
+      if (!isFinite(n) || n <= 0) return setErr(`Revisa el valor de ${f.label.toLowerCase()}.`)
+      payload[f.key] = n
+    }
+    if (Object.values(payload).every((v) => v == null)) return setErr('Deja al menos un perímetro.')
+    setBusy(true)
+    try {
+      await updatePerimeter(log.id, payload, date || undefined)
+      await onSaved()
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'No se pudo guardar.')
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal title="Corregir perímetros" onClose={onClose}>
+      <div style={{ fontSize: 12, color: mut(0.5), marginBottom: 12, lineHeight: 1.5 }}>Cambia solo lo que esté mal. Si dejas un campo vacío, se quita esa medida.</div>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+        {PERIMETER_FIELDS.map((f) => (
+          <NumberField key={f.key} label={`${f.label} (cm)`} value={vals[f.key]} onChange={(v) => setVals((s) => ({ ...s, [f.key]: v }))} />
+        ))}
+      </div>
+      <label style={{ display: 'block', marginTop: 10 }}>
+        <span style={{ fontSize: 11, color: mut(0.5), fontWeight: 600, display: 'block', marginBottom: 5 }}>Fecha</span>
+        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} style={{ width: '100%', background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', borderRadius: 10, padding: '11px 12px', color: colors.text, fontFamily: 'inherit', fontSize: 14, outline: 'none' }} />
+      </label>
+      {err && <div style={{ fontSize: 12, color: '#f5a99f', marginTop: 10 }}>{err}</div>}
+      <button style={{ ...primaryBtn, marginTop: 16, opacity: busy ? 0.6 : 1 }} disabled={busy} onClick={save}>
+        {busy ? 'Guardando…' : 'Guardar cambios'}
       </button>
     </Modal>
   )

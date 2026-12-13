@@ -32,7 +32,7 @@ export default function Settings({ profile, onClose, onSignOut }: Props) {
     <div style={{ position: 'fixed', inset: 0, zIndex: 200, background: colors.bg, display: 'flex', justifyContent: 'center', overflowY: 'auto' }} className="om-scroll">
       <div style={{ width: '100%', maxWidth: 460, padding: '0 18px 40px', minHeight: '100dvh' }}>
         {/* header */}
-        <div style={{ position: 'sticky', top: 0, background: colors.bg, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '18px 0 14px', zIndex: 1 }}>
+        <div style={{ position: 'sticky', top: 0, background: colors.bg, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 'calc(14px + env(safe-area-inset-top)) 0 14px', zIndex: 1 }}>
           <div style={{ fontSize: 20, fontWeight: 700 }}>Ajustes</div>
           <button onClick={onClose} style={{ background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', borderRadius: 999, width: 34, height: 34, color: mut(0.7), cursor: 'pointer', fontSize: 16 }}>✕</button>
         </div>
