@@ -5,7 +5,7 @@
 // No incluye datos de contacto (email, teléfono, ciudad) ni fotos.
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { PerimeterLog, Profile, StepLog, WeightLog } from './db'
-import { compositionSeries } from './composition'
+import { compositionSeries } from './composition.js'
 import type { FullRoutine, SetLog, WorkoutLog } from './routines'
 
 const PERIMETER_FIELDS = [
