@@ -1,5 +1,5 @@
 // Función de servidor (Vercel) que envía las notificaciones que "tocan ahora"
-// por email (Resend) y push (Web Push).
+// por notificación push (Web Push). Ya no se envían correos.
 //
 // La llaman:
 //  - un cron externo (cron-job.org) cada ~15 min con la cabecera del CRON_SECRET,
@@ -66,7 +66,6 @@ function timeReached(sendTime: string | null, nowHHMM: string): boolean {
   return !sendTime || nowHHMM >= sendTime
 }
 
-const EMAIL_ENABLED = !!process.env.RESEND_API_KEY
 const PUSH_ENABLED = !!(process.env.VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY)
 if (PUSH_ENABLED) {
   webpush.setVapidDetails(
@@ -74,23 +73,6 @@ if (PUSH_ENABLED) {
     process.env.VAPID_PUBLIC_KEY as string,
     process.env.VAPID_PRIVATE_KEY as string,
   )
-}
-
-async function sendEmail(to: string, subject: string, text: string) {
-  const from = process.env.RESEND_FROM || 'ETHOS GYM <onboarding@resend.dev>'
-  const ac = new AbortController()
-  const timer = setTimeout(() => ac.abort(), 5000)
-  try {
-    const res = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ from, to, subject, text }),
-      signal: ac.signal,
-    })
-    if (!res.ok) throw new Error(`Resend ${res.status}: ${await res.text()}`)
-  } finally {
-    clearTimeout(timer)
-  }
 }
 
 // Comparación en tiempo constante (no revela el secreto por tiempos de respuesta).
@@ -126,7 +108,7 @@ export default async function handler(req: Req, res: Res) {
   if (!authorized) return res.status(401).json({ error: 'no autorizado' })
 
   const { date: today, hhmm, weekday } = madridNow()
-  let emails = 0
+  const emails = 0 // ya no se envían correos
   let pushes = 0
   const errors: string[] = []
 
@@ -189,13 +171,9 @@ export default async function handler(req: Req, res: Res) {
       return false
     }
   }
-  // Avisos al entrenador: push; solo si no tiene ningún dispositivo con
-  // notificaciones activadas se le manda por correo, para que no se pierdan.
-  const notifyTrainer = async (trainerId: string, email: string | null, title: string, text: string): Promise<boolean> => {
-    if ((await sendPush(trainerId, title, text)) > 0) return true
-    if ((subsCache.get(trainerId)?.length ?? 0) === 0 && EMAIL_ENABLED && email) { await sendEmail(email, title, text); emails++; return true }
-    return false
-  }
+  // Avisos al entrenador: también solo push. Si no tiene las notificaciones
+  // activadas en ningún dispositivo, el aviso queda pendiente y se reintenta.
+  const notifyTrainer = async (trainerId: string, title: string, text: string): Promise<boolean> => (await sendPush(trainerId, title, text)) > 0
 
   // 1) Mensajes puntuales: vencidos y no enviados, respetando su hora.
   const { data: oneOffs } = await supabase
@@ -294,9 +272,9 @@ export default async function handler(req: Req, res: Res) {
     }
   }
 
-  // 4) Notas privadas de agenda del entrenador que tocan hoy → email al entrenador.
+  // 4) Notas privadas de agenda del entrenador que tocan hoy → aviso push al entrenador.
   let agenda = 0
-  if (EMAIL_ENABLED) {
+  if (PUSH_ENABLED) {
     const { data: rems } = await supabase
       .from('agenda_reminders')
       .select('id, trainer_id, client_id, remind_date, body')
@@ -321,7 +299,7 @@ export default async function handler(req: Req, res: Res) {
         const clientName = r.client_id && byId.get(r.client_id as string)?.full_name
           ? ` · ${byId.get(r.client_id as string)!.full_name}`
           : ''
-        if (!(await notifyTrainer(t.id, t.email, `ETHOS · Recordatorio de agenda${clientName}`, `Recordatorio para hoy${clientName}:\n\n${r.body}`))) continue
+        if (!(await notifyTrainer(t.id, `ETHOS · Recordatorio de agenda${clientName}`, `Recordatorio para hoy${clientName}:\n\n${r.body}`))) continue
         await supabase.from('agenda_reminders').update({ notified_at: new Date().toISOString() }).eq('id', r.id)
         agenda++
       } catch (e) {
@@ -373,11 +351,6 @@ export default async function handler(req: Req, res: Res) {
       .from('profiles')
       .select('id, full_name, trainer_id, birth_date, start_date, last_birthday, last_anniversary, last_analitica, review_asked, status')
       .eq('role', 'client')
-    // Emails de los entrenadores (para el aviso de analítica).
-    const { data: trainerRows } = await supabase.from('profiles').select('id, email').eq('role', 'trainer')
-    const trainerEmail = new Map<string, string | null>(
-      ((trainerRows ?? []) as { id: string; email: string | null }[]).map((t) => [t.id, t.email ?? null]),
-    )
     // Clientes con la reseña YA confirmada (check «resena_hecha» del checklist de
     // Seguimiento): a estos no se les vuelve a recordar.
     const { data: segRows } = await supabase.from('client_checklists').select('client_id, done').eq('kind', 'seguimiento')
@@ -417,7 +390,6 @@ export default async function handler(req: Req, res: Res) {
           if (months > 0 && months % 6 === 0 && dayMatches && c.last_analitica !== today) {
             if (c.trainer_id && await notifyTrainer(
               c.trainer_id,
-              trainerEmail.get(c.trainer_id) ?? null,
               `ETHOS · Analítica de ${c.full_name || 'cliente'}`,
               `A ${c.full_name || 'tu cliente'} le toca analítica: hoy cumple ${months} meses contigo.`,
             )) {
@@ -518,5 +490,5 @@ export default async function handler(req: Req, res: Res) {
     } catch (e) { errors.push(`zeus: ${e instanceof Error ? e.message : e}`) }
   }
 
-  return res.status(200).json({ ok: true, date: today, time: hhmm, emails, pushes, reminders, agenda, greetings, nudges, zeus, truncated: !withinBudget(), ms: Date.now() - startedAt, errors, channels: { email: EMAIL_ENABLED, push: PUSH_ENABLED } })
+  return res.status(200).json({ ok: true, date: today, time: hhmm, emails, pushes, reminders, agenda, greetings, nudges, zeus, truncated: !withinBudget(), ms: Date.now() - startedAt, errors, channels: { email: false, push: PUSH_ENABLED } })
 }

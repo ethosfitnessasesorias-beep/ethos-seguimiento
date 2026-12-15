@@ -253,7 +253,7 @@ export default function Resumen({ trainerName, onOpenClient }: Props) {
           {/* próximos avisos (planis, vacaciones, ofertas…) */}
           <div style={{ ...card, padding: 20 }}>
             <div style={{ fontSize: 15, fontWeight: 700, marginBottom: 4 }}>🗓 Próximos avisos</div>
-            <div style={{ fontSize: 11.5, color: mut(0.5), marginBottom: 14 }}>Tus notas privadas de agenda (planis, ofertas…). Te llegan también por email.</div>
+            <div style={{ fontSize: 11.5, color: mut(0.5), marginBottom: 14 }}>Tus notas privadas de agenda (planis, ofertas…). Te llegan también como notificación si las tienes activadas en Ajustes.</div>
             {reminders.length === 0 ? (
               <Empty>Sin avisos programados.</Empty>
             ) : (

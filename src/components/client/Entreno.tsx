@@ -414,25 +414,27 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
         onPickDay={(d) => { setSelDayId(d.id); scrollAppToTop(true) }}
       />
 
-      {/* Progreso de la semana que se está viendo: entrenos terminados de los que tocan */}
+      {/* Cumplimiento de la semana que se está viendo, por series: lo apuntado de lo pautado */}
       {(() => {
-        const plan = routine.days.filter((d) => d.items.length > 0)
-        if (!plan.length) return null
-        const hechos = plan.filter((d) => wk.get(d.id)?.finished_at).length
-        const medias = plan.filter((d) => { const c = wk.get(d.id); return c && !c.finished_at }).length
-        const pct = Math.round((hechos / plan.length) * 100)
-        const full = hechos === plan.length
+        const plan = routine.days.filter((d) => d.items.length > 0).map((d) => ({ d, total: d.items.reduce((n, it) => n + it.sets.length, 0) })).filter((x) => x.total > 0)
+        const total = plan.reduce((n, x) => n + x.total, 0)
+        if (!total) return null
+        // De cada sesión cuentan sus series apuntadas (terminada o a medias), sin pasar de las pautadas.
+        const hechas = plan.reduce((n, x) => n + Math.min(x.total, wk.get(x.d.id)?.nsets ?? 0), 0)
+        const sesiones = plan.filter((x) => wk.get(x.d.id)?.finished_at).length
+        const pct = Math.round((hechas / total) * 100)
+        const full = hechas >= total
         return (
           <div style={{ ...card, marginTop: 10, padding: '12px 14px' }}>
             <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
-              <div style={{ fontSize: 10.5, letterSpacing: 1.4, fontWeight: 700, color: mut(0.45) }}>{weekOffset === 0 ? 'ENTRENOS DE ESTA SEMANA' : 'ENTRENOS DE ESA SEMANA'}</div>
-              <div style={{ fontSize: 13, fontWeight: 800, color: full ? colors.green : colors.text }}>{hechos} de {plan.length}{full ? ' ✓' : ''}</div>
+              <div style={{ fontSize: 10.5, letterSpacing: 1.4, fontWeight: 700, color: mut(0.45) }}>{weekOffset === 0 ? 'CUMPLIMIENTO DE ESTA SEMANA' : 'CUMPLIMIENTO DE ESA SEMANA'}</div>
+              <div style={{ fontSize: 15, fontWeight: 800, color: full ? colors.green : colors.text }}>{pct} %{full ? ' ✓' : ''}</div>
             </div>
-            <div role="progressbar" aria-valuemin={0} aria-valuemax={plan.length} aria-valuenow={hechos} style={{ height: 8, borderRadius: 999, background: colors.surface2, marginTop: 9, overflow: 'hidden' }}>
+            <div role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={hechas} style={{ height: 9, borderRadius: 999, background: colors.surface2, marginTop: 9, overflow: 'hidden' }}>
               <div style={{ width: `${pct}%`, height: '100%', borderRadius: 999, background: full ? colors.green : colors.accent, transition: 'width .5s ease' }} />
             </div>
             <div style={{ fontSize: 11, color: mut(0.5), marginTop: 7 }}>
-              {full ? 'Semana completa. Buen trabajo.' : `${pct} % cumplido${medias ? ` · ${medias} a medias` : ''}`}{weekN && routine.weeks ? ` · Semana ${weekN} de ${routine.weeks} del plan` : ''}
+              {hechas} de {total} series · {sesiones} de {plan.length} entrenos terminados{weekN && routine.weeks ? ` · Semana ${weekN} de ${routine.weeks}` : ''}
             </div>
           </div>
         )

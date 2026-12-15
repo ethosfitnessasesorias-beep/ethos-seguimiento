@@ -1218,7 +1218,7 @@ function OffersManager({ profile, embedded }: { profile: Profile; embedded?: boo
       await addOffer(profile.id, title, notes)
       if (remindDate) {
         await addReminder(profile.id, remindDate, `Lanzar oferta a ${profile.full_name || 'este cliente'}: ${title.trim()}`)
-        setMsg('Oferta guardada · aviso programado (te llegará por email ese día) ✓')
+        setMsg('Oferta guardada · aviso programado (te llegará una notificación ese día) ✓')
       } else {
         setMsg('Oferta guardada ✓')
       }
