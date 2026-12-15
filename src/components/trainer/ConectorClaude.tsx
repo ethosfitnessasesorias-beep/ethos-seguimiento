@@ -41,7 +41,7 @@ export default function ConectorClaude() {
             <button onClick={() => copy(url, 'Dirección')} style={{ ...btn, marginTop: 8 }}>Copiar dirección</button>
             <div style={paso}><b>2.</b> Pulsa <b>Conectar</b>. Se abrirá una página de ETHOS: entra con tu email y contraseña de entrenador y pulsa «Permitir acceso».</div>
             <div style={paso}><b>3.</b> En cada proyecto de cliente, añade a las instrucciones del proyecto algo así (cambiando el nombre):</div>
-            <code style={code}>{plantilla}</code>
+            <code style={{ ...code, wordBreak: 'normal', fontFamily: 'inherit', fontSize: 12 }}>{plantilla}</code>
             <button onClick={() => copy(plantilla, 'Texto')} style={{ ...btn, marginTop: 8 }}>Copiar texto</button>
             <div style={paso}><b>4.</b> Listo. Pídele cosas como «revisa su cumplimiento de las últimas 4 semanas» o «compara su press banca con la plani anterior». Si no consulta los datos, comprueba que el conector esté activado en ese chat.</div>
             <div style={{ fontSize: 11, color: mut(0.45), marginTop: 10, lineHeight: 1.5 }}>
