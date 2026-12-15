@@ -1,8 +1,6 @@
 // Copia de seguridad de la base de datos (el plan gratuito de Supabase no hace copias).
 //  - Exporta TODAS las tablas (y la lista de cuentas) a un archivo .json.gz.
 //  - Lo guarda en un almacén privado ("backups") y conserva las últimas 14.
-//  - Los lunes lo envía por correo al entrenador principal, para que haya
-//    una copia fuera de Supabase.
 // La llama el cron (a través de dispatch, de madrugada) o un entrenador desde
 // Ajustes → Copia de seguridad ("?manual=1", devuelve un enlace de descarga).
 // No incluye los archivos (fotos, documentos, vídeos): solo los datos.
@@ -21,7 +19,6 @@ interface Res { status: (n: number) => Res; json: (b: unknown) => void }
 
 const BUCKET = 'backups'
 const KEEP = 14
-const MAX_EMAIL_BYTES = 15 * 1024 * 1024
 // Por si no se pudiera leer la lista de tablas del servidor.
 const TABLES = ['profiles', 'weight_logs', 'perimeter_logs', 'progress_photos', 'form_submissions', 'events', 'program_templates', 'documents', 'messages', 'message_schedules', 'gift_claims', 'invites', 'schedule_sends', 'push_subscriptions', 'client_notes', 'document_folders', 'client_checklists', 'custom_forms', 'photo_folders', 'agenda_reminders', 'step_logs', 'client_offers', 'client_logs', 'exercises', 'routines', 'routine_days', 'routine_items', 'routine_sets', 'workout_logs', 'set_logs', 'academy_modules', 'academy_lessons', 'academy_module_clients', 'academy_progress', 'client_state']
 
@@ -129,7 +126,7 @@ export default async function handler(req: Req, res: Res) {
     }
     if (listOnly) return res.status(200).json({ ok: true, copias: existing.slice(0, KEEP).map((f) => ({ name: f.name, size: (f.metadata as { size?: number } | null)?.size ?? null })) })
 
-    const { date, weekday } = madrid()
+    const { date } = madrid()
     const name = `ethos-${date}.json.gz`
     const already = existing.some((f) => f.name === name)
     // El cron llama varias veces de madrugada: una copia al día basta.
@@ -186,30 +183,8 @@ export default async function handler(req: Req, res: Res) {
     const old = existing.map((f) => f.name).filter((n) => n !== name).sort().reverse().slice(KEEP - 1)
     if (old.length) await supabase.storage.from(BUCKET).remove(old)
 
-    // Correo semanal (lunes) o la primera copia: una copia fuera de Supabase.
-    let emailed: string | null = null
-    if (!manual && (weekday === 0 || existing.length === 0) && process.env.RESEND_API_KEY) {
-      try {
-        let to = process.env.BACKUP_EMAIL ?? null
-        if (!to) {
-          const { data: owner } = await supabase.from('profiles').select('id').eq('role', 'trainer').order('created_at', { ascending: true }).limit(1).maybeSingle()
-          if (owner) to = (await supabase.auth.admin.getUserById(owner.id)).data.user?.email ?? null
-        }
-        if (to) {
-          const total = Object.entries(counts).map(([k, v]) => `${k}: ${v}`).join('\n')
-          const fits = gz.length <= MAX_EMAIL_BYTES
-          const text = `Copia de seguridad de ETHOS Seguimiento del ${date}.\n\n${fits ? 'Va adjunta a este correo. Guárdala en tu Drive o en tu ordenador.' : 'Pesa demasiado para adjuntarla: descárgala desde la app (Ajustes → Copia de seguridad).'}\n\nContiene los datos de la app (no las fotos ni los documentos).${errors.length ? `\n\nAVISOS:\n${errors.join('\n')}` : ''}\n\nRegistros por tabla:\n${total}`
-          const r = await fetch('https://api.resend.com/emails', {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ from: process.env.RESEND_FROM || 'ETHOS GYM <onboarding@resend.dev>', to, subject: `ETHOS · Copia de seguridad ${date}`, text, attachments: fits ? [{ filename: name, content: Buffer.from(gz).toString('base64') }] : undefined }),
-          })
-          if (!r.ok) errors.push(`correo: ${r.status} ${(await r.text()).slice(0, 200)}`)
-          else emailed = to.replace(/^(.).*(@.*)$/, '$1***$2')
-        }
-      } catch (e) { errors.push(`correo: ${e instanceof Error ? e.message : e}`) }
-    }
-
+    // La copia fuera de Supabase la recoge el script de Google Drive ("?drive=1"); ya no se envía por correo.
+    const emailed: string | null = null
     if (byDrive) return res.status(200).json(await toDrive(name.replace(/\.json\.gz$/, ''), Buffer.from(jsonText, 'utf8')))
     let link: string | null = null
     if (manual) link = (await supabase.storage.from(BUCKET).createSignedUrl(name, 600, { download: name })).data?.signedUrl ?? null

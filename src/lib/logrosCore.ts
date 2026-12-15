@@ -193,6 +193,7 @@ export interface Metrics {
   tons: number
   weights: number
   photos: number
+  videos: number // tareas «Enviar vídeos al coach» hechas
   perimeters: number
   stepDays: number
   weightChange: number // en la dirección del objetivo (kg)
@@ -314,6 +315,7 @@ export function computeMetrics(d: LogrosData, today: string = todayISO()): Metri
     tons: Math.floor(kg / 1000),
     weights: d.weights.length,
     photos: d.photos,
+    videos: d.events.filter((e) => e.type === 'video' && e.completed && e.event_date <= today).length,
     perimeters: d.perimeters,
     stepDays: d.steps.filter((s) => s.steps >= 10000).length,
     weightChange: Math.floor(weightChange * 10) / 10,
@@ -398,6 +400,12 @@ tiers('seguimiento', 'photos', '📸', [
   [12, 'Álbum del cambio', '12 fotos de progreso'],
   [24, 'Documental', '24 fotos de progreso'],
 ], 'fotos')
+tiers('seguimiento', 'videos', '🎥', [
+  [1, 'Primera toma', 'Tu primer envío de vídeos de técnica'],
+  [5, 'Técnica a examen', '5 envíos de vídeos al coach'],
+  [15, 'Ojo de entrenador', '15 envíos de vídeos al coach'],
+  [30, 'Filmoteca', '30 envíos de vídeos al coach'],
+], 'envíos')
 tiers('seguimiento', 'perimeters', '📏', [
   [10, 'Cinta métrica', '10 registros de perímetros'],
   [50, 'Milimétrico', '50 registros de perímetros'],
@@ -463,13 +471,13 @@ const META: Logro[] = [
 export const TOTAL_LOGROS = L.length + META.length
 
 // ---------- Aspecto de la medalla ----------
-export type Glyph = 'flame' | 'dumbbell' | 'calendar' | 'trophy' | 'chart' | 'balance' | 'kettlebell' | 'scale' | 'camera' | 'tape' | 'steps' | 'target' | 'summit' | 'shield' | 'scroll' | 'hourglass' | 'cap' | 'book' | 'temple' | 'sunrise' | 'moon' | 'gift' | 'cycle' | 'crown' | 'star'
+export type Glyph = 'flame' | 'dumbbell' | 'calendar' | 'trophy' | 'chart' | 'balance' | 'kettlebell' | 'scale' | 'camera' | 'video' | 'tape' | 'steps' | 'target' | 'summit' | 'shield' | 'scroll' | 'hourglass' | 'cap' | 'book' | 'temple' | 'sunrise' | 'moon' | 'gift' | 'cycle' | 'crown' | 'star'
 /** 0 bronce · 1 plata · 2 oro · 3 platino */
 export type Metal = 0 | 1 | 2 | 3
 
 const GLYPH_BY_METRIC: Partial<Record<keyof Metrics, Glyph>> = {
   perfectTrainingWeeksStreak: 'flame', workouts: 'dumbbell', perfectWeeks: 'calendar', prs: 'trophy', rmGainPct: 'chart', bwRatio: 'balance', tons: 'kettlebell',
-  weights: 'scale', photos: 'camera', perimeters: 'tape', stepDays: 'steps', weightChange: 'target', goalReached: 'summit', goalKeptDays: 'shield',
+  weights: 'scale', photos: 'camera', videos: 'video', perimeters: 'tape', stepDays: 'steps', weightChange: 'target', goalReached: 'summit', goalKeptDays: 'shield',
   reports: 'scroll', reportStreak: 'hourglass', modulesDone: 'cap', academyAll: 'book', daysAsClient: 'temple', monthsAsClient: 'temple', earlyBird: 'sunrise', nightOwl: 'moon', holiday: 'gift', comeback: 'cycle',
 }
 const BADGE = new Map<string, { glyph: Glyph; metal: Metal }>()

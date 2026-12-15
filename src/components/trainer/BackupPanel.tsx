@@ -118,7 +118,7 @@ export default function BackupPanel() {
       <div style={card}>
         <div style={{ fontSize: 13.5, fontWeight: 700 }}>Datos de la app</div>
         <div style={{ fontSize: 11.5, color: mut(0.5), marginTop: 3, lineHeight: 1.5 }}>
-          Se hace una copia automática cada madrugada (se guardan las últimas 14) y los lunes se envía al correo del entrenador principal. Incluye todos los datos; no las fotos ni los documentos.
+          Se hace una copia automática cada madrugada (se guardan las últimas 14). Incluye todos los datos; no las fotos ni los documentos.
         </div>
         <div style={{ fontSize: 12, color: mut(0.7), marginTop: 10 }}>
           {copias === null ? 'Consultando…' : copias.length ? <>Última copia: <b style={{ color: colors.green }}>{fecha(copias[0].name)}</b> {peso(copias[0].size) && `· ${peso(copias[0].size)}`} · {copias.length} guardadas</> : <span style={{ color: colors.amber }}>Todavía no hay ninguna copia.</span>}
