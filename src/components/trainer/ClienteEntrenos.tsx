@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { colors, mut } from '../../theme'
 import { fullDate } from '../../lib/metrics'
 import { GROUP_TECHNIQUES, TECHNIQUE_INFO, type SetKind, type Technique } from '../../lib/routineContract'
-import { addDay, addItem, addSetRow, archiveActiveRoutines, computeGroups, createEmptyRoutine, deleteDay, deleteItem, deleteRoutine, deleteSetRow, getRoutine, listRoutines, listSetLogs, listWorkouts, regenerateAgenda, reorderItems, setRoutineStatus, swapItems, updateDay, updateDayWeekday, updateItem, updateItemExercise, updateSet, WEEKDAY_LABELS, type FullRoutine, type Routine, type RoutineSet, type SetLog, type WorkoutLog } from '../../lib/routines'
+import { addDay, addItem, addSetRow, archiveActiveRoutines, computeGroups, createEmptyRoutine, deleteDay, deleteItem, deleteRoutine, deleteSetRow, getRoutine, listRoutines, listSetLogs, listWorkouts, regenerateAgenda, reorderItems, setRoutineStatus, swapItems, updateDay, updateDayWeekday, updateItem, updateItemExercise, updateRoutine, updateSet, WEEKDAY_LABELS, type FullRoutine, type Routine, type RoutineSet, type SetLog, type WorkoutLog } from '../../lib/routines'
 import { addAlias, listExercises, type Exercise } from '../../lib/exercises'
 import ExercisePicker from './ExercisePicker'
 import MediaPicker from './MediaPicker'
@@ -42,6 +42,12 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
   const [scDays, setScDays] = useState('4')
   const [scWeeks, setScWeeks] = useState('6')
   const [scStart, setScStart] = useState(new Date().toISOString().slice(0, 10))
+  // Fallo al guardar un cambio: se avisa (antes se ignoraba y parecía guardado).
+  const [saveErr, setSaveErr] = useState<string | null>(null)
+  const fail = (e?: unknown) => { setSaveErr(`No se ha guardado el último cambio${e instanceof Error && e.message ? ` (${e.message})` : ''}. Revisa la conexión y pulsa «Recargar» para ver cómo ha quedado.`) }
+  // Datos generales de la rutina (nombre, semanas, inicio).
+  const [editR, setEditR] = useState<{ name: string; weeks: string; start: string } | null>(null)
+  const [editRBusy, setEditRBusy] = useState(false)
 
   // keepDay: recarga silenciosa tras una edición (no salta al día 1 ni desmonta el editor).
   const load = async (keepDay = false) => {
@@ -84,7 +90,7 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
   const onItemNotes = (itemId: string, v: string) => {
     setFull((f) => (f ? { ...f, days: f.days.map((x) => ({ ...x, items: x.items.map((it) => (it.id === itemId ? { ...it, notes: v } : it)) })) } : f))
     clearTimeout(noteTimers.current[itemId])
-    noteTimers.current[itemId] = setTimeout(() => { updateItem(itemId, { notes: v.trim() || null }).catch(() => {}) }, 600)
+    noteTimers.current[itemId] = setTimeout(() => { updateItem(itemId, { notes: v.trim() || null }).catch(fail) }, 600)
   }
 
   // ---- Edición estructural: ejercicios y días ----
@@ -136,14 +142,14 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
     if (full.days.length <= 1) { window.alert('La rutina necesita al menos un día.'); return }
     if (!window.confirm(`¿Borrar el día "${name}"? Se borran sus ejercicios y sus entrenos de la agenda.`)) return
     setStructBusy(true)
-    try { await deleteDay(dayId); await load(true); await regenerateAgenda(full.id).catch(() => {}) } finally { setStructBusy(false) }
+    try { await deleteDay(dayId); await load(true); await regenerateAgenda(full.id).catch(fail) } finally { setStructBusy(false) }
   }
 
   const saveRename = async (dayId: string) => {
     const nm = renameVal.trim()
     setRenaming(null)
     if (!nm) return
-    await updateDay(dayId, { name: nm }).catch(() => {})
+    try { await updateDay(dayId, { name: nm }) } catch (e) { fail(e); return }
     setFull((f) => (f ? { ...f, days: f.days.map((x) => (x.id === dayId ? { ...x, name: nm } : x)) } : f))
   }
 
@@ -198,6 +204,21 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
     await setRoutineStatus(r.id, 'active')
     load()
   }
+  const saveRoutineInfo = async () => {
+    if (!full || !editR) return
+    const name = editR.name.trim()
+    const weeks = editR.weeks.trim() ? Math.max(1, Math.min(52, Number(editR.weeks))) : null
+    const starts_on = editR.start || null
+    if (!name) return
+    setEditRBusy(true)
+    try {
+      await updateRoutine(full.id, { name, weeks, starts_on })
+      // Si cambian las fechas, se reprograman los entrenos futuros de su agenda.
+      if (weeks !== full.weeks || starts_on !== full.starts_on || name !== full.name) await regenerateAgenda(full.id)
+      setEditR(null)
+      await load(true)
+    } catch (e) { fail(e) } finally { setEditRBusy(false) }
+  }
   const remove = async (r: Routine) => {
     if (!confirm(`¿Eliminar "${r.name}" y sus eventos de agenda? Las marcas registradas se conservan.`)) return
     await deleteRoutine(r.id)
@@ -227,24 +248,24 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
     if (patch.notes !== undefined) dbPatch.notes = patch.notes.trim() || null
     patchSetLocal(itemId, si, dbPatch)
     setSavingSet(true)
-    updateSet(setId, dbPatch).catch(() => {}).finally(() => setSavingSet(false))
+    updateSet(setId, dbPatch).catch(fail).finally(() => setSavingSet(false))
   }
   const onAddSet = async (itemId: string) => {
     const it = full?.days.flatMap((d) => d.items).find((x) => x.id === itemId)
     if (!it) return
     const last = it.sets[it.sets.length - 1]
-    const row = await addSetRow(itemId, it.sets.length, last).catch(() => null)
+    const row = await addSetRow(itemId, it.sets.length, last).catch((e) => { fail(e); return null })
     if (row) setFull((f) => f ? { ...f, days: f.days.map((d) => ({ ...d, items: d.items.map((x) => x.id !== itemId ? x : { ...x, sets: [...x.sets, row] }) })) } : f)
   }
   const onDelSet = async (itemId: string, si: number, setId: string) => {
     const it = full?.days.flatMap((d) => d.items).find((x) => x.id === itemId)
     if (!it || it.sets.length <= 1) return
-    await deleteSetRow(setId).catch(() => {})
+    try { await deleteSetRow(setId) } catch (e) { fail(e); return }
     setFull((f) => f ? { ...f, days: f.days.map((d) => ({ ...d, items: d.items.map((x) => x.id !== itemId ? x : { ...x, sets: x.sets.filter((_, i) => i !== si) }) })) } : f)
   }
   const onTechnique = (itemId: string, t: Technique) => {
     setFull((f) => f ? { ...f, days: f.days.map((d) => ({ ...d, items: d.items.map((x) => x.id === itemId ? { ...x, technique: t } : x) })) } : f)
-    updateItem(itemId, { technique: t }).catch(() => {})
+    updateItem(itemId, { technique: t }).catch(fail)
   }
   const toggleLink = (dayId: string, i: number) => {
     setFull((f) => {
@@ -260,7 +281,7 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
         next.forEach((it, k) => {
           const o = items[k]
           if (o.group_id !== it.group_id || o.group_position !== it.group_position || o.technique !== it.technique) {
-            updateItem(it.id, { group_id: it.group_id, group_position: it.group_position, technique: it.technique }).catch(() => {})
+            updateItem(it.id, { group_id: it.group_id, group_position: it.group_position, technique: it.technique }).catch(fail)
           }
         })
         return { ...d, items: next }
@@ -279,7 +300,7 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
         ;[items[idx], items[to]] = [items[to], items[idx]]
         const a = items[idx], b = items[to]
         const ap = a.position, bp = b.position
-        swapItems(a.id, bp, b.id, ap).catch(() => {}) // posiciones intercambiadas en BD
+        swapItems(a.id, bp, b.id, ap).catch(fail) // posiciones intercambiadas en BD
         return { ...d, items: items.map((x, i) => ({ ...x, position: i })) }
       })
       return { ...f, days }
@@ -308,7 +329,10 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
         <div style={{ ...card, padding: 20 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
             <div>
-              <div style={{ fontSize: 15, fontWeight: 700 }}>{full ? full.name : 'Sin rutina activa'}</div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <div style={{ fontSize: 15, fontWeight: 700 }}>{full ? full.name : 'Sin rutina activa'}</div>
+                {full && <button onClick={() => setEditR({ name: full.name, weeks: full.weeks != null ? String(full.weeks) : '', start: full.starts_on ?? '' })} style={{ background: 'none', border: '1px solid rgba(255,255,255,0.14)', borderRadius: 8, color: mut(0.7), fontFamily: 'inherit', fontSize: 11, fontWeight: 700, padding: '4px 9px', cursor: 'pointer' }}>✎ Nombre y fechas</button>}
+              </div>
               <div style={{ fontSize: 12, color: mut(0.5), marginTop: 2 }}>
                 {full ? `${full.days.length} días · ${full.days.reduce((s, d) => s + d.items.length, 0)} ejercicios${full.weeks ? ` · ${full.weeks} semanas` : ''}${full.starts_on ? ` · desde ${fullDate(full.starts_on)}` : ''}` : 'Crea una desde el Creador de rutinas.'}
               </div>
@@ -320,6 +344,16 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
           </div>
           {full && (
             <>
+              <div style={{ marginTop: 12, fontSize: 12, color: mut(0.6), lineHeight: 1.5, background: 'rgba(74,222,128,0.07)', border: '1px solid rgba(74,222,128,0.22)', borderRadius: 11, padding: '9px 12px' }}>
+                <b style={{ color: colors.green }}>Puedes editar esta rutina aquí mismo</b>, sin subir otro JSON: <b>✎ Editar</b> en cada ejercicio para series, repeticiones, kg, RIR/RPE, descanso, tipo de serie y técnicas; <b>⇄ Cambiar</b> para sustituir el ejercicio. Todo se guarda solo y tu cliente lo verá la próxima vez que abra Entreno.
+              </div>
+              {saveErr && (
+                <div role="alert" style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', fontSize: 12, color: '#f5a99f', background: 'rgba(219,24,9,0.1)', border: '1px solid rgba(219,24,9,0.4)', borderRadius: 11, padding: '9px 12px' }}>
+                  <span style={{ flex: 1, minWidth: 200 }}>{saveErr}</span>
+                  <button onClick={() => { setSaveErr(null); load(true) }} style={{ background: colors.accent, color: '#fff', border: 'none', borderRadius: 8, padding: '6px 12px', fontFamily: 'inherit', fontSize: 11.5, fontWeight: 700, cursor: 'pointer' }}>Recargar</button>
+                  <button onClick={() => setSaveErr(null)} aria-label="Cerrar aviso" style={{ background: 'none', border: 'none', color: mut(0.5), cursor: 'pointer', fontSize: 14 }}>✕</button>
+                </div>
+              )}
               <div style={{ background: colors.surface2, borderRadius: 13, padding: '13px 14px', marginTop: 14 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 10, flexWrap: 'wrap' }}>
                   <div style={{ fontSize: 13, fontWeight: 700 }}>Días de la semana</div>
@@ -441,6 +475,25 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
             </>
           )}
         </div>
+        {editR && (
+          <Modal title="Nombre y fechas de la rutina" onClose={() => setEditR(null)}>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <label style={{ fontSize: 11.5, color: mut(0.55) }}>Nombre de la rutina
+                <input autoFocus value={editR.name} onChange={(e) => setEditR({ ...editR, name: e.target.value })} style={{ width: '100%', marginTop: 5, background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', borderRadius: 10, padding: '11px 12px', color: colors.text, fontFamily: 'inherit', fontSize: 14, outline: 'none' }} />
+              </label>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+                <label style={{ fontSize: 11.5, color: mut(0.55) }}>Semanas
+                  <input value={editR.weeks} onChange={(e) => setEditR({ ...editR, weeks: e.target.value.replace(/\D/g, '') })} inputMode="numeric" style={{ width: '100%', marginTop: 5, background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', borderRadius: 10, padding: '11px 12px', color: colors.text, fontFamily: 'inherit', fontSize: 14, outline: 'none' }} />
+                </label>
+                <label style={{ fontSize: 11.5, color: mut(0.55) }}>Inicio
+                  <input type="date" value={editR.start} onChange={(e) => setEditR({ ...editR, start: e.target.value })} style={{ width: '100%', marginTop: 5, background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', borderRadius: 10, padding: '11px 12px', color: colors.text, fontFamily: 'inherit', fontSize: 14, outline: 'none' }} />
+                </label>
+              </div>
+              <div style={{ fontSize: 11.5, color: mut(0.5), lineHeight: 1.5 }}>Al guardar se reprograman los entrenos de hoy en adelante en su agenda. Los pasados y los ya hechos no se tocan.</div>
+              <button onClick={saveRoutineInfo} disabled={editRBusy || !editR.name.trim()} style={{ background: colors.accent, color: '#fff', border: 'none', borderRadius: 11, padding: 13, fontFamily: 'inherit', fontSize: 13.5, fontWeight: 700, cursor: editRBusy ? 'default' : 'pointer', opacity: editRBusy || !editR.name.trim() ? 0.6 : 1 }}>{editRBusy ? 'Guardando…' : 'Guardar'}</button>
+            </div>
+          </Modal>
+        )}
         {scratch && (
           <Modal title="Empezar una rutina desde cero" onClose={() => setScratch(false)}>
             <div style={{ fontSize: 12.5, color: mut(0.55), marginBottom: 14, lineHeight: 1.5 }}>
