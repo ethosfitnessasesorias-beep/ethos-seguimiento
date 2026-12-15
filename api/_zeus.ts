@@ -10,8 +10,8 @@
 // vive en la tabla client_state (columna `server`, que el cliente no puede tocar).
 import { computeProgreso, loadLogrosDataWith, rayosDesde, resumenSemana, RANGOS } from '../src/lib/logrosCore.js'
 
-// Mientras "experiencia" esté en pruebas, solo para las cuentas de pruebas.
-export const SOLO_PRUEBAS = true
+// "experiencia" está publicada para todos desde el 2026-12-15. (true = solo cuentas de pruebas.)
+export const SOLO_PRUEBAS = false
 const NUEVOS_POR_PASADA = 10
 
 export interface ServerState {

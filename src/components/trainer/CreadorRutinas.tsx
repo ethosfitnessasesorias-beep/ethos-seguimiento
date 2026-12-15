@@ -1,3 +1,4 @@
+import { IN_DEVELOPMENT } from '../../lib/features'
 import { useEffect, useMemo, useState } from 'react'
 import { colors, mut } from '../../theme'
 import { listClients, type Profile } from '../../lib/db'
@@ -504,7 +505,7 @@ export default function CreadorRutinas({ initialClientId, onAssigned }: { initia
                 {Array.from(techCount.entries()).map(([k, n]) => { const t = TECHNIQUE_INFO[k as Technique]; return <div key={k} style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 13, padding: '4px 0' }}><span style={{ width: 9, height: 9, borderRadius: 3, background: t.color, flex: 'none' }} /><span style={{ flex: 1 }}>{t.label}</span><span style={{ fontWeight: 700, color: mut(0.7) }}>{n}</span></div> })}
               </div>
             )}
-            {selClient && !selClient.beta && (
+            {IN_DEVELOPMENT.includes('rutinas') && selClient && !selClient.beta && (
               <div style={{ fontSize: 12, color: '#fbbf24', background: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.4)', borderRadius: 11, padding: '10px 12px', lineHeight: 1.45 }}>
                 ⚠ <b>{selClient.full_name ?? 'Este cliente'}</b> no está en modo pruebas: no verá la pestaña Entreno ni esta rutina. Sí vería los entrenos en su agenda si dejas activada la opción de añadirlos.
               </div>

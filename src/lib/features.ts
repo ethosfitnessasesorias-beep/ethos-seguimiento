@@ -20,7 +20,9 @@ export const FEATURE_LABELS: Record<Feature, string> = {
 }
 
 /** Funciones que todavía NO ven los clientes normales. */
-export const IN_DEVELOPMENT: Feature[] = ['rutinas', 'academia', 'experiencia']
+// Lanzamiento (2026-12-15): rutinas, academia y experiencia (Zeus, logros, interfaz por rango)
+// ya están publicadas para todos los clientes.
+export const IN_DEVELOPMENT: Feature[] = []
 
 /**
  * ¿Esta cuenta puede ver esta función?

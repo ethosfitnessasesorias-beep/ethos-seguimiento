@@ -439,7 +439,11 @@ export default async function handler(req: Req, res: Res) {
   // Mientras sea así, el aviso de "sin entrenar" sólo va a esas cuentas; si no,
   // llegaría a clientes que ni siquiera tienen la pestaña de Entreno.
   // Al publicar las rutinas para todos, poner esto en false.
-  const ROUTINES_BETA_ONLY = true
+  const ROUTINES_BETA_ONLY = false
+  // Día en que la pestaña Entreno se abrió a todos: quien nunca ha entrenado no cuenta
+  // como «inactivo» desde antes de poder verla (si no, el primer día recibiría un
+  // «llevas 40 días sin entrenar»).
+  const ROUTINES_LAUNCH = '2026-12-15'
   const NUDGE_EVERY_DAYS = 7
   const hour6 = Number(hhmm.slice(0, 2))
   if (withinBudget() && hour6 >= 9 && hour6 < 13) {
@@ -474,7 +478,8 @@ export default async function handler(req: Req, res: Res) {
           if (!withinBudget()) break
           if ((c.status ?? 'active') !== 'active') continue
           // Referencia: último entreno o, si nunca ha entrenado, el inicio del plan.
-          const ref = lastWorkout.get(c.id) ?? routineStart.get(c.id) ?? null
+          const started = routineStart.get(c.id) ?? null
+          const ref = lastWorkout.get(c.id) ?? (started ? (started > ROUTINES_LAUNCH ? started : ROUTINES_LAUNCH) : null)
           if (!ref) continue
           const daysSince = Math.floor((new Date(today).getTime() - new Date(ref).getTime()) / 86400000)
           if (daysSince < INACTIVE_DAYS) continue
