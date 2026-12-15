@@ -1,4 +1,5 @@
 import { supabase } from './supabase'
+import { setEventCompleted } from './events'
 import { isoAddDays, weekdayOfISO, todayStr } from './events'
 import { GROUP_TECHNIQUES, type ParsedRoutine, type SetDetail, type SetKind, type Technique } from './routineContract'
 import type { Exercise } from './exercises'
@@ -666,6 +667,16 @@ export async function finishWorkout(id: string, notes: string | null, sessionRpe
     .eq('id', id)
   if (error) throw error
   if (eventId) await supabase.from('events').update({ completed: true }).eq('id', eventId)
+}
+
+/**
+ * Reabre una sesión terminada (p. ej. se pulsó «Terminar» sin querer): vuelve a
+ * quedar «a medias» con todo lo apuntado y su tarea de agenda deja de estar hecha.
+ */
+export async function reopenWorkout(id: string): Promise<void> {
+  const { data, error } = await supabase.from('workout_logs').update({ finished_at: null }).eq('id', id).select('client_id, event_id').single()
+  if (error) throw error
+  if (data?.event_id) await setEventCompleted(data.event_id as string, data.client_id as string, false).catch(() => {})
 }
 
 export async function listWorkouts(clientId: string, limit = 40): Promise<WorkoutLog[]> {

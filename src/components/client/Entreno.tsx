@@ -5,7 +5,7 @@ import { isoAddDays, listEvents, setEventCompleted, todayStr, weekdayOfISO, type
 import { GROUP_TECHNIQUES, TECHNIQUE_INFO, type Technique } from '../../lib/routineContract'
 import {
   e1rm, exerciseHistory, finishWorkout, getActiveRoutine, lastSetsForDay, liftSummaries, listSetLogs,
-  previousBests, previousSessionVolume, saveWorkoutNotes, sessionsBetween, startWorkout, getWorkout,
+  previousBests, previousSessionVolume, reopenWorkout, saveWorkoutNotes, sessionsBetween, startWorkout, getWorkout,
   type ExerciseSession, type SessionInfo, type FullDay, type FullItem, type FullRoutine, type LiftSummary, type SetLog, type WorkoutLog,
 } from '../../lib/routines'
 import { WorkoutQueue, flushOrphanQueues, newSetLogId, type SyncState } from '../../lib/workoutSync'
@@ -178,6 +178,17 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
   const [wk, setWk] = useState<Map<string, SessionInfo>>(new Map())
   const [pending, setPending] = useState<SessionInfo[]>([])
   const [closing, setClosing] = useState<string | null>(null)
+  const [reopening, setReopening] = useState(false)
+  // Reabrir una sesión terminada sin querer: vuelve a «a medias» y se entra a continuarla.
+  const reopen = async (d: FullDay, sessionId: string) => {
+    if (!window.confirm(`¿Reabrir «${d.name}»? Volverá a quedar a medias con todo lo que apuntaste, para que la sigas o la corrijas. Tu entrenador la verá como terminada cuando la vuelvas a cerrar.`)) return
+    setReopening(true); setErr(null)
+    try {
+      await reopenWorkout(sessionId)
+      await loadWeek()
+      await begin(d, { resumeId: sessionId })
+    } catch (e) { setErr(e instanceof Error ? e.message : 'No se pudo reabrir la sesión.') } finally { setReopening(false) }
+  }
   const [justDone, setJustDone] = useState(false) // acaba de terminar: muestra la enhorabuena
   const introTimer = useRef<number | null>(null) // paso de la intro al entreno: se cancela al saltarla
   const clearIntro = () => { if (introTimer.current) { clearTimeout(introTimer.current); introTimer.current = null } }
@@ -360,7 +371,13 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
 
   if (view === 'done' && day && workout) {
     const weekN = routine.starts_on ? Math.floor((Date.parse(todayStr()) - Date.parse(isoAddDays(routine.starts_on, -weekdayOfISO(routine.starts_on)))) / (7 * 86400000)) + 1 : null
-    return <DoneScreen clientId={clientId} day={day} workout={workout} celebrate={justDone} weekN={weekN && weekN > 0 && (!routine.weeks || weekN <= routine.weeks) ? weekN : null} onClose={() => { setJustDone(false); setView('home'); setWorkout(null); setDay(null); setBi(0); load() }} />
+    return <DoneScreen clientId={clientId} day={day} workout={workout} celebrate={justDone} weekN={weekN && weekN > 0 && (!routine.weeks || weekN <= routine.weeks) ? weekN : null} onClose={() => { setJustDone(false); setView('home'); setWorkout(null); setDay(null); setBi(0); load() }} onReopen={async () => {
+      if (!window.confirm(`¿Volver a «${day.name}»? La sesión quedará a medias con todo lo que apuntaste, para que la sigas.`)) return
+      try {
+        await reopenWorkout(workout.id)
+        setJustDone(false); setWorkout({ ...workout, finished_at: null }); setView('live'); loadWeek(); scrollAppToTop()
+      } catch (e) { setErr(e instanceof Error ? e.message : 'No se pudo reabrir la sesión.'); setView('home') }
+    }} />
   }
 
   // ---------------- HOME ----------------
@@ -501,16 +518,22 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
               </button>
             )
             if (cs?.finished_at && cs.log_date === today) return (
-              <div style={{ marginTop: 14, background: 'rgba(74,222,128,0.12)', border: `1px solid ${colors.green}`, borderRadius: 14, padding: 14, color: colors.green, fontSize: 14, fontWeight: 800, textAlign: 'center' }}>
-                ✓ Entreno de hoy completado
-                <div style={{ fontSize: 11.5, fontWeight: 600, color: mut(0.6), marginTop: 4 }}>Ya está entregado a tu entrenador. ¡Buen trabajo!</div>
-              </div>
+              <>
+                <div style={{ marginTop: 14, background: 'rgba(74,222,128,0.12)', border: `1px solid ${colors.green}`, borderRadius: 14, padding: 14, color: colors.green, fontSize: 14, fontWeight: 800, textAlign: 'center' }}>
+                  ✓ Entreno de hoy completado
+                  <div style={{ fontSize: 11.5, fontWeight: 600, color: mut(0.6), marginTop: 4 }}>Ya está entregado a tu entrenador. ¡Buen trabajo!</div>
+                </div>
+                <button onClick={() => reopen(nextDay, cs.id)} disabled={reopening} style={{ display: 'block', margin: '10px auto 0', background: 'none', border: 'none', color: mut(0.55), fontFamily: 'inherit', fontSize: 12, fontWeight: 600, textDecoration: 'underline', cursor: 'pointer', opacity: reopening ? 0.5 : 1 }}>{reopening ? 'Reabriendo…' : '¿La terminaste sin querer? Reabrir sesión'}</button>
+              </>
             )
             if (cs?.finished_at) return (
-              <div style={{ marginTop: 14, background: 'rgba(74,222,128,0.12)', border: `1px solid ${colors.green}`, borderRadius: 14, padding: 14, color: colors.green, fontSize: 14, fontWeight: 800, textAlign: 'center' }}>
-                ✓ Completado el {fullDate(cs.log_date)}
-                <div style={{ fontSize: 11.5, fontWeight: 600, color: mut(0.6), marginTop: 4 }}>{cs.nsets} series registradas y entregadas a tu entrenador.</div>
-              </div>
+              <>
+                <div style={{ marginTop: 14, background: 'rgba(74,222,128,0.12)', border: `1px solid ${colors.green}`, borderRadius: 14, padding: 14, color: colors.green, fontSize: 14, fontWeight: 800, textAlign: 'center' }}>
+                  ✓ Completado el {fullDate(cs.log_date)}
+                  <div style={{ fontSize: 11.5, fontWeight: 600, color: mut(0.6), marginTop: 4 }}>{cs.nsets} series registradas y entregadas a tu entrenador.</div>
+                </div>
+                <button onClick={() => reopen(nextDay, cs.id)} disabled={reopening} style={{ display: 'block', margin: '10px auto 0', background: 'none', border: 'none', color: mut(0.55), fontFamily: 'inherit', fontSize: 12, fontWeight: 600, textDecoration: 'underline', cursor: 'pointer', opacity: reopening ? 0.5 : 1 }}>{reopening ? 'Reabriendo…' : '¿La terminaste sin querer? Reabrir sesión'}</button>
+              </>
             )
             if (nextDay.items.length === 0) return <div style={{ marginTop: 14, background: colors.surface2, borderRadius: 14, padding: 14, color: mut(0.55), fontSize: 13, fontWeight: 600, textAlign: 'center' }}>Este día todavía no tiene ejercicios.</div>
             if (cs) return (
@@ -1177,7 +1200,7 @@ function ProgressRing({ pct, done, total, name }: { pct: number; done: number; t
 // ============================================================
 //  DONE
 // ============================================================
-function DoneScreen({ clientId, day, workout, celebrate, weekN, onClose }: { clientId: string; day: FullDay; workout: WorkoutLog; celebrate: boolean; weekN: number | null; onClose: () => void }) {
+function DoneScreen({ clientId, day, workout, celebrate, weekN, onClose, onReopen }: { clientId: string; day: FullDay; workout: WorkoutLog; celebrate: boolean; weekN: number | null; onClose: () => void; onReopen: () => void }) {
   const [logs, setLogs] = useState<SetLog[]>([])
   const [prs, setPrs] = useState<{ name: string; val: string; delta: string }[]>([])
   const [rpe, setRpe] = useState<number | null>(null)
@@ -1291,6 +1314,7 @@ function DoneScreen({ clientId, day, workout, celebrate, weekN, onClose }: { cli
       <button onClick={save} disabled={busy || saved} className="tap" style={{ width: '100%', marginTop: 14, background: saved ? colors.green : colors.accent, color: saved ? '#062' : '#fff', border: 'none', borderRadius: 14, padding: 15, fontFamily: 'inherit', fontSize: 14, fontWeight: 700, cursor: 'pointer', opacity: busy ? 0.6 : 1 }}>
         {saved ? '✓ Guardado' : note.trim() || rpe != null ? 'Guardar nota y cerrar' : 'Cerrar'}
       </button>
+      <button onClick={onReopen} disabled={busy} style={{ display: 'block', margin: '12px auto 0', background: 'none', border: 'none', color: mut(0.5), fontFamily: 'inherit', fontSize: 12, fontWeight: 600, textDecoration: 'underline', cursor: 'pointer' }}>¿La terminaste sin querer? Volver al entreno</button>
     </div>
   )
 }
