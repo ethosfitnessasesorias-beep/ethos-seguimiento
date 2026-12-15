@@ -177,6 +177,7 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
   // y las que se quedaron a medias en las últimas semanas: nada apuntado se pierde.
   const [wk, setWk] = useState<Map<string, SessionInfo>>(new Map())
   const [pending, setPending] = useState<SessionInfo[]>([])
+  const [closing, setClosing] = useState<string | null>(null)
   const [justDone, setJustDone] = useState(false) // acaba de terminar: muestra la enhorabuena
   const introTimer = useRef<number | null>(null) // paso de la intro al entreno: se cancela al saltarla
   const clearIntro = () => { if (introTimer.current) { clearTimeout(introTimer.current); introTimer.current = null } }
@@ -197,10 +198,9 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
     }
     const m = new Map<string, SessionInfo>()
     const pend: SessionInfo[] = []
-    for (const [k, w] of last) {
-      if (k.startsWith(`${mon}|`)) m.set(w.day_id as string, w)
-      if (!w.finished_at && w.log_date >= isoAddDays(t, -28)) pend.push(w)
-    }
+    for (const [k, w] of last) if (k.startsWith(`${mon}|`)) m.set(w.day_id as string, w)
+    // A medias: TODAS las que tengan algo apuntado, aunque después se hiciera otra de ese día.
+    for (const w of ws) if (w.day_id && !w.finished_at && w.nsets > 0 && w.log_date >= isoAddDays(t, -28)) pend.push(w)
     wkFor.current = `${clientId}|${mon}`
     setWk(m)
     setPending(pend.sort((a, b) => (a.log_date < b.log_date ? 1 : -1)))
@@ -417,18 +417,24 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
       />
 
       {/* Sesiones que se quedaron a medias otro día (y no son la que se ve abajo) */}
-      {pending.filter((w) => !(w.day_id === nextDay?.id && wk.get(w.day_id as string)?.id === w.id)).slice(0, 2).map((w) => {
+      {pending.filter((w) => !(w.day_id === nextDay?.id && wk.get(w.day_id as string)?.id === w.id)).slice(0, 3).map((w) => {
         const d = routine.days.find((x) => x.id === w.day_id)
         if (!d) return null
+        const mini: React.CSSProperties = { flex: 1, borderRadius: 10, padding: '9px 6px', fontFamily: 'inherit', fontSize: 12, fontWeight: 800, cursor: 'pointer' }
         return (
-          <button key={w.id} onClick={() => begin(d, { resumeId: w.id })} className="tap" style={{ width: '100%', marginTop: 10, display: 'flex', alignItems: 'center', gap: 11, background: 'rgba(245,166,35,0.1)', border: `1px solid ${colors.amber}`, borderRadius: 14, padding: '11px 13px', color: colors.text, fontFamily: 'inherit', cursor: 'pointer', textAlign: 'left' }}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 10.5, letterSpacing: 1.2, fontWeight: 700, color: colors.amber }}>ENTRENO A MEDIAS</div>
-              <div style={{ fontSize: 13, fontWeight: 700, marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{d.name}</div>
-              <div style={{ fontSize: 11, color: mut(0.55), marginTop: 1 }}>{w.log_date === today ? 'Hoy' : fullDate(w.log_date)} · {w.nsets} {w.nsets === 1 ? 'serie apuntada' : 'series apuntadas'}</div>
+          <div key={w.id} style={{ marginTop: 10, background: 'rgba(245,166,35,0.1)', border: `1px solid ${colors.amber}`, borderRadius: 14, padding: '11px 13px' }}>
+            <div style={{ fontSize: 10.5, letterSpacing: 1.2, fontWeight: 700, color: colors.amber }}>ENTRENO A MEDIAS</div>
+            <div style={{ fontSize: 13, fontWeight: 700, marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{d.name}</div>
+            <div style={{ fontSize: 11, color: mut(0.55), marginTop: 1 }}>{w.log_date === today ? 'Hoy' : fullDate(w.log_date)} · {w.nsets} {w.nsets === 1 ? 'serie apuntada' : 'series apuntadas'} · guardado</div>
+            <div style={{ display: 'flex', gap: 8, marginTop: 9 }}>
+              <button onClick={() => begin(d, { resumeId: w.id })} className="tap" style={{ ...mini, background: colors.amber, color: '#1a1205', border: 'none' }}>Continuar</button>
+              <button disabled={closing === w.id} onClick={async () => {
+                if (!window.confirm(`¿Dar por terminado «${d.name}» del ${fullDate(w.log_date)} con las ${w.nsets} series que apuntaste? Se entregará así a tu entrenador.`)) return
+                setClosing(w.id)
+                try { await finishWorkout(w.id, null, null, null); await load() } catch (e) { setErr(e instanceof Error ? e.message : 'No se pudo guardar.') } finally { setClosing(null) }
+              }} className="tap" style={{ ...mini, background: 'transparent', color: mut(0.8), border: '1px solid rgba(255,255,255,0.18)', opacity: closing === w.id ? 0.5 : 1 }}>{closing === w.id ? 'Guardando…' : 'Guardar como está'}</button>
             </div>
-            <span style={{ fontSize: 12, fontWeight: 800, color: colors.amber, flex: 'none' }}>Continuar ›</span>
-          </button>
+          </div>
         )
       })}
 
