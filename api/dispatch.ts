@@ -175,25 +175,26 @@ export default async function handler(req: Req, res: Res) {
     return n
   }
 
+  // Avisos al cliente: SOLO notificación push (ya no se envían correos). El
+  // mensaje queda además en su bandeja dentro de la app. Si el cliente no tiene
+  // las notificaciones activadas no hay nada que reintentar: se da por hecho.
   const deliver = async (clientId: string, body: string): Promise<boolean> => {
-    const { email, name } = await clientInfo(clientId)
+    const { name } = await clientInfo(clientId)
     const text = personalize(body, name)
-    let ok = false
-    if (EMAIL_ENABLED && email) {
-      try {
-        await sendEmail(email, 'ETHOS GYM · Mensaje de tu entrenador', text)
-        emails++
-        ok = true
-      } catch (e) {
-        errors.push(`email ${clientId}: ${e instanceof Error ? e.message : e}`)
-      }
-    }
     try {
-      if ((await sendPush(clientId, 'ETHOS GYM', text)) > 0) ok = true
+      const n = await sendPush(clientId, 'ETHOS GYM', text)
+      return n > 0 || (subsCache.get(clientId)?.length ?? 0) === 0
     } catch (e) {
       errors.push(`push ${clientId}: ${e instanceof Error ? e.message : e}`)
+      return false
     }
-    return ok
+  }
+  // Avisos al entrenador: push; solo si no tiene ningún dispositivo con
+  // notificaciones activadas se le manda por correo, para que no se pierdan.
+  const notifyTrainer = async (trainerId: string, email: string | null, title: string, text: string): Promise<boolean> => {
+    if ((await sendPush(trainerId, title, text)) > 0) return true
+    if ((subsCache.get(trainerId)?.length ?? 0) === 0 && EMAIL_ENABLED && email) { await sendEmail(email, title, text); emails++; return true }
+    return false
   }
 
   // 1) Mensajes puntuales: vencidos y no enviados, respetando su hora.
@@ -316,11 +317,11 @@ export default async function handler(req: Req, res: Res) {
       if (!withinBudget()) break
       try {
         const t = byId.get(r.trainer_id as string)
-        if (!t?.email) continue
+        if (!t) continue
         const clientName = r.client_id && byId.get(r.client_id as string)?.full_name
           ? ` · ${byId.get(r.client_id as string)!.full_name}`
           : ''
-        await sendEmail(t.email, `ETHOS · Recordatorio de agenda${clientName}`, `Recordatorio para hoy${clientName}:\n\n${r.body}`)
+        if (!(await notifyTrainer(t.id, t.email, `ETHOS · Recordatorio de agenda${clientName}`, `Recordatorio para hoy${clientName}:\n\n${r.body}`))) continue
         await supabase.from('agenda_reminders').update({ notified_at: new Date().toISOString() }).eq('id', r.id)
         agenda++
       } catch (e) {
@@ -413,14 +414,13 @@ export default async function handler(req: Req, res: Res) {
             await greet(c.id, REVIEW_REMINDER, { review_asked: today })
           }
           // Analítica: email automático AL ENTRENADOR cada 6 meses de permanencia.
-          if (EMAIL_ENABLED && months > 0 && months % 6 === 0 && dayMatches && c.last_analitica !== today) {
-            const email = c.trainer_id ? trainerEmail.get(c.trainer_id) : null
-            if (email) {
-              await sendEmail(
-                email,
-                `ETHOS · Analítica de ${c.full_name || 'cliente'}`,
-                `A ${c.full_name || 'tu cliente'} le toca analítica: hoy cumple ${months} meses contigo.\n\n(Aviso automático cada 6 meses desde su fecha de inicio.)`,
-              )
+          if (months > 0 && months % 6 === 0 && dayMatches && c.last_analitica !== today) {
+            if (c.trainer_id && await notifyTrainer(
+              c.trainer_id,
+              trainerEmail.get(c.trainer_id) ?? null,
+              `ETHOS · Analítica de ${c.full_name || 'cliente'}`,
+              `A ${c.full_name || 'tu cliente'} le toca analítica: hoy cumple ${months} meses contigo.`,
+            )) {
               await supabase.from('profiles').update({ last_analitica: today }).eq('id', c.id)
               agenda++
             }

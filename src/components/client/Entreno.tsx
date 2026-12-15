@@ -244,18 +244,16 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
   // Modo inmersivo: en la sesión y pantallas asociadas se oculta la barra de la app.
   useEffect(() => { onImmersiveChange?.(view === 'live' || view === 'done' || view === 'history' || !!starting) }, [view, starting, onImmersiveChange])
 
-  // resumeId: continuar una sesión a medias (de hoy o de otro día). repeat: volver a
-  // hacer esta semana una sesión que ya se entregó otro día.
-  const begin = async (d: FullDay, opts?: { resumeId?: string; repeat?: boolean }) => {
+  // resumeId: continuar una sesión a medias (de hoy o de otro día).
+  const begin = async (d: FullDay, opts?: { resumeId?: string }) => {
     setErr(null)
     if (d.items.length === 0) { setErr('Ese día todavía no tiene ejercicios.'); return }
     // Al llegar desde «Hoy» la semana puede no estar cargada todavía: se espera a tenerla.
     const cur = (wkFor.current === `${clientId}|${isoAddDays(today, -todayWd + weekOffset * 7)}` ? wk : await loadWeek()).get(d.id)
     const resumeId = opts?.resumeId ?? (cur && !cur.finished_at ? cur.id : null)
     if (!resumeId && cur?.finished_at) {
-      // Una sesión ya entregada HOY no se repite hoy (se registraría en el mismo día).
-      if (cur.log_date === today) { setErr(`Ya has completado «${d.name}» hoy. Podrás volver a hacerla a partir de mañana, con tus marcas de hoy como referencia.`); return }
-      if (!opts?.repeat) { setSelDayId(d.id); scrollAppToTop(true); return }
+      // Una sesión ya entregada no se repite esa semana: se enseña como completada.
+      setSelDayId(d.id); scrollAppToTop(true); return
     }
     setStarting(d) // animación de arranque
     try {
@@ -416,6 +414,30 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
         onPickDay={(d) => { setSelDayId(d.id); scrollAppToTop(true) }}
       />
 
+      {/* Progreso de la semana que se está viendo: entrenos terminados de los que tocan */}
+      {(() => {
+        const plan = routine.days.filter((d) => d.items.length > 0)
+        if (!plan.length) return null
+        const hechos = plan.filter((d) => wk.get(d.id)?.finished_at).length
+        const medias = plan.filter((d) => { const c = wk.get(d.id); return c && !c.finished_at }).length
+        const pct = Math.round((hechos / plan.length) * 100)
+        const full = hechos === plan.length
+        return (
+          <div style={{ ...card, marginTop: 10, padding: '12px 14px' }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
+              <div style={{ fontSize: 10.5, letterSpacing: 1.4, fontWeight: 700, color: mut(0.45) }}>{weekOffset === 0 ? 'ENTRENOS DE ESTA SEMANA' : 'ENTRENOS DE ESA SEMANA'}</div>
+              <div style={{ fontSize: 13, fontWeight: 800, color: full ? colors.green : colors.text }}>{hechos} de {plan.length}{full ? ' ✓' : ''}</div>
+            </div>
+            <div role="progressbar" aria-valuemin={0} aria-valuemax={plan.length} aria-valuenow={hechos} style={{ height: 8, borderRadius: 999, background: colors.surface2, marginTop: 9, overflow: 'hidden' }}>
+              <div style={{ width: `${pct}%`, height: '100%', borderRadius: 999, background: full ? colors.green : colors.accent, transition: 'width .5s ease' }} />
+            </div>
+            <div style={{ fontSize: 11, color: mut(0.5), marginTop: 7 }}>
+              {full ? 'Semana completa. Buen trabajo.' : `${pct} % cumplido${medias ? ` · ${medias} a medias` : ''}`}{weekN && routine.weeks ? ` · Semana ${weekN} de ${routine.weeks} del plan` : ''}
+            </div>
+          </div>
+        )
+      })()}
+
       {/* Sesiones que se quedaron a medias otro día (y no son la que se ve abajo) */}
       {pending.filter((w) => !(w.day_id === nextDay?.id && wk.get(w.day_id as string)?.id === w.id)).slice(0, 3).map((w) => {
         const d = routine.days.find((x) => x.id === w.day_id)
@@ -470,9 +492,9 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
           )}
           {(() => {
             const cs = wk.get(nextDay.id)
-            const startBtn = (text: string, onClick: () => void, ghost?: boolean) => (
-              <button onClick={onClick} className="tap" style={{ width: '100%', marginTop: ghost ? 9 : 14, background: ghost ? 'transparent' : colors.accent, color: ghost ? mut(0.75) : '#fff', border: ghost ? '1px solid rgba(255,255,255,0.14)' : 'none', borderRadius: 14, padding: ghost ? 11 : 15, fontFamily: 'inherit', fontSize: ghost ? 12.5 : 14.5, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 9, boxShadow: ghost ? 'none' : '0 10px 26px rgba(219,24,9,0.35)' }}>
-                {!ghost && <svg width="15" height="15" viewBox="0 0 24 24" fill="#fff"><path d="M7 4.5v15l13-7.5z" /></svg>}
+            const startBtn = (text: string, onClick: () => void) => (
+              <button onClick={onClick} className="tap" style={{ width: '100%', marginTop: 14, background: colors.accent, color: '#fff', border: 'none', borderRadius: 14, padding: 15, fontFamily: 'inherit', fontSize: 14.5, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 9, boxShadow: '0 10px 26px rgba(219,24,9,0.35)' }}>
+                {<svg width="15" height="15" viewBox="0 0 24 24" fill="#fff"><path d="M7 4.5v15l13-7.5z" /></svg>}
                 {text}
               </button>
             )
@@ -483,13 +505,10 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
               </div>
             )
             if (cs?.finished_at) return (
-              <>
-                <div style={{ marginTop: 14, background: 'rgba(74,222,128,0.12)', border: `1px solid ${colors.green}`, borderRadius: 14, padding: 14, color: colors.green, fontSize: 14, fontWeight: 800, textAlign: 'center' }}>
-                  ✓ Completado el {fullDate(cs.log_date)}
-                  <div style={{ fontSize: 11.5, fontWeight: 600, color: mut(0.6), marginTop: 4 }}>{cs.nsets} series registradas y entregadas a tu entrenador.</div>
-                </div>
-                {startBtn('Repetir esta sesión hoy', () => begin(nextDay, { repeat: true }), true)}
-              </>
+              <div style={{ marginTop: 14, background: 'rgba(74,222,128,0.12)', border: `1px solid ${colors.green}`, borderRadius: 14, padding: 14, color: colors.green, fontSize: 14, fontWeight: 800, textAlign: 'center' }}>
+                ✓ Completado el {fullDate(cs.log_date)}
+                <div style={{ fontSize: 11.5, fontWeight: 600, color: mut(0.6), marginTop: 4 }}>{cs.nsets} series registradas y entregadas a tu entrenador.</div>
+              </div>
             )
             if (nextDay.items.length === 0) return <div style={{ marginTop: 14, background: colors.surface2, borderRadius: 14, padding: 14, color: mut(0.55), fontSize: 13, fontWeight: 600, textAlign: 'center' }}>Este día todavía no tiene ejercicios.</div>
             if (cs) return (
