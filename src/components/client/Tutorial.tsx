@@ -41,7 +41,7 @@ function steps(name: string): Step[] {
     { target: 'tab-entreno', title: 'Entreno', text: 'Tu rutina, serie a serie. Apunta kg, reps y RIR: yo lo comparo con la última vez.', expresion: 'motivado', pose: 'flexion' },
     { target: 'tab-seguimiento', title: 'Seguimiento', text: 'Peso, perímetros, fotos y pasos. Sin datos no hay progreso.', expresion: 'guino', pose: 'reposo' },
     { target: 'tab-agenda', title: 'Agenda', text: 'Lo que toca cada día. Márcalo como hecho: tu entrenador lo ve todo.', expresion: 'serio', pose: 'reposo' },
-    { target: 'tab-academia', title: 'Academia', text: 'Vídeos cortos de técnica y nutrición. Aprender también es entrenar.', expresion: 'guino', pose: 'reposo' },
+    { target: 'tab-academia', title: 'Academia', text: 'Vídeos para entender el porqué: entrenamiento, nutrición, mindset y consejos. Aprender también es entrenar.', expresion: 'guino', pose: 'reposo' },
     { target: 'tab-material', title: 'Material', text: 'Tus documentos, planes y formularios, como el reporte semanal.', expresion: 'feliz', pose: 'reposo' },
     { target: 'notif', title: 'Avisos', text: 'Aquí te llegan los mensajes y recordatorios de tu entrenador.', expresion: 'sorprendido', pose: 'reposo' },
     { target: 'chat', title: 'Chat', text: '¿Dudas? Escribe a tu entrenador por WhatsApp desde aquí.', expresion: 'guino', pose: 'reposo' },
