@@ -52,7 +52,7 @@ export default function Settings({ profile, onClose, onSignOut }: Props) {
         <AccountSection profile={profile} onSaved={refreshProfile} />
         {exp && <MyProfileSection profile={profile} onSaved={refreshProfile} />}
         {isClient && !exp && <MyDataSection profile={profile} onSaved={refreshProfile} />}
-        <NotificationsSection clientId={profile.id} />
+        {isClient && <NotificationsSection clientId={profile.id} />}
         <PasswordSection />
         {exp && (
           <Section title="AYUDA">

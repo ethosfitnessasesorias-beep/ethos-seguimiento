@@ -752,7 +752,7 @@ function ProgramModal({ clientId, onClose, onDone, initial }: { clientId: string
   )
 }
 
-// ---------- Notas privadas de agenda (recordatorios por notificación) ----------
+// ---------- Notas privadas de agenda (recordatorios por email) ----------
 function RemindersSection({ clientId }: { clientId: string }) {
   const [items, setItems] = useState<AgendaReminder[]>([])
   const [open, setOpen] = useState(false)
@@ -791,7 +791,7 @@ function RemindersSection({ clientId }: { clientId: string }) {
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
         <div>
           <div style={{ fontSize: 15, fontWeight: 700 }}>🔒 Notas privadas de agenda</div>
-          <div style={{ fontSize: 12, color: mut(0.5), marginTop: 2 }}>Solo tú las ves. Te avisamos con una notificación el día señalado (actívalas en Ajustes). (Ej: hacer nueva planificación, pedir fotos…)</div>
+          <div style={{ fontSize: 12, color: mut(0.5), marginTop: 2 }}>Solo tú las ves. Te avisamos por email el día señalado. (Ej: hacer nueva planificación, pedir fotos…)</div>
         </div>
         <button onClick={() => setOpen((o) => !o)} style={{ background: colors.surface2, color: colors.text, border: '1px solid rgba(255,255,255,0.12)', borderRadius: 11, padding: '10px 16px', fontFamily: 'inherit', fontSize: 13, fontWeight: 600, cursor: 'pointer' }}>
           {open ? 'Cancelar' : '+ Nueva nota'}
