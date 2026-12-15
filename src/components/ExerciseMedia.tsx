@@ -37,7 +37,7 @@ export default function ExerciseMedia({ exercise, height = 190, radius = 16, onO
     return () => io.disconnect()
   }, [visible])
 
-  const box: React.CSSProperties = { position: 'relative', height, borderRadius: radius, overflow: 'hidden', background: colors.surface2, border: '1px solid rgba(255,255,255,0.06)' }
+  const box: React.CSSProperties = { position: 'relative', height, borderRadius: radius, overflow: 'hidden', background: colors.surface2, border: '1px solid rgba(var(--line-rgb),0.06)' }
 
   if (!url || failed) {
     return (
@@ -68,7 +68,7 @@ export default function ExerciseMedia({ exercise, height = 190, radius = 16, onO
         />
       )}
       {videoId && loaded && (
-        <span style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%,-50%)', width: 50, height: 50, borderRadius: '50%', background: 'rgba(219,24,9,0.92)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 8px 24px rgba(0,0,0,0.5)' }}>
+        <span style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%,-50%)', width: 50, height: 50, borderRadius: '50%', background: 'rgba(var(--accent-rgb),0.92)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 8px 24px rgba(0,0,0,0.5)' }}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="#fff"><path d="M7 4.5v15l13-7.5z" /></svg>
         </span>
       )}

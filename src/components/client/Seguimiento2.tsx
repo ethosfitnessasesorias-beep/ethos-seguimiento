@@ -21,7 +21,7 @@ import { EditPerimModal, EditStepModal, EditWeightModal, PerimModal, StepModal, 
 
 type Metric = 'peso' | 'pasos' | 'perimetros' | 'composicion' | 'fotos'
 const COLORS: Record<Metric, string> = { peso: '#FF3B30', pasos: '#38BDF8', perimetros: '#F5A623', composicion: '#A78BFA', fotos: '#4ADE80' }
-const card: React.CSSProperties = { background: colors.surface1, border: '1px solid rgba(255,255,255,0.06)', borderRadius: 16 }
+const card: React.CSSProperties = { background: colors.surface1, border: '1px solid rgba(var(--line-rgb),0.06)', borderRadius: 16 }
 const lbl: React.CSSProperties = { fontSize: 10.5, letterSpacing: 1.3, fontWeight: 700, color: mut(0.45) }
 const n1 = (v: number) => (Math.round(v * 10) / 10).toString().replace('.', ',')
 const toneColor = (t: ZeusMsg['tone']) => (t === 'good' ? colors.green : t === 'bad' ? '#f5a99f' : mut(0.55))
@@ -117,7 +117,7 @@ export default function Seguimiento2({ profile, initialAction, onConsumed }: { p
     <ModalStyle.Provider value="center">
       <div>
         {/* Zeus */}
-        <div className="pn-in" style={{ ...card, display: 'flex', alignItems: 'flex-end', gap: 4, padding: '12px 12px 0 4px', overflow: 'hidden', border: '1px solid rgba(225,6,0,0.4)', background: 'radial-gradient(circle at 15% 80%, rgba(225,6,0,0.16), transparent 55%), #111' }}>
+        <div className="pn-in t-zeus" style={{ ...card, position: 'relative', display: 'flex', alignItems: 'flex-end', gap: 4, padding: '12px 12px 0 4px', overflow: 'hidden', border: '1px solid rgba(225,6,0,0.4)', background: 'radial-gradient(circle at 15% 80%, rgba(225,6,0,0.16), transparent 55%), #111' }}>
           <div className="zeus-pop" style={{ flex: 'none', marginBottom: -10 }}><div className="zeus-float"><Zeus expresion={head.expresion} pose={head.pose} rango={rangoLocal(clientId)} size={108} /></div></div>
           <div style={{ flex: 1, minWidth: 0, paddingBottom: 14 }}>
             <div style={{ ...lbl, fontSize: 10, margin: '0 0 6px 4px', color: '#FF5A4E' }}>ZEUS TE DICE</div>
@@ -139,9 +139,9 @@ export default function Seguimiento2({ profile, initialAction, onConsumed }: { p
                 <div style={{ marginTop: 8 }}><Spark values={t.spark} color={COLORS[t.k]} /></div>
               </button>
               {t.add ? (
-                <button onClick={t.add} style={{ background: 'rgba(255,255,255,0.03)', border: 'none', borderTop: '1px solid rgba(255,255,255,0.06)', color: COLORS[t.k], fontFamily: 'inherit', fontSize: 12, fontWeight: 700, padding: '9px 0', cursor: 'pointer' }}>+ {t.addLabel}</button>
+                <button onClick={t.add} style={{ background: 'rgba(var(--line-rgb),0.03)', border: 'none', borderTop: '1px solid rgba(var(--line-rgb),0.06)', color: COLORS[t.k], fontFamily: 'inherit', fontSize: 12, fontWeight: 700, padding: '9px 0', cursor: 'pointer' }}>+ {t.addLabel}</button>
               ) : (
-                <button onClick={() => setOpen(t.k)} style={{ background: 'rgba(255,255,255,0.03)', border: 'none', borderTop: '1px solid rgba(255,255,255,0.06)', color: mut(0.55), fontFamily: 'inherit', fontSize: 12, fontWeight: 700, padding: '9px 0', cursor: 'pointer' }}>Ver análisis</button>
+                <button onClick={() => setOpen(t.k)} style={{ background: 'rgba(var(--line-rgb),0.03)', border: 'none', borderTop: '1px solid rgba(var(--line-rgb),0.06)', color: mut(0.55), fontFamily: 'inherit', fontSize: 12, fontWeight: 700, padding: '9px 0', cursor: 'pointer' }}>Ver análisis</button>
               )}
             </div>
           ))}
@@ -215,7 +215,7 @@ function Detalle({ metric, msg: baseMsg, onClose, weights, steps, perims, comp, 
     <div className="om-scroll" style={{ position: 'fixed', inset: 0, zIndex: 150, background: 'rgba(0,0,0,0.5)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)', overflowY: 'auto', display: 'flex', justifyContent: 'center', animation: 'lu-bg .2s ease-out both' }}>
       <div style={{ width: '100%', maxWidth: 480, minHeight: '100%', background: colors.bg, padding: '0 18px 40px', animation: 'sheet-up .25s ease-out' }}>
         <div style={{ position: 'sticky', top: 0, zIndex: 2, background: colors.bg, display: 'flex', alignItems: 'center', gap: 12, padding: 'calc(14px + env(safe-area-inset-top)) 0 12px' }}>
-          <button onClick={onClose} aria-label="Volver" style={{ background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', borderRadius: 999, width: 34, height: 34, color: mut(0.8), cursor: 'pointer', fontSize: 17 }}>‹</button>
+          <button onClick={onClose} aria-label="Volver" style={{ background: colors.surface2, border: '1px solid rgba(var(--line-rgb),0.1)', borderRadius: 999, width: 34, height: 34, color: mut(0.8), cursor: 'pointer', fontSize: 17 }}>‹</button>
           <div style={{ flex: 1 }}>
             <div style={{ ...lbl, color }}>ANÁLISIS</div>
             <div style={{ fontSize: 18, fontWeight: 800 }}>{title}</div>
@@ -260,7 +260,7 @@ function Detalle({ metric, msg: baseMsg, onClose, weights, steps, perims, comp, 
             </div>
             <div className="pn-in" style={{ animationDelay: '160ms', ...card, padding: '4px 14px', marginTop: 10 }}>
               {perimeterRows(perims).map((r) => (
-                <div key={r.key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', padding: '10px 0', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+                <div key={r.key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', padding: '10px 0', borderBottom: '1px solid rgba(var(--line-rgb),0.05)' }}>
                   <span style={{ fontSize: 13, color: mut(0.8) }}>{r.name}</span>
                   <span style={{ fontSize: 14.5, fontWeight: 700 }}>{r.v}<span style={{ fontSize: 10, color: mut(0.4) }}> cm</span> <span style={{ fontSize: 11, fontWeight: 700, color: r.dColor, marginLeft: 6 }}>{r.delta ?? ''}</span></span>
                 </div>
@@ -331,10 +331,10 @@ function History({ rows }: { rows: { id: string; date: string; value: string; on
       <div style={{ ...lbl, margin: '0 2px 8px' }}>REGISTROS</div>
       <div style={{ ...card, padding: '2px 14px' }}>
         {shown.map((r) => (
-          <div key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 0', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+          <div key={r.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 0', borderBottom: '1px solid rgba(var(--line-rgb),0.05)' }}>
             <span style={{ fontSize: 12, color: mut(0.5), width: 92, flex: 'none' }}>{fullDate(r.date)}</span>
             <span style={{ flex: 1, fontSize: 13.5, fontWeight: 700, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.value}</span>
-            {r.onEdit && <button onClick={r.onEdit} aria-label="Editar" style={{ background: colors.surface2, border: '1px solid rgba(255,255,255,0.08)', borderRadius: 8, color: mut(0.7), cursor: 'pointer', padding: '4px 9px', fontSize: 12 }}>✎</button>}
+            {r.onEdit && <button onClick={r.onEdit} aria-label="Editar" style={{ background: colors.surface2, border: '1px solid rgba(var(--line-rgb),0.08)', borderRadius: 8, color: mut(0.7), cursor: 'pointer', padding: '4px 9px', fontSize: 12 }}>✎</button>}
             <button onClick={r.onDel} aria-label="Eliminar" style={{ background: 'none', border: 'none', color: mut(0.4), cursor: 'pointer', padding: '4px 6px', fontSize: 13 }}>✕</button>
           </div>
         ))}

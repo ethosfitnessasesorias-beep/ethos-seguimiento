@@ -58,7 +58,7 @@ export default function ContratoGate({ profile, onSigned }: { profile: Profile; 
     <div style={{ minHeight: '100dvh', background: colors.bg, display: 'flex', justifyContent: 'center' }}>
       <div style={{ width: '100%', maxWidth: 640, display: 'flex', flexDirection: 'column', height: '100dvh' }}>
         {/* cabecera */}
-        <div style={{ flex: 'none', padding: 'max(18px, env(safe-area-inset-top)) 20px 14px', borderBottom: '1px solid rgba(255,255,255,0.07)' }}>
+        <div style={{ flex: 'none', padding: 'max(18px, env(safe-area-inset-top)) 20px 14px', borderBottom: '1px solid rgba(var(--line-rgb),0.07)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
             <img src="/assets/ethos-logo.png" alt="" style={{ height: 30 }} />
             <div style={{ fontSize: 10, letterSpacing: 2.5, color: mut(0.45), fontWeight: 600 }}>ETHOS GYM</div>
@@ -84,7 +84,7 @@ export default function ContratoGate({ profile, onSigned }: { profile: Profile; 
         </div>
 
         {/* firma */}
-        <div style={{ flex: 'none', borderTop: '1px solid rgba(255,255,255,0.09)', background: colors.surface1, padding: '16px 20px calc(16px + env(safe-area-inset-bottom))' }}>
+        <div style={{ flex: 'none', borderTop: '1px solid rgba(var(--line-rgb),0.09)', background: colors.surface1, padding: '16px 20px calc(16px + env(safe-area-inset-bottom))' }}>
           {!readBottom && (
             <div style={{ fontSize: 11.5, color: colors.amber, marginBottom: 12, textAlign: 'center' }}>
               ▲ Desplázate y lee el contrato hasta el final para poder firmar.
@@ -120,7 +120,7 @@ function SignField({ label, value, onChange, placeholder }: { label: string; val
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        style={{ width: '100%', background: colors.surface2, border: '1px solid rgba(255,255,255,0.12)', borderRadius: 10, padding: '11px 12px', color: colors.text, fontFamily: 'inherit', fontSize: 14, outline: 'none' }}
+        style={{ width: '100%', background: colors.surface2, border: '1px solid rgba(var(--line-rgb),0.12)', borderRadius: 10, padding: '11px 12px', color: colors.text, fontFamily: 'inherit', fontSize: 14, outline: 'none' }}
       />
     </label>
   )

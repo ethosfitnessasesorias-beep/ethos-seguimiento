@@ -70,6 +70,33 @@ export async function syncSkin(uid: string) {
   } catch { /* nada */ }
 }
 
+// ---------- Interfaz elegida ----------
+// Igual que el Zeus: por defecto la del rango alcanzado (la app evoluciona sola),
+// y el cliente puede quedarse con la de cualquier rango que ya tenga.
+const UI = (uid: string) => `ethos.ui.skin.${uid}`
+export function getUi(uid: string): ZeusRango | null {
+  try { const v = localStorage.getItem(UI(uid)); return (RANGOS.find((r) => r.id === v)?.id ?? null) } catch { return null }
+}
+export async function setUi(uid: string, r: ZeusRango | null) {
+  try { if (r) localStorage.setItem(UI(uid), r); else localStorage.removeItem(UI(uid)) } catch { /* nada */ }
+  window.dispatchEvent(new Event('ethos:zeus'))
+  await setPrefs(uid, { ui_skin: r })
+}
+export async function syncUi(uid: string) {
+  if (getUi(uid)) return
+  try {
+    const r = (await getPrefs(uid))?.ui_skin
+    if (r && RANGOS.some((x) => x.id === r)) { localStorage.setItem(UI(uid), r); window.dispatchEvent(new Event('ethos:zeus')) }
+  } catch { /* nada */ }
+}
+/** La interfaz que se muestra: la elegida (si ya está desbloqueada) o la del rango alcanzado. */
+export function uiLocal(uid: string): ZeusRango {
+  const max = rangoAlcanzado(uid)
+  const ui = getUi(uid)
+  const idx = (r: string) => RANGOS.findIndex((x) => x.id === r)
+  return ui && idx(ui) <= idx(max) ? ui : max
+}
+
 /** Rango alcanzado guardado en este dispositivo. */
 export function rangoAlcanzado(uid: string): ZeusRango {
   if (demoOn(uid)) return RANGOS[RANGOS.length - 1].id

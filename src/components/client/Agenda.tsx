@@ -133,7 +133,7 @@ export default function Agenda({ clientId, onOpenForm, onOpenMetric, onOpenWhats
       </div>
 
       {/* grid */}
-      <div style={{ background: colors.surface1, border: '1px solid rgba(255,255,255,0.06)', borderRadius: 18, padding: 13 }}>
+      <div style={{ background: colors.surface1, border: '1px solid rgba(var(--line-rgb),0.06)', borderRadius: 18, padding: 13 }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', marginBottom: 6 }}>
           {weekdays.map((w, i) => (
             <div key={i} style={{ textAlign: 'center', fontSize: 10, fontWeight: 600, color: mut(0.35) }}>{w}</div>
@@ -146,8 +146,8 @@ export default function Agenda({ clientId, onOpenForm, onOpenMetric, onOpenWhats
               onClick={() => c.inM && setSelDay(c.day)}
               style={{
                 aspectRatio: '1 / 1.15',
-                background: c.sel ? 'rgba(219,24,9,0.16)' : 'transparent',
-                border: c.sel ? `1px solid ${colors.accent}` : c.isToday ? '1px solid rgba(255,255,255,0.14)' : '1px solid transparent',
+                background: c.sel ? 'rgba(var(--accent-rgb),0.16)' : 'transparent',
+                border: c.sel ? `1px solid ${colors.accent}` : c.isToday ? '1px solid rgba(var(--line-rgb),0.14)' : '1px solid transparent',
                 borderRadius: 9,
                 cursor: c.inM ? 'pointer' : 'default',
                 padding: '4px 0 0',
@@ -189,13 +189,13 @@ export default function Agenda({ clientId, onOpenForm, onOpenMetric, onOpenWhats
         {selEvents.map((e) => {
           const cfg = EVENT_TYPES[e.type as EventType]
           return (
-            <div key={e.id} style={{ background: colors.surface1, border: '1px solid rgba(255,255,255,0.06)', borderLeft: `3px solid ${cfg.color}`, borderRadius: 12, padding: '13px 15px' }}>
+            <div key={e.id} style={{ background: colors.surface1, border: '1px solid rgba(var(--line-rgb),0.06)', borderLeft: `3px solid ${cfg.color}`, borderRadius: 12, padding: '13px 15px' }}>
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
                 {/* checkbox hecho */}
                 <button
                   onClick={() => toggleDone(e)}
                   title={e.completed ? 'Hecho' : 'Marcar como hecho'}
-                  style={{ marginTop: 1, width: 22, height: 22, flex: 'none', borderRadius: 7, border: `1.5px solid ${e.completed ? colors.green : 'rgba(255,255,255,0.25)'}`, background: e.completed ? colors.green : 'transparent', color: '#062', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 800, padding: 0 }}
+                  style={{ marginTop: 1, width: 22, height: 22, flex: 'none', borderRadius: 7, border: `1.5px solid ${e.completed ? colors.green : 'rgba(var(--line-rgb),0.25)'}`, background: e.completed ? colors.green : 'transparent', color: '#062', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 800, padding: 0 }}
                 >
                   {e.completed ? '✓' : ''}
                 </button>
@@ -251,7 +251,7 @@ export default function Agenda({ clientId, onOpenForm, onOpenMetric, onOpenWhats
                 defaultValue={e.note ?? ''}
                 onBlur={(ev) => saveNote(e, ev.target.value)}
                 placeholder="Añadir una nota…"
-                style={{ width: '100%', marginTop: 10, background: '#0e0e0e', border: '1px solid rgba(255,255,255,0.08)', borderRadius: 8, padding: '8px 10px', color: colors.text, fontFamily: 'inherit', fontSize: 12, outline: 'none' }}
+                style={{ width: '100%', marginTop: 10, background: '#0e0e0e', border: '1px solid rgba(var(--line-rgb),0.08)', borderRadius: 8, padding: '8px 10px', color: colors.text, fontFamily: 'inherit', fontSize: 12, outline: 'none' }}
               />
             </div>
           )
@@ -299,14 +299,14 @@ function HabitModal({ clientId, date, onClose, onDone }: { clientId: string; dat
     }
   }
 
-  const fld: React.CSSProperties = { width: '100%', background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', borderRadius: 10, padding: '11px 12px', color: colors.text, fontFamily: 'inherit', fontSize: 14, outline: 'none' }
+  const fld: React.CSSProperties = { width: '100%', background: colors.surface2, border: '1px solid rgba(var(--line-rgb),0.1)', borderRadius: 10, padding: '11px 12px', color: colors.text, fontFamily: 'inherit', fontSize: 14, outline: 'none' }
   const lbl: React.CSSProperties = { fontSize: 11, color: mut(0.5), fontWeight: 600, display: 'block', marginBottom: 5 }
 
   return (
     <Modal title={`Nuevo hábito · desde ${date}`} onClose={onClose}>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
         {HABIT_SUGGESTIONS.map((s) => (
-          <button key={s} onClick={() => setTitle(s)} style={{ background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', borderRadius: 999, padding: '6px 11px', fontFamily: 'inherit', fontSize: 11.5, color: mut(0.7), cursor: 'pointer' }}>
+          <button key={s} onClick={() => setTitle(s)} style={{ background: colors.surface2, border: '1px solid rgba(var(--line-rgb),0.1)', borderRadius: 999, padding: '6px 11px', fontFamily: 'inherit', fontSize: 11.5, color: mut(0.7), cursor: 'pointer' }}>
             {s}
           </button>
         ))}
@@ -322,7 +322,7 @@ function HabitModal({ clientId, date, onClose, onDone }: { clientId: string; dat
       <div style={lbl}>REPETIR</div>
       <div style={{ display: 'flex', gap: 6, marginBottom: 4 }}>
         {([['once', 'Solo este día'], ['week', 'Una semana'], ['month', '4 semanas']] as [Repeat, string][]).map(([k, l]) => (
-          <button key={k} onClick={() => setRepeat(k)} style={{ flex: 1, background: repeat === k ? 'rgba(74,222,128,0.14)' : colors.surface2, color: repeat === k ? colors.green : mut(0.6), border: `1px solid ${repeat === k ? 'rgba(74,222,128,0.5)' : 'rgba(255,255,255,0.1)'}`, borderRadius: 10, padding: '10px 0', fontFamily: 'inherit', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
+          <button key={k} onClick={() => setRepeat(k)} style={{ flex: 1, background: repeat === k ? 'rgba(74,222,128,0.14)' : colors.surface2, color: repeat === k ? colors.green : mut(0.6), border: `1px solid ${repeat === k ? 'rgba(74,222,128,0.5)' : 'rgba(var(--line-rgb),0.1)'}`, borderRadius: 10, padding: '10px 0', fontFamily: 'inherit', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
             {l}
           </button>
         ))}
@@ -337,7 +337,7 @@ function HabitModal({ clientId, date, onClose, onDone }: { clientId: string; dat
 
 function NavBtn({ children, onClick }: { children: React.ReactNode; onClick: () => void }) {
   return (
-    <button onClick={onClick} style={{ width: 32, height: 32, borderRadius: 9, background: colors.surface2, border: '1px solid rgba(255,255,255,0.08)', color: colors.text, cursor: 'pointer', fontSize: 14 }}>
+    <button onClick={onClick} style={{ width: 32, height: 32, borderRadius: 9, background: colors.surface2, border: '1px solid rgba(var(--line-rgb),0.08)', color: colors.text, cursor: 'pointer', fontSize: 14 }}>
       {children}
     </button>
   )

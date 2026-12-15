@@ -13,6 +13,7 @@ export interface Prefs {
   tour_done?: boolean
   logros_seen?: { logros: string[]; rango: string }
   zeus_skin?: string | null
+  ui_skin?: string | null
 }
 
 const cache = new Map<string, Promise<Prefs | null>>()

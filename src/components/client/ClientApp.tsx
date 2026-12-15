@@ -9,6 +9,7 @@ import { Bell, User, Pulse, Calendar, FileIcon, Gear, Dumbbell, GraduationCap } 
 import Settings from '../Settings'
 import Perfil from './Perfil'
 import Panel from './Panel'
+import { useUiRango } from '../zeus/useZeusRango'
 import Tutorial, { TOUR_EVENT, tourSeen } from './Tutorial'
 import Seguimiento from './Seguimiento'
 import Material from './Material'
@@ -95,6 +96,13 @@ export default function ClientApp({ profile, onSignOut }: Props) {
     window.addEventListener(TOUR_EVENT, replay)
     return () => { alive = false; window.removeEventListener(TOUR_EVENT, replay) }
   }, [profile.id, showExp])
+  // La interfaz evoluciona con el rango (o la que el cliente haya elegido).
+  const ui = useUiRango(profile.id)
+  useEffect(() => {
+    if (!showExp) return
+    document.documentElement.setAttribute('data-rango', ui)
+    return () => document.documentElement.removeAttribute('data-rango')
+  }, [showExp, ui])
   const tabColor = (k: ClientTab) => (cTab === k ? colors.accent : mut(0.45))
   const tabs: { key: ClientTab; label: string; icon: React.ReactNode }[] = [
     { key: 'perfil', label: showExp ? 'Inicio' : 'Perfil', icon: showExp ? <HomeIcon /> : <User /> },
@@ -115,6 +123,7 @@ export default function ClientApp({ profile, onSignOut }: Props) {
       }}
     >
       <div
+        className="t-app"
         style={{
           width: '100%',
           maxWidth: 480,
@@ -122,14 +131,15 @@ export default function ClientApp({ profile, onSignOut }: Props) {
           background: colors.bg,
           display: 'flex',
           flexDirection: 'column',
-          borderLeft: '1px solid rgba(255,255,255,0.05)',
-          borderRight: '1px solid rgba(255,255,255,0.05)',
+          borderLeft: '1px solid rgba(var(--line-rgb),0.05)',
+          borderRight: '1px solid rgba(var(--line-rgb),0.05)',
           position: 'relative',
         }}
       >
         {/* header (se oculta durante el entreno para vista limpia) */}
         {!immersive && (
         <div
+          className="t-header"
           style={{
             flex: 'none',
             display: 'flex',
@@ -185,6 +195,7 @@ export default function ClientApp({ profile, onSignOut }: Props) {
         {/* bottom tab bar (se oculta durante el entreno para vista limpia) */}
         {!immersive && (
         <div
+          className="t-tabbar"
           style={{
             flex: 'none',
             display: 'grid',
@@ -192,13 +203,14 @@ export default function ClientApp({ profile, onSignOut }: Props) {
             padding: '10px 4px calc(14px + env(safe-area-inset-bottom))',
             background: 'rgba(13,13,13,0.92)',
             backdropFilter: 'blur(12px)',
-            borderTop: '1px solid rgba(255,255,255,0.07)',
+            borderTop: '1px solid rgba(var(--line-rgb),0.07)',
           }}
         >
           {tabs.map((t) => (
             <button
               key={t.key}
               data-tour={`tab-${t.key}`}
+              className={cTab === t.key ? 't-act' : undefined}
               onClick={() => { if (t.key !== 'entreno') setImmersive(false); setCTab(t.key) }}
               style={{ background: 'none', border: 'none', cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4, color: tabColor(t.key) }}
             >
@@ -255,7 +267,7 @@ function IconCircle({ children, onClick, title, tour }: { children: React.ReactN
         height: 38,
         borderRadius: '50%',
         background: colors.surface2,
-        border: '1px solid rgba(255,255,255,0.08)',
+        border: '1px solid rgba(var(--line-rgb),0.08)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',

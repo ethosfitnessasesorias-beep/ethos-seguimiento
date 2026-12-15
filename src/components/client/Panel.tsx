@@ -21,7 +21,7 @@ import Hoy from './Hoy'
 // Sustituye a la antigua pantalla "Perfil" para las cuentas con la función
 // "experiencia". Los datos personales completos pasan a Ajustes → Mi perfil.
 
-const card: React.CSSProperties = { background: colors.surface1, border: '1px solid rgba(255,255,255,0.06)', borderRadius: 16 }
+const card: React.CSSProperties = { background: colors.surface1, border: '1px solid rgba(var(--line-rgb),0.06)', borderRadius: 16 }
 const label: React.CSSProperties = { fontSize: 10.5, letterSpacing: 1.4, fontWeight: 700, color: mut(0.45) }
 const appear = (i: number): { className: string; style: React.CSSProperties } => ({ className: 'pn-in', style: { animationDelay: `${i * 70}ms` } })
 
@@ -239,12 +239,12 @@ export default function Panel({ profile: p, onOpenForm, onOpenMetric, onOpenWhat
     <div>
       {/* saludo */}
       <div {...appear(0)}>
-        <div style={{ fontSize: 24, fontWeight: 800, letterSpacing: -0.3 }}>Hola{name ? `, ${name}` : ''}</div>
+        <div className="t-h" style={{ fontSize: 24, fontWeight: 800, letterSpacing: -0.3 }}>Hola{name ? `, ${name}` : ''}</div>
         <div style={{ fontSize: 12.5, color: mut(0.5), marginTop: 2 }}>{dateCap}</div>
       </div>
 
       {/* Zeus: franja compacta */}
-      <div className={appear(1).className} style={{ ...appear(1).style, ...card, marginTop: 12, position: 'relative', overflow: 'hidden', border: '1px solid rgba(225,6,0,0.45)', display: 'flex', alignItems: 'flex-end', gap: 6, padding: '10px 12px 0 2px', background: 'radial-gradient(circle at 12% 90%, rgba(225,6,0,0.2), transparent 55%), #111' }}>
+      <div className={`${appear(1).className} t-zeus`} style={{ ...appear(1).style, ...card, marginTop: 12, position: 'relative', overflow: 'hidden', border: '1px solid rgba(225,6,0,0.45)', display: 'flex', alignItems: 'flex-end', gap: 6, padding: '10px 12px 0 2px', background: 'radial-gradient(circle at 12% 90%, rgba(225,6,0,0.2), transparent 55%), #111' }}>
         <div className="zeus-pop" style={{ flex: 'none', marginBottom: -6 }}><div className="zeus-float"><Zeus expresion={z.expresion} pose={z.pose} rango={skin} size={skin === 'olimpico' ? 84 : 72} /></div></div>
         <div className="bubble-in" style={{ flex: 1, minWidth: 0, paddingBottom: 12, animationDelay: '.35s' }}><ZeusBubble style={{ fontSize: 12.5, padding: '9px 12px' }}>{z.text}</ZeusBubble></div>
       </div>
@@ -289,8 +289,8 @@ export default function Panel({ profile: p, onOpenForm, onOpenMetric, onOpenWhat
       {/* logros y fuerza, en tarjetas como el peso */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 10 }}>
         {prog && (
-          <button onClick={() => setShowLogros({})} className={appear(6).className} style={{ ...appear(6).style, ...card, padding: '14px 14px 12px', textAlign: 'left', color: colors.text, fontFamily: 'inherit', cursor: 'pointer', position: 'relative', overflow: 'hidden', border: '1px solid rgba(245,197,66,0.3)', gridColumn: topLift ? undefined : '1 / -1' }}>
-            <div style={{ ...label, color: '#F5C542' }}>RANGO</div>
+          <button onClick={() => setShowLogros({})} className={appear(6).className} style={{ ...appear(6).style, ...card, padding: '14px 14px 12px', textAlign: 'left', color: colors.text, fontFamily: 'inherit', cursor: 'pointer', position: 'relative', overflow: 'hidden', border: '1px solid rgba(var(--gold-rgb),0.3)', gridColumn: topLift ? undefined : '1 / -1' }}>
+            <div style={{ ...label, color: 'var(--gold)' }}>RANGO</div>
             <div style={{ position: 'absolute', right: 6, top: 6 }}><Zeus rango={skin} expresion="feliz" size={skin === 'olimpico' ? 50 : 42} /></div>
             <div style={{ fontSize: 22, fontWeight: 800, marginTop: 6, letterSpacing: -0.4, paddingRight: 34 }}>{prog.rango.name}</div>
             <div style={{ fontSize: 11, marginTop: 2, fontWeight: 600, color: mut(0.6) }}>{prog.done}/{TOTAL_LOGROS} logros</div>
@@ -361,7 +361,7 @@ function Resumen({ r, skin, name, onClose }: { r: ResumenSemana; skin: ReturnTyp
     ['PESO', r.pesoCambio == null ? '—' : `${r.pesoCambio > 0 ? '+' : r.pesoCambio < 0 ? '−' : ''}${n1(r.pesoCambio)} kg`, r.pesoBueno === true ? colors.green : r.pesoBueno === false ? '#f5a99f' : undefined],
     ['RÉCORDS', String(r.records), r.records ? colors.green : undefined],
     ['PLAN', r.total ? `${r.pct} %` : '—', r.total ? adhColor(r.pct) : undefined],
-    ['RAYOS', `+${r.rayos}`, '#F5C542'],
+    ['RAYOS', `+${r.rayos}`, 'var(--gold)'],
   ]
   return (
     <div onClick={onClose} role="dialog" aria-label="Resumen de la semana" style={{ position: 'fixed', inset: 0, zIndex: 450, background: 'rgba(0,0,0,0.55)', backdropFilter: 'blur(14px)', WebkitBackdropFilter: 'blur(14px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20, animation: 'lu-bg .25s ease-out both' }}>
@@ -369,9 +369,9 @@ function Resumen({ r, skin, name, onClose }: { r: ResumenSemana; skin: ReturnTyp
         <div style={{ display: 'flex', justifyContent: 'center', marginBottom: -24, position: 'relative', zIndex: 1 }}>
           <div className="zeus-pop"><div className="zeus-float"><Zeus rango={skin} expresion={good ? 'feliz' : 'guino'} pose={good ? 'victoria' : 'reposo'} size={skin === 'olimpico' ? 140 : 120} /></div></div>
         </div>
-        <div style={{ background: colors.surface1, border: '1px solid rgba(245,197,66,0.45)', borderRadius: 22, padding: '32px 16px 16px', boxShadow: '0 20px 60px rgba(0,0,0,0.6), 0 0 40px rgba(245,197,66,0.12)' }}>
+        <div style={{ background: colors.surface1, border: '1px solid rgba(var(--gold-rgb),0.45)', borderRadius: 22, padding: '32px 16px 16px', boxShadow: '0 20px 60px rgba(0,0,0,0.6), 0 0 40px rgba(var(--gold-rgb),0.12)' }}>
           <div style={{ textAlign: 'center' }}>
-            <div style={{ fontSize: 10.5, letterSpacing: 1.6, fontWeight: 800, color: '#F5C542' }}>RESUMEN DE TU SEMANA</div>
+            <div style={{ fontSize: 10.5, letterSpacing: 1.6, fontWeight: 800, color: 'var(--gold)' }}>RESUMEN DE TU SEMANA</div>
             <div style={{ fontSize: 19, fontWeight: 900, marginTop: 4 }}>{good ? '¡Buena semana' : '¡Semana superada'}{name ? `, ${name}` : ''}!</div>
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 6, marginTop: 14 }}>
@@ -419,7 +419,7 @@ function Recordatorio({ name, tasks, skin, onClose, onGo }: { name: string; task
             })}
             {n > 5 && <div style={{ fontSize: 11.5, color: mut(0.45), textAlign: 'center' }}>y {n - 5} más</div>}
           </div>
-          <button onClick={onGo} style={{ width: '100%', marginTop: 14, background: colors.accent, color: '#fff', border: 'none', borderRadius: 13, padding: 13, fontFamily: 'inherit', fontSize: 14.5, fontWeight: 800, cursor: 'pointer', boxShadow: '0 10px 24px rgba(219,24,9,0.35)' }}>¡Vamos a por ello!</button>
+          <button onClick={onGo} style={{ width: '100%', marginTop: 14, background: colors.accent, color: '#fff', border: 'none', borderRadius: 13, padding: 13, fontFamily: 'inherit', fontSize: 14.5, fontWeight: 800, cursor: 'pointer', boxShadow: '0 10px 24px rgba(var(--accent-rgb),0.35)' }}>¡Vamos a por ello!</button>
           <button onClick={onClose} style={{ width: '100%', marginTop: 6, background: 'none', color: mut(0.55), border: 'none', padding: 8, fontFamily: 'inherit', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>Luego lo miro</button>
         </div>
       </div>

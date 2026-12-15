@@ -29,7 +29,7 @@ export default function Notificaciones({ profile, items, onClose }: Props) {
               key={m.id}
               style={{
                 background: colors.surface2,
-                border: `1px solid ${m.read ? 'rgba(255,255,255,0.06)' : 'rgba(219,24,9,0.35)'}`,
+                border: `1px solid ${m.read ? 'rgba(var(--line-rgb),0.06)' : 'rgba(var(--accent-rgb),0.35)'}`,
                 borderRadius: 12,
                 padding: '13px 14px',
               }}

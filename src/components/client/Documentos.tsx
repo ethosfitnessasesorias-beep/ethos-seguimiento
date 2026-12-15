@@ -21,7 +21,7 @@ function DocRow({ d }: { d: DocumentWithUrl }) {
   const st = catStyle(d.category)
   const viewable = isViewableDoc(d)
 
-  const rowStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 13, background: colors.surface1, border: `1px solid ${err ? 'rgba(219,24,9,0.4)' : 'rgba(255,255,255,0.06)'}`, borderRadius: 14, padding: '14px 15px', textDecoration: 'none', color: colors.text, width: '100%', fontFamily: 'inherit', cursor: 'pointer', textAlign: 'left' }
+  const rowStyle: React.CSSProperties = { display: 'flex', alignItems: 'center', gap: 13, background: colors.surface1, border: `1px solid ${err ? 'rgba(var(--accent-rgb),0.4)' : 'rgba(var(--line-rgb),0.06)'}`, borderRadius: 14, padding: '14px 15px', textDecoration: 'none', color: colors.text, width: '100%', fontFamily: 'inherit', cursor: 'pointer', textAlign: 'left' }
 
   const inner = (
     <>
@@ -128,7 +128,7 @@ export default function Documentos({ clientId }: { clientId: string }) {
     <div>
       {folders.length > 0 && (
         <div style={{ display: 'flex', gap: 8, marginBottom: 14, alignItems: 'center' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, background: colors.surface1, border: '1px solid rgba(255,255,255,0.08)', borderRadius: 13, padding: '10px 12px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, background: colors.surface1, border: '1px solid rgba(var(--line-rgb),0.08)', borderRadius: 13, padding: '10px 12px' }}>
             <Search size={15} stroke={mut(0.4)} strokeWidth={2} />
             <input value={folderFilter} onChange={(e) => setFolderFilter(e.target.value)} placeholder="Buscar carpeta…" style={{ flex: 1, background: 'none', border: 'none', color: colors.text, fontFamily: 'inherit', fontSize: 13, outline: 'none' }} />
           </div>
@@ -145,7 +145,7 @@ export default function Documentos({ clientId }: { clientId: string }) {
           <button
             key={c}
             onClick={() => setFilter(c)}
-            style={{ flex: 'none', fontSize: 11.5, fontWeight: 600, background: filter === c ? colors.accent : colors.surface2, color: filter === c ? '#fff' : mut(0.7), border: filter === c ? 'none' : '1px solid rgba(255,255,255,0.08)', padding: '7px 14px', borderRadius: 999, cursor: 'pointer', fontFamily: 'inherit' }}
+            style={{ flex: 'none', fontSize: 11.5, fontWeight: 600, background: filter === c ? colors.accent : colors.surface2, color: filter === c ? '#fff' : mut(0.7), border: filter === c ? 'none' : '1px solid rgba(var(--line-rgb),0.08)', padding: '7px 14px', borderRadius: 999, cursor: 'pointer', fontFamily: 'inherit' }}
           >
             {c === 'Guía' ? 'Guías' : c}
           </button>
@@ -155,7 +155,7 @@ export default function Documentos({ clientId }: { clientId: string }) {
       {loading ? (
         <div style={{ fontSize: 12.5, color: mut(0.4), padding: 10 }}>Cargando documentos…</div>
       ) : groups.length === 0 ? (
-        <div style={{ background: colors.surface1, border: '1px dashed rgba(255,255,255,0.12)', borderRadius: 14, padding: '30px 16px', textAlign: 'center', fontSize: 12.5, color: mut(0.4) }}>
+        <div style={{ background: colors.surface1, border: '1px dashed rgba(var(--line-rgb),0.12)', borderRadius: 14, padding: '30px 16px', textAlign: 'center', fontSize: 12.5, color: mut(0.4) }}>
           {docs.length === 0 ? 'Tu entrenador aún no ha subido documentos.' : 'No hay documentos en esta categoría.'}
         </div>
       ) : (
@@ -163,7 +163,7 @@ export default function Documentos({ clientId }: { clientId: string }) {
           {groups.map((g) => {
             const isCollapsed = g.id ? collapsed.has(g.id) : false
             return (
-            <div key={g.id ?? 'general'} style={{ marginLeft: g.depth * 16, borderLeft: g.depth > 0 ? '1px solid rgba(255,255,255,0.07)' : undefined, paddingLeft: g.depth > 0 ? 10 : 0 }}>
+            <div key={g.id ?? 'general'} style={{ marginLeft: g.depth * 16, borderLeft: g.depth > 0 ? '1px solid rgba(var(--line-rgb),0.07)' : undefined, paddingLeft: g.depth > 0 ? 10 : 0 }}>
               <button onClick={() => g.id && toggleFolder(g.id)} style={{ display: 'flex', alignItems: 'center', gap: 7, background: 'none', border: 'none', cursor: g.id ? 'pointer' : 'default', fontFamily: 'inherit', padding: 0, marginBottom: 9, color: mut(0.6) }}>
                 {g.id && <span style={{ fontSize: 11, color: mut(0.4) }}>{isCollapsed ? '▸' : '▾'}</span>}
                 <span style={{ fontSize: 12, fontWeight: 700 }}>{g.id ? `📁 ${g.name}` : 'General'}</span>

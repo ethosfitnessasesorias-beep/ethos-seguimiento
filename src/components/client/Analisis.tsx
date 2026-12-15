@@ -9,13 +9,13 @@ import { Calendar } from '../icons'
 export const COMP_OPTIONS = [
   { key: 'fatPct', label: 'Grasa %', unit: '%', color: '#f5a623' },
   { key: 'fatKg', label: 'Grasa kg', unit: 'kg', color: '#f5a623' },
-  { key: 'muscleKg', label: 'Músculo kg', unit: 'kg', color: '#db1809' },
+  { key: 'muscleKg', label: 'Músculo kg', unit: 'kg', color: 'var(--accent)' },
   { key: 'boneKg', label: 'Óseo kg', unit: 'kg', color: '#2dd4bf' },
 ] as const
 
 const card: React.CSSProperties = {
   background: colors.surface1,
-  border: '1px solid rgba(255,255,255,0.06)',
+  border: '1px solid rgba(var(--line-rgb),0.06)',
   borderRadius: 18,
   padding: 17,
 }
@@ -58,7 +58,7 @@ export default function Analisis({ clientId }: { clientId: string }) {
 
   if (weights.length === 0 && perims.length === 0) {
     return (
-      <div style={{ ...card, border: '1px dashed rgba(255,255,255,0.12)', textAlign: 'center', padding: '34px 18px' }}>
+      <div style={{ ...card, border: '1px dashed rgba(var(--line-rgb),0.12)', textAlign: 'center', padding: '34px 18px' }}>
         <div style={{ fontSize: 14, fontWeight: 700, marginBottom: 6 }}>Sin datos todavía</div>
         <div style={{ fontSize: 12.5, color: mut(0.5), lineHeight: 1.6 }}>
           Registra tu peso y tus perímetros en la pestaña Métricas y aquí verás tu evolución.
@@ -71,7 +71,7 @@ export default function Analisis({ clientId }: { clientId: string }) {
     <div>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
         <div style={{ fontSize: 12, color: mut(0.5) }}>Todos los resultados</div>
-        <span style={{ fontSize: 11, fontWeight: 600, background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', padding: '6px 11px', borderRadius: 999, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+        <span style={{ fontSize: 11, fontWeight: 600, background: colors.surface2, border: '1px solid rgba(var(--line-rgb),0.1)', padding: '6px 11px', borderRadius: 999, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
           <Calendar size={12} stroke="currentColor" strokeWidth={2} />
           Evolución
         </span>
@@ -104,7 +104,7 @@ export default function Analisis({ clientId }: { clientId: string }) {
               <button
                 key={f.key}
                 onClick={() => setPerimField(f.key)}
-                style={{ flex: 'none', fontSize: 11, fontWeight: 600, background: active ? colors.amber : colors.surface2, color: active ? '#0a0a0a' : mut(0.6), border: active ? 'none' : '1px solid rgba(255,255,255,0.08)', padding: '6px 12px', borderRadius: 999, cursor: 'pointer', fontFamily: 'inherit' }}
+                style={{ flex: 'none', fontSize: 11, fontWeight: 600, background: active ? colors.amber : colors.surface2, color: active ? '#0a0a0a' : mut(0.6), border: active ? 'none' : '1px solid rgba(var(--line-rgb),0.08)', padding: '6px 12px', borderRadius: 999, cursor: 'pointer', fontFamily: 'inherit' }}
               >
                 {f.label}
               </button>
@@ -125,7 +125,7 @@ export default function Analisis({ clientId }: { clientId: string }) {
               <button
                 key={o.key}
                 onClick={() => setCompKey(o.key)}
-                style={{ flex: 'none', fontSize: 11, fontWeight: 600, background: active ? o.color : colors.surface2, color: active ? '#0a0a0a' : mut(0.6), border: active ? 'none' : '1px solid rgba(255,255,255,0.08)', padding: '6px 12px', borderRadius: 999, cursor: 'pointer', fontFamily: 'inherit' }}
+                style={{ flex: 'none', fontSize: 11, fontWeight: 600, background: active ? o.color : colors.surface2, color: active ? '#0a0a0a' : mut(0.6), border: active ? 'none' : '1px solid rgba(var(--line-rgb),0.08)', padding: '6px 12px', borderRadius: 999, cursor: 'pointer', fontFamily: 'inherit' }}
               >
                 {o.label}
               </button>
@@ -166,7 +166,7 @@ export default function Analisis({ clientId }: { clientId: string }) {
 
 function MiniStat({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
   return (
-    <div style={{ background: accent ? 'rgba(219,24,9,0.1)' : colors.surface2, border: accent ? '1px solid rgba(219,24,9,0.3)' : undefined, borderRadius: 12, padding: 11, textAlign: 'center' }}>
+    <div style={{ background: accent ? 'rgba(var(--accent-rgb),0.1)' : colors.surface2, border: accent ? '1px solid rgba(var(--accent-rgb),0.3)' : undefined, borderRadius: 12, padding: 11, textAlign: 'center' }}>
       <div style={{ fontSize: 10, color: mut(0.45) }}>{label}</div>
       <div style={{ fontSize: 17, fontWeight: 700, marginTop: 2, color: accent ? colors.accent : undefined }}>{value}</div>
     </div>

@@ -16,7 +16,7 @@ const sectionLabel = (mt = 14): React.CSSProperties => ({
 
 const card: React.CSSProperties = {
   background: colors.surface1,
-  border: '1px solid rgba(255,255,255,0.06)',
+  border: '1px solid rgba(var(--line-rgb),0.06)',
   borderRadius: 16,
 }
 
@@ -92,7 +92,7 @@ export default function Perfil({ profile, onOpenForm, onOpenMetric, onOpenWhatsA
             justifyContent: 'center',
             fontSize: 24,
             fontWeight: 700,
-            boxShadow: '0 8px 24px rgba(219,24,9,0.3)',
+            boxShadow: '0 8px 24px rgba(var(--accent-rgb),0.3)',
           }}
         >
           {initials(p.full_name)}
@@ -196,7 +196,7 @@ function ContactRow({ icon, label, value, border }: { icon: React.ReactNode; lab
         alignItems: 'center',
         gap: 13,
         padding: '14px 16px',
-        borderBottom: border ? '1px solid rgba(255,255,255,0.05)' : undefined,
+        borderBottom: border ? '1px solid rgba(var(--line-rgb),0.05)' : undefined,
       }}
     >
       {icon}
@@ -212,7 +212,7 @@ function Stat({ value, unit, label, accent }: { value: string; unit: string; lab
     <div
       style={{
         background: colors.surface1,
-        border: accent ? '1px solid rgba(219,24,9,0.35)' : '1px solid rgba(255,255,255,0.06)',
+        border: accent ? '1px solid rgba(var(--accent-rgb),0.35)' : '1px solid rgba(var(--line-rgb),0.06)',
         borderRadius: 14,
         padding: '14px 10px',
         textAlign: 'center',
@@ -220,7 +220,7 @@ function Stat({ value, unit, label, accent }: { value: string; unit: string; lab
     >
       <div style={{ fontSize: 20, fontWeight: 700, color: accent ? colors.accent : undefined }}>
         {value}
-        <span style={{ fontSize: 11, fontWeight: 500, color: accent ? 'rgba(219,24,9,0.7)' : mut(0.5) }}>{unit}</span>
+        <span style={{ fontSize: 11, fontWeight: 500, color: accent ? 'rgba(var(--accent-rgb),0.7)' : mut(0.5) }}>{unit}</span>
       </div>
       <div style={{ fontSize: 10, color: mut(0.45), marginTop: 2 }}>{label}</div>
     </div>

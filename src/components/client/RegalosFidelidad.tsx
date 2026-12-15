@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { colors, mut } from '../../theme'
 import { claimGift, giftTimeline, listClaims, nextGift, type GiftClaim, type GiftStep, type Milestone } from '../../lib/gifts'
 
-const card: React.CSSProperties = { background: colors.surface1, border: '1px solid rgba(255,255,255,0.06)', borderRadius: 16 }
+const card: React.CSSProperties = { background: colors.surface1, border: '1px solid rgba(var(--line-rgb),0.06)', borderRadius: 16 }
 
 export default function RegalosFidelidad({ clientId, startISO }: { clientId: string; startISO: string }) {
   const [claims, setClaims] = useState<GiftClaim[]>([])
@@ -38,7 +38,7 @@ export default function RegalosFidelidad({ clientId, startISO }: { clientId: str
   }
 
   return (
-    <div style={{ ...card, padding: '16px 16px 14px', marginTop: 16, background: 'linear-gradient(160deg,rgba(219,24,9,0.10),rgba(17,17,17,1) 55%)' }}>
+    <div style={{ ...card, padding: '16px 16px 14px', marginTop: 16, background: 'linear-gradient(160deg,rgba(var(--accent-rgb),0.10),rgba(17,17,17,1) 55%)' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
         <span style={{ fontSize: 16 }}>🎁</span>
         <div style={{ fontSize: 14, fontWeight: 700 }}>Regalos de fidelidad</div>
@@ -62,11 +62,11 @@ export default function RegalosFidelidad({ clientId, startISO }: { clientId: str
 
 function GiftRow({ step, busy, onClaim }: { step: GiftStep; busy: boolean; onClaim: () => void }) {
   const dotColor =
-    step.status === 'delivered' ? colors.green : step.status === 'claimed' ? colors.amber : step.status === 'available' ? colors.accent : 'rgba(255,255,255,0.2)'
+    step.status === 'delivered' ? colors.green : step.status === 'claimed' ? colors.amber : step.status === 'available' ? colors.accent : 'rgba(var(--line-rgb),0.2)'
 
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-      <span style={{ width: 11, height: 11, borderRadius: '50%', background: dotColor, flex: 'none', boxShadow: step.status === 'available' ? `0 0 0 4px rgba(219,24,9,0.18)` : 'none' }} />
+      <span style={{ width: 11, height: 11, borderRadius: '50%', background: dotColor, flex: 'none', boxShadow: step.status === 'available' ? `0 0 0 4px rgba(var(--accent-rgb),0.18)` : 'none' }} />
       <div style={{ flex: 1 }}>
         <div style={{ fontSize: 13, fontWeight: 600, color: step.status === 'locked' ? mut(0.55) : colors.text }}>{step.label}</div>
         <div style={{ fontSize: 10.5, color: mut(0.4), marginTop: 1 }}>

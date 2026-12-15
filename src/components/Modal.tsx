@@ -60,7 +60,7 @@ export default function Modal({ title, onClose, children }: Props) {
           maxHeight: '100%',
           overflowY: 'auto',
           background: colors.surface1,
-          border: '1px solid rgba(255,255,255,0.1)',
+          border: '1px solid rgba(var(--line-rgb),0.1)',
           borderRadius: center ? 22 : '22px 22px 0 0',
           padding: '20px 20px 24px',
           animation: center ? 'modal-pop .26s cubic-bezier(.2,.9,.3,1.15)' : 'sheet-up .18s ease-out',

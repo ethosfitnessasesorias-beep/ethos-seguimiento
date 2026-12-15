@@ -141,7 +141,7 @@ export default function RestTimer({ total, left, onSkip, onAdd, onReduce }: { to
   }
   const onPointerCancel = () => { dragInfo.current = null; setDrag(null) }
 
-  const stepBtn: React.CSSProperties = { width: 54, height: 54, flex: 'none', borderRadius: '50%', background: colors.surface2, border: '1px solid rgba(255,255,255,0.12)', color: colors.text, fontFamily: 'inherit', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }
+  const stepBtn: React.CSSProperties = { width: 54, height: 54, flex: 'none', borderRadius: '50%', background: colors.surface2, border: '1px solid rgba(var(--line-rgb),0.12)', color: colors.text, fontFamily: 'inherit', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }
   const R = 46
   const C = 2 * Math.PI * R
   const showSheet = mode === 'sheet' || mode === 'toSheet'
@@ -165,7 +165,7 @@ export default function RestTimer({ total, left, onSkip, onAdd, onReduce }: { to
             <div style={{ fontSize: 11, letterSpacing: 1.5, fontWeight: 700, color: finished ? colors.green : mut(0.5), textAlign: 'center' }}>{finished ? '¡DESCANSO TERMINADO!' : 'DESCANSO'}</div>
             <div style={{ position: 'relative', width: 120, height: 120, margin: '14px auto 4px' }}>
               <svg width="120" height="120" viewBox="0 0 120 120" style={{ transform: 'rotate(-90deg)' }}>
-                <circle cx="60" cy="60" r={R} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="8" />
+                <circle cx="60" cy="60" r={R} fill="none" stroke="rgba(var(--line-rgb),0.08)" strokeWidth="8" />
                 <circle cx="60" cy="60" r={R} fill="none" stroke={accent} strokeWidth="8" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - pct)} style={{ transition: 'stroke-dashoffset 1s linear' }} />
               </svg>
               <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 32, fontWeight: 800, fontVariantNumeric: 'tabular-nums' }}>{fmt(left)}</div>
@@ -199,7 +199,7 @@ export default function RestTimer({ total, left, onSkip, onAdd, onReduce }: { to
               transform: drag ? 'scale(1.08)' : undefined, transition: 'transform .15s ease-out' }}>
             {settle > 0 && <span key={`r${settle}`} className="rt-ripple" style={{ ['--rt-c' as string]: accent }} aria-hidden="true" />}
             <svg width={SIZE} height={SIZE} viewBox="0 0 66 66" style={{ position: 'absolute', inset: 0, transform: 'rotate(-90deg)' }} aria-hidden="true">
-              <circle cx="33" cy="33" r={r2} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="4" />
+              <circle cx="33" cy="33" r={r2} fill="none" stroke="rgba(var(--line-rgb),0.08)" strokeWidth="4" />
               <circle cx="33" cy="33" r={r2} fill="none" stroke={accent} strokeWidth="4" strokeLinecap="round" strokeDasharray={C2} strokeDashoffset={C2 * (1 - pct)} style={{ transition: 'stroke-dashoffset 1s linear' }} />
             </svg>
             <span style={{ position: 'relative', fontSize: finished ? 13 : 14.5, fontWeight: 800, color: finished ? colors.green : colors.text, fontVariantNumeric: 'tabular-nums', letterSpacing: finished ? 0.5 : 0 }}>{finished ? '¡YA!' : fmt(left)}</span>

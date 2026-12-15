@@ -42,7 +42,7 @@ export default function ImageSlot({ placeholder = 'Foto', radius = 0 }: ImageSlo
         background: src ? 'transparent' : '#161616',
         border: src
           ? 'none'
-          : `1px dashed ${over ? 'rgba(219,24,9,0.6)' : 'rgba(255,255,255,0.12)'}`,
+          : `1px dashed ${over ? 'rgba(var(--accent-rgb),0.6)' : 'rgba(var(--line-rgb),0.12)'}`,
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',

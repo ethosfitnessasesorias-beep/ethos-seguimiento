@@ -12,7 +12,7 @@ import {
   type MetricAction,
 } from '../../lib/events'
 
-const card: React.CSSProperties = { background: colors.surface1, border: '1px solid rgba(255,255,255,0.06)', borderRadius: 16 }
+const card: React.CSSProperties = { background: colors.surface1, border: '1px solid rgba(var(--line-rgb),0.06)', borderRadius: 16 }
 
 interface Props {
   clientId: string
@@ -111,12 +111,12 @@ function TaskRow({ e, overdue, onAct, onDone, canWorkout }: { e: CalEvent; overd
   const action = !!(cfg?.form || cfg?.metric || cfg?.wa || (e.type === 'entreno' && canWorkout))
   const label = e.title || cfg?.label || 'Tarea'
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 11, background: overdue ? 'rgba(245,166,35,0.06)' : colors.surface2, border: `1px solid ${overdue ? 'rgba(245,166,35,0.25)' : 'rgba(255,255,255,0.05)'}`, borderRadius: 11, padding: '10px 12px' }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 11, background: overdue ? 'rgba(245,166,35,0.06)' : colors.surface2, border: `1px solid ${overdue ? 'rgba(245,166,35,0.25)' : 'rgba(var(--line-rgb),0.05)'}`, borderRadius: 11, padding: '10px 12px' }}>
       <button
         onClick={onDone}
         disabled={e.completed}
         title={e.completed ? 'Hecho' : 'Marcar como hecho'}
-        style={{ width: 22, height: 22, flex: 'none', borderRadius: 7, border: `1.5px solid ${e.completed ? colors.green : 'rgba(255,255,255,0.25)'}`, background: e.completed ? colors.green : 'transparent', color: '#062', cursor: e.completed ? 'default' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 800, padding: 0 }}
+        style={{ width: 22, height: 22, flex: 'none', borderRadius: 7, border: `1.5px solid ${e.completed ? colors.green : 'rgba(var(--line-rgb),0.25)'}`, background: e.completed ? colors.green : 'transparent', color: '#062', cursor: e.completed ? 'default' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 800, padding: 0 }}
       >
         {e.completed ? '✓' : ''}
       </button>

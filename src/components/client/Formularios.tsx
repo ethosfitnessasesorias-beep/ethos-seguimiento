@@ -16,7 +16,7 @@ import {
 
 const card: React.CSSProperties = {
   background: colors.surface1,
-  border: '1px solid rgba(255,255,255,0.06)',
+  border: '1px solid rgba(var(--line-rgb),0.06)',
   borderRadius: 16,
 }
 
@@ -134,7 +134,7 @@ export default function Formularios({ profile, initialFormType, onConsumed }: Fo
               <button
                 key={ev.id}
                 onClick={() => setFilling(tpl)}
-                style={{ ...card, textAlign: 'left', padding: '16px 16px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 13, fontFamily: 'inherit', border: `1px solid ${overdue ? 'rgba(245,166,35,0.3)' : 'rgba(255,255,255,0.06)'}` }}
+                style={{ ...card, textAlign: 'left', padding: '16px 16px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 13, fontFamily: 'inherit', border: `1px solid ${overdue ? 'rgba(245,166,35,0.3)' : 'rgba(var(--line-rgb),0.06)'}` }}
               >
                 <span style={{ width: 10, height: 10, borderRadius: 3, background: tpl.color, flex: 'none' }} />
                 <div style={{ flex: 1 }}>
@@ -181,7 +181,7 @@ function SentRow({ s }: { s: FormSubmission }) {
           <div style={{ fontSize: 11, color: mut(0.45), marginTop: 2 }}>{d}</div>
         </div>
         {!s.reviewed && (
-          <span style={{ fontSize: 10, fontWeight: 600, color: colors.accent, background: 'rgba(219,24,9,0.14)', padding: '2px 8px', borderRadius: 999 }}>Enviado</span>
+          <span style={{ fontSize: 10, fontWeight: 600, color: colors.accent, background: 'rgba(var(--accent-rgb),0.14)', padding: '2px 8px', borderRadius: 999 }}>Enviado</span>
         )}
         {s.reviewed && (
           <span style={{ fontSize: 10, fontWeight: 600, color: colors.green, background: 'rgba(74,222,128,0.12)', padding: '2px 8px', borderRadius: 999 }}>Revisado</span>
@@ -253,7 +253,7 @@ function FormFill({ template, profile, onCancel, onSent }: { template: FormTempl
       </div>
 
       {err && (
-        <div style={{ fontSize: 12.5, color: '#f5a99f', background: 'rgba(219,24,9,0.12)', border: '1px solid rgba(219,24,9,0.3)', borderRadius: 10, padding: '10px 12px', marginTop: 14 }}>
+        <div style={{ fontSize: 12.5, color: '#f5a99f', background: 'rgba(var(--accent-rgb),0.12)', border: '1px solid rgba(var(--accent-rgb),0.3)', borderRadius: 10, padding: '10px 12px', marginTop: 14 }}>
           {err}
         </div>
       )}
@@ -272,7 +272,7 @@ function FormFill({ template, profile, onCancel, onSent }: { template: FormTempl
 const inputStyle: React.CSSProperties = {
   width: '100%',
   background: colors.surface2,
-  border: '1px solid rgba(255,255,255,0.1)',
+  border: '1px solid rgba(var(--line-rgb),0.1)',
   borderRadius: 10,
   padding: '11px 12px',
   color: colors.text,
@@ -299,7 +299,7 @@ function QuestionField({ q, value, onChange }: { q: Question; value: string; onC
             <button
               key={opt}
               onClick={() => onChange(opt)}
-              style={{ flex: 1, background: value === opt ? 'rgba(219,24,9,0.16)' : colors.surface2, color: value === opt ? colors.text : mut(0.6), border: `1px solid ${value === opt ? 'rgba(219,24,9,0.5)' : 'rgba(255,255,255,0.1)'}`, borderRadius: 10, padding: '11px 0', fontFamily: 'inherit', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}
+              style={{ flex: 1, background: value === opt ? 'rgba(var(--accent-rgb),0.16)' : colors.surface2, color: value === opt ? colors.text : mut(0.6), border: `1px solid ${value === opt ? 'rgba(var(--accent-rgb),0.5)' : 'rgba(var(--line-rgb),0.1)'}`, borderRadius: 10, padding: '11px 0', fontFamily: 'inherit', fontSize: 14, fontWeight: 600, cursor: 'pointer' }}
             >
               {opt}
             </button>
@@ -312,7 +312,7 @@ function QuestionField({ q, value, onChange }: { q: Question; value: string; onC
             <button
               key={n}
               onClick={() => onChange(n)}
-              style={{ aspectRatio: '1', background: value === n ? colors.accent : colors.surface2, color: value === n ? '#fff' : mut(0.6), border: `1px solid ${value === n ? colors.accent : 'rgba(255,255,255,0.1)'}`, borderRadius: 8, fontFamily: 'inherit', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', padding: 0 }}
+              style={{ aspectRatio: '1', background: value === n ? colors.accent : colors.surface2, color: value === n ? '#fff' : mut(0.6), border: `1px solid ${value === n ? colors.accent : 'rgba(var(--line-rgb),0.1)'}`, borderRadius: 8, fontFamily: 'inherit', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', padding: 0 }}
             >
               {n}
             </button>

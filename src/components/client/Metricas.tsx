@@ -27,7 +27,7 @@ import MeasureGuide from '../MeasureGuide'
 
 const card: React.CSSProperties = {
   background: colors.surface1,
-  border: '1px solid rgba(255,255,255,0.06)',
+  border: '1px solid rgba(var(--line-rgb),0.06)',
   borderRadius: 18,
 }
 
@@ -48,7 +48,7 @@ const ghostBtn: React.CSSProperties = {
   width: '100%',
   background: colors.surface2,
   color: colors.text,
-  border: '1px solid rgba(255,255,255,0.1)',
+  border: '1px solid rgba(var(--line-rgb),0.1)',
   borderRadius: 12,
   padding: 11,
   fontFamily: 'inherit',
@@ -76,7 +76,7 @@ const histRow: React.CSSProperties = {
   justifyContent: 'space-between',
   gap: 12,
   padding: '9px 0',
-  borderBottom: '1px solid rgba(255,255,255,0.05)',
+  borderBottom: '1px solid rgba(var(--line-rgb),0.05)',
 }
 
 const delBtn: React.CSSProperties = {
@@ -180,7 +180,7 @@ export default function Metricas({ profile, initialAction, onConsumed }: Metrica
   return (
     <div>
       {err && (
-        <div style={{ fontSize: 12, color: '#f5a99f', background: 'rgba(219,24,9,0.12)', border: '1px solid rgba(219,24,9,0.3)', borderRadius: 12, padding: '10px 12px', marginBottom: 12 }}>
+        <div style={{ fontSize: 12, color: '#f5a99f', background: 'rgba(var(--accent-rgb),0.12)', border: '1px solid rgba(var(--accent-rgb),0.3)', borderRadius: 12, padding: '10px 12px', marginBottom: 12 }}>
           {err}
         </div>
       )}
@@ -201,7 +201,7 @@ export default function Metricas({ profile, initialAction, onConsumed }: Metrica
                 fontSize: 12,
                 fontWeight: 600,
                 color: changeColor(diff),
-                background: diff > 0 ? 'rgba(74,222,128,0.12)' : 'rgba(219,24,9,0.12)',
+                background: diff > 0 ? 'rgba(74,222,128,0.12)' : 'rgba(var(--accent-rgb),0.12)',
                 padding: '4px 9px',
                 borderRadius: 999,
                 marginTop: 6,
@@ -214,7 +214,7 @@ export default function Metricas({ profile, initialAction, onConsumed }: Metrica
 
         {chart ? (
           <svg viewBox="0 0 320 80" style={{ width: '100%', height: 64, marginTop: 6, display: 'block' }}>
-            <path d={chart.area} fill="rgba(219,24,9,0.14)" />
+            <path d={chart.area} fill="rgba(var(--accent-rgb),0.14)" />
             <path d={chart.line} fill="none" stroke={colors.accent} strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round" />
           </svg>
         ) : (
@@ -239,8 +239,8 @@ export default function Metricas({ profile, initialAction, onConsumed }: Metrica
                     <div style={{ fontSize: 10, color: mut(0.5) }}>{fullDate(w.log_date)}</div>
                     <div style={{ fontSize: 15, fontWeight: 700, marginTop: 2 }}>{Number(w.weight)} <span style={{ fontSize: 9.5, color: mut(0.4) }}>kg</span></div>
                     <div style={{ display: 'flex', gap: 5, marginTop: 7 }}>
-                      <button onClick={() => setEditW(w)} style={{ flex: 1, background: colors.surface1, border: '1px solid rgba(255,255,255,0.1)', borderRadius: 7, padding: '4px 0', color: mut(0.7), cursor: 'pointer', fontFamily: 'inherit', fontSize: 10.5, fontWeight: 600 }}>✎</button>
-                      <button onClick={() => removeWeight(w.id)} title="Eliminar" style={{ background: colors.surface1, border: '1px solid rgba(255,255,255,0.1)', borderRadius: 7, padding: '4px 8px', color: mut(0.5), cursor: 'pointer', fontFamily: 'inherit', fontSize: 10.5 }}>✕</button>
+                      <button onClick={() => setEditW(w)} style={{ flex: 1, background: colors.surface1, border: '1px solid rgba(var(--line-rgb),0.1)', borderRadius: 7, padding: '4px 0', color: mut(0.7), cursor: 'pointer', fontFamily: 'inherit', fontSize: 10.5, fontWeight: 600 }}>✎</button>
+                      <button onClick={() => removeWeight(w.id)} title="Eliminar" style={{ background: colors.surface1, border: '1px solid rgba(var(--line-rgb),0.1)', borderRadius: 7, padding: '4px 8px', color: mut(0.5), cursor: 'pointer', fontFamily: 'inherit', fontSize: 10.5 }}>✕</button>
                     </div>
                   </div>
                 ))}
@@ -287,8 +287,8 @@ export default function Metricas({ profile, initialAction, onConsumed }: Metrica
                     <div style={{ fontSize: 10, color: mut(0.5) }}>{fullDate(s.log_date)}</div>
                     <div style={{ fontSize: 15, fontWeight: 700, marginTop: 2 }}>{Number(s.steps).toLocaleString('es-ES')}</div>
                     <div style={{ display: 'flex', gap: 5, marginTop: 7 }}>
-                      <button onClick={() => setEditS(s)} style={{ flex: 1, background: colors.surface1, border: '1px solid rgba(255,255,255,0.1)', borderRadius: 7, padding: '4px 0', color: mut(0.7), cursor: 'pointer', fontFamily: 'inherit', fontSize: 10.5, fontWeight: 600 }}>✎</button>
-                      <button onClick={() => removeStep(s.id)} title="Eliminar" style={{ background: colors.surface1, border: '1px solid rgba(255,255,255,0.1)', borderRadius: 7, padding: '4px 8px', color: mut(0.5), cursor: 'pointer', fontFamily: 'inherit', fontSize: 10.5 }}>✕</button>
+                      <button onClick={() => setEditS(s)} style={{ flex: 1, background: colors.surface1, border: '1px solid rgba(var(--line-rgb),0.1)', borderRadius: 7, padding: '4px 0', color: mut(0.7), cursor: 'pointer', fontFamily: 'inherit', fontSize: 10.5, fontWeight: 600 }}>✎</button>
+                      <button onClick={() => removeStep(s.id)} title="Eliminar" style={{ background: colors.surface1, border: '1px solid rgba(var(--line-rgb),0.1)', borderRadius: 7, padding: '4px 8px', color: mut(0.5), cursor: 'pointer', fontFamily: 'inherit', fontSize: 10.5 }}>✕</button>
                     </div>
                   </div>
                 ))}
@@ -309,7 +309,7 @@ export default function Metricas({ profile, initialAction, onConsumed }: Metrica
         {rows.length > 0 ? (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             {rows.map((p) => (
-              <div key={p.key} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 0', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
+              <div key={p.key} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '10px 0', borderBottom: '1px solid rgba(var(--line-rgb),0.05)' }}>
                 <span style={{ fontSize: 13, color: mut(0.8) }}>{p.name}</span>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 9 }}>
                   <span style={{ fontSize: 15, fontWeight: 600 }}>
@@ -456,7 +456,7 @@ export function EditStepModal({ log, onClose, onSaved }: { log: StepLog; onClose
       <NumberField label="Pasos por día" value={value} onChange={setValue} autoFocus />
       <label style={{ display: 'block', marginTop: 10 }}>
         <span style={{ fontSize: 11, color: mut(0.5), fontWeight: 600, display: 'block', marginBottom: 5 }}>Fecha</span>
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} style={{ width: '100%', background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', borderRadius: 10, padding: '11px 12px', color: colors.text, fontFamily: 'inherit', fontSize: 14, outline: 'none' }} />
+        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} style={{ width: '100%', background: colors.surface2, border: '1px solid rgba(var(--line-rgb),0.1)', borderRadius: 10, padding: '11px 12px', color: colors.text, fontFamily: 'inherit', fontSize: 14, outline: 'none' }} />
       </label>
       {err && <div style={{ fontSize: 12, color: '#f5a99f', marginTop: 10 }}>{err}</div>}
       <button style={{ ...primaryBtn, marginTop: 16, opacity: busy ? 0.6 : 1 }} disabled={busy} onClick={save}>
@@ -491,7 +491,7 @@ export function EditWeightModal({ clientId, log, onClose, onSaved }: { clientId:
       <NumberField label="Peso (kg)" value={value} onChange={setValue} autoFocus />
       <label style={{ display: 'block', marginTop: 10 }}>
         <span style={{ fontSize: 11, color: mut(0.5), fontWeight: 600, display: 'block', marginBottom: 5 }}>Fecha</span>
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} style={{ width: '100%', background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', borderRadius: 10, padding: '11px 12px', color: colors.text, fontFamily: 'inherit', fontSize: 14, outline: 'none' }} />
+        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} style={{ width: '100%', background: colors.surface2, border: '1px solid rgba(var(--line-rgb),0.1)', borderRadius: 10, padding: '11px 12px', color: colors.text, fontFamily: 'inherit', fontSize: 14, outline: 'none' }} />
       </label>
       {err && <div style={{ fontSize: 12, color: '#f5a99f', marginTop: 10 }}>{err}</div>}
       <button style={{ ...primaryBtn, marginTop: 16, opacity: busy ? 0.6 : 1 }} disabled={busy} onClick={save}>
@@ -576,7 +576,7 @@ export function EditPerimModal({ log, onClose, onSaved }: { log: PerimeterLog; o
       </div>
       <label style={{ display: 'block', marginTop: 10 }}>
         <span style={{ fontSize: 11, color: mut(0.5), fontWeight: 600, display: 'block', marginBottom: 5 }}>Fecha</span>
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} style={{ width: '100%', background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', borderRadius: 10, padding: '11px 12px', color: colors.text, fontFamily: 'inherit', fontSize: 14, outline: 'none' }} />
+        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} style={{ width: '100%', background: colors.surface2, border: '1px solid rgba(var(--line-rgb),0.1)', borderRadius: 10, padding: '11px 12px', color: colors.text, fontFamily: 'inherit', fontSize: 14, outline: 'none' }} />
       </label>
       {err && <div style={{ fontSize: 12, color: '#f5a99f', marginTop: 10 }}>{err}</div>}
       <button style={{ ...primaryBtn, marginTop: 16, opacity: busy ? 0.6 : 1 }} disabled={busy} onClick={save}>
@@ -654,7 +654,7 @@ function NumberField({ label, value, onChange, placeholder, autoFocus }: { label
         placeholder={placeholder}
         inputMode="decimal"
         autoFocus={autoFocus}
-        style={{ width: '100%', background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', borderRadius: 10, padding: '11px 12px', color: colors.text, fontFamily: 'inherit', fontSize: 14, outline: 'none' }}
+        style={{ width: '100%', background: colors.surface2, border: '1px solid rgba(var(--line-rgb),0.1)', borderRadius: 10, padding: '11px 12px', color: colors.text, fontFamily: 'inherit', fontSize: 14, outline: 'none' }}
       />
     </label>
   )

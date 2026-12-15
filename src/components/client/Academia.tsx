@@ -9,7 +9,7 @@ import Zeus, { ZeusAvatar, ZeusBubble } from '../zeus/Zeus'
 //  ACADEMIA (cliente) · módulos en acordeón → lección con reproductor
 // ============================================================
 
-const card: React.CSSProperties = { background: colors.surface1, border: '1px solid rgba(255,255,255,0.06)', borderRadius: 16 }
+const card: React.CSSProperties = { background: colors.surface1, border: '1px solid rgba(var(--line-rgb),0.06)', borderRadius: 16 }
 
 export default function Academia({ clientId, zeus = false }: { clientId: string; zeus?: boolean }) {
   const [mods, setMods] = useState<ModuleWithLessons[] | null>(null)
@@ -60,7 +60,7 @@ export default function Academia({ clientId, zeus = false }: { clientId: string;
 
   if (mods.length === 0) {
     return (
-      <div style={{ ...card, border: '1px dashed rgba(255,255,255,0.12)', padding: '36px 20px', textAlign: 'center' }}>
+      <div style={{ ...card, border: '1px dashed rgba(var(--line-rgb),0.12)', padding: '36px 20px', textAlign: 'center' }}>
         <div style={{ fontSize: 30, marginBottom: 8 }}>🎓</div>
         <div style={{ fontSize: 15, fontWeight: 700 }}>La Academia está en preparación</div>
         <div style={{ fontSize: 12.5, color: mut(0.5), marginTop: 6, lineHeight: 1.5 }}>Tu entrenador está subiendo los primeros vídeos. Pronto los verás aquí.</div>
@@ -101,7 +101,7 @@ export default function Academia({ clientId, zeus = false }: { clientId: string;
       </div>
 
       {continueLesson && (
-        <button onClick={() => setLesson(continueLesson.l)} className="tap" style={{ width: '100%', marginTop: 10, display: 'flex', alignItems: 'center', gap: 12, background: 'linear-gradient(160deg,#1f0603 0%,#111111 62%)', border: '1px solid rgba(219,24,9,0.35)', borderRadius: 16, padding: '12px 14px', color: colors.text, fontFamily: 'inherit', cursor: 'pointer', textAlign: 'left' }}>
+        <button onClick={() => setLesson(continueLesson.l)} className="tap" style={{ width: '100%', marginTop: 10, display: 'flex', alignItems: 'center', gap: 12, background: 'linear-gradient(160deg,#1f0603 0%,#111111 62%)', border: '1px solid rgba(var(--accent-rgb),0.35)', borderRadius: 16, padding: '12px 14px', color: colors.text, fontFamily: 'inherit', cursor: 'pointer', textAlign: 'left' }}>
           <Thumb lesson={continueLesson.l} progress={prog.get(continueLesson.l.id)} width={96} />
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ fontSize: 10.5, letterSpacing: 1.6, color: colors.accent, fontWeight: 700 }}>CONTINUAR VIENDO</div>
@@ -118,7 +118,7 @@ export default function Academia({ clientId, zeus = false }: { clientId: string;
           const isOpen = open.has(m.id)
           const complete = d === m.lessons.length
           return (
-            <div key={m.id} className="anim-up" style={{ ...card, overflow: 'hidden', border: `1px solid ${complete ? 'rgba(74,222,128,0.3)' : 'rgba(255,255,255,0.06)'}`, animationDelay: `${Math.min(mi, 6) * 0.06}s` }}>
+            <div key={m.id} className="anim-up" style={{ ...card, overflow: 'hidden', border: `1px solid ${complete ? 'rgba(74,222,128,0.3)' : 'rgba(var(--line-rgb),0.06)'}`, animationDelay: `${Math.min(mi, 6) * 0.06}s` }}>
               <button onClick={() => toggle(m.id)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 13, padding: '13px 15px', background: 'none', border: 'none', color: colors.text, fontFamily: 'inherit', cursor: 'pointer', textAlign: 'left' }}>
                 <div style={{ width: 38, height: 38, flex: 'none', borderRadius: 11, background: complete ? 'rgba(74,222,128,0.15)' : colors.surface2, color: complete ? colors.green : colors.text, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, fontWeight: 800 }}>
                   {complete ? <svg className="anim-pop" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={colors.green} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg> : mi + 1}
@@ -152,7 +152,7 @@ export default function Academia({ clientId, zeus = false }: { clientId: string;
                     const p = prog.get(l.id)
                     const isLocked = locked(m, li)
                     return (
-                      <button key={l.id} disabled={isLocked} onClick={() => setLesson(l)} className="tap" style={{ display: 'flex', gap: 12, alignItems: 'center', background: colors.surface2, border: '1px solid rgba(255,255,255,0.05)', borderRadius: 12, padding: 8, color: colors.text, fontFamily: 'inherit', cursor: isLocked ? 'default' : 'pointer', textAlign: 'left', opacity: isLocked ? 0.45 : 1 }}>
+                      <button key={l.id} disabled={isLocked} onClick={() => setLesson(l)} className="tap" style={{ display: 'flex', gap: 12, alignItems: 'center', background: colors.surface2, border: '1px solid rgba(var(--line-rgb),0.05)', borderRadius: 12, padding: 8, color: colors.text, fontFamily: 'inherit', cursor: isLocked ? 'default' : 'pointer', textAlign: 'left', opacity: isLocked ? 0.45 : 1 }}>
                         <Thumb lesson={l} progress={p} width={110} />
                         <div style={{ flex: 1, minWidth: 0 }}>
                           <div style={{ fontSize: 13, fontWeight: 600, lineHeight: 1.3 }}>{l.title}</div>
@@ -181,7 +181,7 @@ function Thumb({ lesson, progress, width }: { lesson: AcademyLesson; progress?: 
     ? <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#4ade80" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 11l3 3L22 4" /><path d="M21 12v7a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2h11" /></svg>
     : <svg width="16" height="16" viewBox="0 0 24 24" fill="#fff"><path d="M7 4.5v15l13-7.5z" /></svg>
   return (
-    <div style={{ position: 'relative', width, flex: 'none', aspectRatio: '16/9', borderRadius: 9, overflow: 'hidden', background: colors.surface1, border: '1px solid rgba(255,255,255,0.06)' }}>
+    <div style={{ position: 'relative', width, flex: 'none', aspectRatio: '16/9', borderRadius: 9, overflow: 'hidden', background: colors.surface1, border: '1px solid rgba(var(--line-rgb),0.06)' }}>
       {src ? <img src={src} alt="" loading="lazy" style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} /> : <div style={{ position: 'absolute', inset: 0, background: 'radial-gradient(120% 100% at 90% 0%, #3a0904 0%, #150605 50%, #0d0d0d 100%)' }} />}
       <span style={{ position: 'absolute', left: '50%', top: '50%', transform: 'translate(-50%,-50%)', width: 28, height: 28, borderRadius: '50%', background: progress?.completed ? 'rgba(74,222,128,0.92)' : 'rgba(0,0,0,0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         {progress?.completed ? <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#062" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg> : icon}
@@ -196,7 +196,7 @@ function Ring({ pct, size }: { pct: number; size: number }) {
   const C = 2 * Math.PI * R
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} style={{ flex: 'none', transform: 'rotate(-90deg)' }}>
-      <circle cx={size / 2} cy={size / 2} r={R} fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="5" />
+      <circle cx={size / 2} cy={size / 2} r={R} fill="none" stroke="rgba(var(--line-rgb),0.08)" strokeWidth="5" />
       <circle className="ring-fill" cx={size / 2} cy={size / 2} r={R} fill="none" stroke={pct >= 1 ? colors.green : colors.accent} strokeWidth="5" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - pct)} />
     </svg>
   )
@@ -236,8 +236,8 @@ function LessonView({ clientId, lesson, moduleTitle, progress, next, onProgress,
           onEnded={(dur) => save(dur, dur, true)}
         />
       ) : lesson.kind === 'link' && lesson.video_id ? (
-        <a href={lesson.video_id} target="_blank" rel="noopener" onClick={() => save(progress?.last_position_s ?? 0, lesson.duration_s, true)} style={{ display: 'flex', alignItems: 'center', gap: 14, background: 'linear-gradient(160deg,#1f0603 0%,#111111 62%)', border: '1px solid rgba(219,24,9,0.35)', borderRadius: 16, padding: 18, textDecoration: 'none', color: colors.text }}>
-          <span style={{ width: 44, height: 44, flex: 'none', borderRadius: 12, background: 'rgba(219,24,9,0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={colors.accent} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" /><path d="M14 2v6h6M8 13h8M8 17h5" /></svg></span>
+        <a href={lesson.video_id} target="_blank" rel="noopener" onClick={() => save(progress?.last_position_s ?? 0, lesson.duration_s, true)} style={{ display: 'flex', alignItems: 'center', gap: 14, background: 'linear-gradient(160deg,#1f0603 0%,#111111 62%)', border: '1px solid rgba(var(--accent-rgb),0.35)', borderRadius: 16, padding: 18, textDecoration: 'none', color: colors.text }}>
+          <span style={{ width: 44, height: 44, flex: 'none', borderRadius: 12, background: 'rgba(var(--accent-rgb),0.15)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={colors.accent} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z" /><path d="M14 2v6h6M8 13h8M8 17h5" /></svg></span>
           <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 14, fontWeight: 700 }}>Abrir documento</div><div style={{ fontSize: 11.5, color: mut(0.55), marginTop: 2 }}>Se abre en una pestaña nueva</div></div>
           <span style={{ fontSize: 18, color: colors.accent }}>↗</span>
         </a>
@@ -248,14 +248,14 @@ function LessonView({ clientId, lesson, moduleTitle, progress, next, onProgress,
         </div>
       )}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 14, flexWrap: 'wrap', fontSize: 11.5, color: mut(0.5) }}>
-        <span style={{ fontSize: 10.5, fontWeight: 700, color: '#f5a99f', background: 'rgba(219,24,9,0.12)', border: '1px solid rgba(219,24,9,0.3)', padding: '3px 9px', borderRadius: 999 }}>{moduleTitle}</span>
+        <span style={{ fontSize: 10.5, fontWeight: 700, color: '#f5a99f', background: 'rgba(var(--accent-rgb),0.12)', border: '1px solid rgba(var(--accent-rgb),0.3)', padding: '3px 9px', borderRadius: 999 }}>{moduleTitle}</span>
         {lesson.duration_s && <span>{fmtDuration(lesson.duration_s)}</span>}
         {progress && progress.pct > 0 && <span>· {progress.pct} % visto</span>}
       </div>
       <div style={{ fontSize: 19, fontWeight: 800, lineHeight: 1.3, marginTop: 9 }}>{lesson.title}</div>
       {lesson.description && <div style={{ fontSize: 12.5, color: mut(0.65), lineHeight: 1.55, marginTop: 8 }}>{lesson.description}</div>}
 
-      <button onClick={toggleDone} disabled={busy} className="tap" style={{ width: '100%', marginTop: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 9, background: progress?.completed ? 'rgba(74,222,128,0.12)' : colors.surface1, color: progress?.completed ? colors.green : colors.text, border: `1px solid ${progress?.completed ? 'rgba(74,222,128,0.4)' : 'rgba(255,255,255,0.1)'}`, borderRadius: 12, padding: 12, fontFamily: 'inherit', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
+      <button onClick={toggleDone} disabled={busy} className="tap" style={{ width: '100%', marginTop: 14, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 9, background: progress?.completed ? 'rgba(74,222,128,0.12)' : colors.surface1, color: progress?.completed ? colors.green : colors.text, border: `1px solid ${progress?.completed ? 'rgba(74,222,128,0.4)' : 'rgba(var(--line-rgb),0.1)'}`, borderRadius: 12, padding: 12, fontFamily: 'inherit', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>
         {progress?.completed && <svg className={justDone ? 'anim-pop' : undefined} width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={colors.green} strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>}
         {progress?.completed ? 'Lección completada' : 'Marcar como vista'}
       </button>

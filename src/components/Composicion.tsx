@@ -43,7 +43,7 @@ export default function Composicion({ sex, heightCm, weight, perim, trainerView 
   return (
     <div>
       {!res.reliable && trainerView && (
-        <div style={{ fontSize: 11.5, color: '#f5a99f', background: 'rgba(219,24,9,0.1)', border: '1px solid rgba(219,24,9,0.3)', borderRadius: 10, padding: '10px 12px', marginBottom: 12, lineHeight: 1.5 }}>
+        <div style={{ fontSize: 11.5, color: '#f5a99f', background: 'rgba(var(--accent-rgb),0.1)', border: '1px solid rgba(var(--accent-rgb),0.3)', borderRadius: 10, padding: '10px 12px', marginBottom: 12, lineHeight: 1.5 }}>
           ⚠ Este cálculo estimado ha dado un valor poco habitual. Revisa dos cosas: <b>1)</b> que las medidas de <b>cintura, cuello y cadera</b> estén bien tomadas (usa la <b>ⓘ</b> al registrar perímetros) y no intercambiadas; <b>2)</b> que los datos que usa la fórmula estén bien apuntados en la ficha, sobre todo la <b>altura en centímetros</b> (p. ej. 168, no 1,68). Comprueba también sexo, cintura, cuello y cadera en la línea «Calculado con» de aquí abajo. Si todo está correcto, puedes ignorarlo: es solo una estimación.
         </div>
       )}

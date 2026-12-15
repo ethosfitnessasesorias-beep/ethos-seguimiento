@@ -54,7 +54,7 @@ export default function InstallPrompt() {
   }
 
   return (
-    <div style={{ margin: '0 0 14px', background: 'linear-gradient(135deg,rgba(219,24,9,0.18),rgba(219,24,9,0.06))', border: '1px solid rgba(219,24,9,0.35)', borderRadius: 16, padding: '14px 15px' }}>
+    <div style={{ margin: '0 0 14px', background: 'linear-gradient(135deg,rgba(var(--accent-rgb),0.18),rgba(var(--accent-rgb),0.06))', border: '1px solid rgba(var(--accent-rgb),0.35)', borderRadius: 16, padding: '14px 15px' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <img src="/assets/icon-192.png" alt="" style={{ width: 40, height: 40, borderRadius: 10 }} />
         <div style={{ flex: 1 }}>
@@ -67,7 +67,7 @@ export default function InstallPrompt() {
         <button onClick={dismiss} style={{ background: 'none', border: 'none', color: mut(0.4), cursor: 'pointer', fontSize: 15 }}>✕</button>
       </div>
       {iosHelp && (
-        <div style={{ fontSize: 11.5, color: mut(0.7), marginTop: 10, lineHeight: 1.55, borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 10 }}>
+        <div style={{ fontSize: 11.5, color: mut(0.7), marginTop: 10, lineHeight: 1.55, borderTop: '1px solid rgba(var(--line-rgb),0.08)', paddingTop: 10 }}>
           <div style={{ marginBottom: 5 }}><b>En iPhone</b> (importante: ábrela en <b>Safari</b>, no dentro de WhatsApp):</div>
           1. Pulsa el botón <b>Compartir</b> (el cuadrado con la flecha ↑, abajo).<br />
           2. Baja y elige <b>«Añadir a pantalla de inicio»</b>.<br />

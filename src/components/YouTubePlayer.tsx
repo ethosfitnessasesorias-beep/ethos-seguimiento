@@ -92,7 +92,7 @@ export default function YouTubePlayer({ videoId, startAt = 0, autoplay = false, 
   }, [videoId])
 
   return (
-    <div style={{ position: 'relative', aspectRatio: '16/9', background: '#000', borderRadius: 16, overflow: 'hidden', border: '1px solid rgba(255,255,255,0.06)' }}>
+    <div style={{ position: 'relative', aspectRatio: '16/9', background: '#000', borderRadius: 16, overflow: 'hidden', border: '1px solid rgba(var(--line-rgb),0.06)' }}>
       <div ref={host} style={{ position: 'absolute', inset: 0 }} className="yt-host" />
       <style>{`.yt-host iframe{position:absolute;inset:0;width:100%;height:100%;border:0}`}</style>
     </div>

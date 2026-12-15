@@ -35,7 +35,7 @@ export default function Settings({ profile, onClose, onSignOut }: Props) {
         {/* header */}
         <div style={{ position: 'sticky', top: 0, background: colors.bg, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 'calc(14px + env(safe-area-inset-top)) 0 14px', zIndex: 1 }}>
           <div style={{ fontSize: 20, fontWeight: 700 }}>Ajustes</div>
-          <button onClick={onClose} style={{ background: colors.surface2, border: '1px solid rgba(255,255,255,0.1)', borderRadius: 999, width: 34, height: 34, color: mut(0.7), cursor: 'pointer', fontSize: 16 }}>✕</button>
+          <button onClick={onClose} style={{ background: colors.surface2, border: '1px solid rgba(var(--line-rgb),0.1)', borderRadius: 999, width: 34, height: 34, color: mut(0.7), cursor: 'pointer', fontSize: 16 }}>✕</button>
         </div>
 
         {/* identidad */}
@@ -56,7 +56,7 @@ export default function Settings({ profile, onClose, onSignOut }: Props) {
         <PasswordSection />
         {exp && (
           <Section title="AYUDA">
-            <button onClick={() => replayTour()} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 12, background: colors.surface1, border: '1px solid rgba(255,255,255,0.06)', borderRadius: 14, padding: '12px 14px', color: colors.text, fontFamily: 'inherit', cursor: 'pointer', textAlign: 'left' }}>
+            <button onClick={() => replayTour()} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 12, background: colors.surface1, border: '1px solid rgba(var(--line-rgb),0.06)', borderRadius: 14, padding: '12px 14px', color: colors.text, fontFamily: 'inherit', cursor: 'pointer', textAlign: 'left' }}>
               <ZeusAvatar size={38} expresion="guino" />
               <span style={{ flex: 1 }}>
                 <span style={{ display: 'block', fontSize: 13.5, fontWeight: 700 }}>Ver el tutorial otra vez</span>
@@ -72,7 +72,7 @@ export default function Settings({ profile, onClose, onSignOut }: Props) {
 
         {/* cerrar sesión */}
         <Section title="SESIÓN">
-          <button onClick={onSignOut} style={{ width: '100%', background: 'rgba(219,24,9,0.12)', color: colors.accent, border: '1px solid rgba(219,24,9,0.35)', borderRadius: 12, padding: 13, fontFamily: 'inherit', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>
+          <button onClick={onSignOut} style={{ width: '100%', background: 'rgba(var(--accent-rgb),0.12)', color: colors.accent, border: '1px solid rgba(var(--accent-rgb),0.35)', borderRadius: 12, padding: 13, fontFamily: 'inherit', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>
             Cerrar sesión
           </button>
         </Section>
@@ -222,7 +222,7 @@ function MyProfileSection({ profile: p, onSaved }: { profile: Profile; onSaved: 
   )
 
   const tile = (value: string, lbl: string, accent?: boolean) => (
-    <div style={{ background: colors.surface1, border: `1px solid ${accent ? 'rgba(219,24,9,0.35)' : 'rgba(255,255,255,0.06)'}`, borderRadius: 13, padding: '12px 8px', textAlign: 'center' }}>
+    <div style={{ background: colors.surface1, border: `1px solid ${accent ? 'rgba(var(--accent-rgb),0.35)' : 'rgba(var(--line-rgb),0.06)'}`, borderRadius: 13, padding: '12px 8px', textAlign: 'center' }}>
       <div style={{ fontSize: 17, fontWeight: 800, color: accent ? colors.accent : colors.text }}>{value}</div>
       <div style={{ fontSize: 10, color: mut(0.45), marginTop: 2 }}>{lbl}</div>
     </div>
@@ -292,7 +292,7 @@ function NotificationsSection({ clientId }: { clientId: string }) {
   const on = perm === 'granted'
   return (
     <Section title="NOTIFICACIONES">
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, background: colors.surface1, border: '1px solid rgba(255,255,255,0.06)', borderRadius: 14, padding: '14px 15px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 12, background: colors.surface1, border: '1px solid rgba(var(--line-rgb),0.06)', borderRadius: 14, padding: '14px 15px' }}>
         <div style={{ flex: 1 }}>
           <div style={{ fontSize: 13.5, fontWeight: 600 }}>Avisos y mensajes</div>
           <div style={{ fontSize: 11.5, color: mut(0.5), marginTop: 2 }}>
@@ -354,7 +354,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 const inputStyle = (disabled?: boolean): React.CSSProperties => ({
   width: '100%',
   background: disabled ? '#0c0c0c' : colors.surface2,
-  border: '1px solid rgba(255,255,255,0.1)',
+  border: '1px solid rgba(var(--line-rgb),0.1)',
   borderRadius: 10,
   padding: '12px 13px',
   color: disabled ? mut(0.45) : colors.text,
@@ -388,7 +388,7 @@ function pillBtn(primary: boolean): React.CSSProperties {
   return {
     background: primary ? colors.accent : colors.surface2,
     color: primary ? '#fff' : mut(0.7),
-    border: primary ? 'none' : '1px solid rgba(255,255,255,0.12)',
+    border: primary ? 'none' : '1px solid rgba(var(--line-rgb),0.12)',
     borderRadius: 999,
     padding: '9px 16px',
     fontFamily: 'inherit',

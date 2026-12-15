@@ -111,7 +111,7 @@ export default function Tutorial({ uid, name, onClose }: { uid: string; name: st
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 12 }}>
         <span style={{ flex: 1, fontSize: 12, fontWeight: 700, color: mut(0.5) }}>{pos + 1} / {list.length}</span>
         {!last && <button onClick={finish} style={{ background: 'none', border: 'none', color: mut(0.6), fontFamily: 'inherit', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', padding: '8px 6px' }}>Saltar</button>}
-        {i > 0 && !last && <button onClick={() => go(-1)} aria-label="Anterior" style={{ background: colors.surface2, border: '1px solid rgba(255,255,255,0.12)', color: colors.text, fontFamily: 'inherit', fontSize: 13, fontWeight: 700, cursor: 'pointer', padding: '8px 13px', borderRadius: 999 }}>‹</button>}
+        {i > 0 && !last && <button onClick={() => go(-1)} aria-label="Anterior" style={{ background: colors.surface2, border: '1px solid rgba(var(--line-rgb),0.12)', color: colors.text, fontFamily: 'inherit', fontSize: 13, fontWeight: 700, cursor: 'pointer', padding: '8px 13px', borderRadius: 999 }}>‹</button>}
         <button onClick={next} style={{ background: colors.accent, border: 'none', color: '#fff', fontFamily: 'inherit', fontSize: 13, fontWeight: 700, cursor: 'pointer', padding: '9px 18px', borderRadius: 999 }}>
           {i === 0 ? 'Empezar' : last ? '¡A entrenar!' : 'Siguiente'}
         </button>

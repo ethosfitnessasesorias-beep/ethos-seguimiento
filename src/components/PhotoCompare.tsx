@@ -80,7 +80,7 @@ function ComparePane({ label, photo, weight }: { label: string; photo?: PhotoWit
   return (
     <div>
       <div style={{ fontSize: 10.5, letterSpacing: 1, color: mut(0.45), fontWeight: 700, marginBottom: 6 }}>{label.toUpperCase()}</div>
-      <div style={{ position: 'relative', aspectRatio: '3 / 4', borderRadius: 12, overflow: 'hidden', background: '#161616', border: '1px solid rgba(255,255,255,0.06)' }}>
+      <div style={{ position: 'relative', aspectRatio: '3 / 4', borderRadius: 12, overflow: 'hidden', background: '#161616', border: '1px solid rgba(var(--line-rgb),0.06)' }}>
         {photo?.url ? (
           <img src={photo.url} alt={photo.log_date} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
         ) : (
@@ -100,7 +100,7 @@ function PhotoSelect({ photos, value, onChange }: { photos: PhotoWithUrl[]; valu
     <select
       value={value}
       onChange={(e) => onChange(Number(e.target.value))}
-      style={{ width: '100%', background: colors.surface2, border: '1px solid rgba(255,255,255,0.12)', borderRadius: 10, padding: '9px 10px', color: colors.text, fontFamily: 'inherit', fontSize: 12.5, outline: 'none' }}
+      style={{ width: '100%', background: colors.surface2, border: '1px solid rgba(var(--line-rgb),0.12)', borderRadius: 10, padding: '9px 10px', color: colors.text, fontFamily: 'inherit', fontSize: 12.5, outline: 'none' }}
     >
       {photos.map((p, i) => (
         <option key={p.id} value={i} style={{ background: colors.surface2 }}>

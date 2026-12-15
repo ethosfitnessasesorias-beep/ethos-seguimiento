@@ -15,7 +15,7 @@ export interface CelebrationData {
   subtitle: string // "Sesión A · Semana 2"
 }
 
-const COLORS = ['#db1809', '#ffffff', '#f5c242', '#ff5a45', '#f5c242']
+const COLORS = ['var(--accent)', '#ffffff', '#f5c242', '#ff5a45', '#f5c242']
 const WORD = 'ENHORABUENA'
 const thou = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
 
@@ -108,7 +108,7 @@ export default function Celebration({ data, onClose }: { data: CelebrationData; 
                   </div>
                 )}
                 {delta != null && (
-                  <div className="cb-badge cb-vol" style={{ animationDelay: '3s', ...(delta < 0 ? { color: 'rgba(245,245,245,.75)', borderColor: 'rgba(255,255,255,.2)', background: 'rgba(255,255,255,.06)' } : {}) }}>
+                  <div className="cb-badge cb-vol" style={{ animationDelay: '3s', ...(delta < 0 ? { color: 'rgba(var(--text-rgb),.75)', borderColor: 'rgba(var(--line-rgb),.2)', background: 'rgba(var(--line-rgb),.06)' } : {}) }}>
                     {delta >= 0 ? '+' : ''}{(delta * k).toFixed(1)}% VOLUMEN{data.lastDate ? ` vs. ${data.lastDate}` : ''}
                   </div>
                 )}

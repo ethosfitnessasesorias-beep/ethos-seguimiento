@@ -36,12 +36,12 @@ function BodyDiagram() {
         <line x1={90} y1={100} x2={68} y2={250} />
       </g>
       {/* cabeza */}
-      <circle cx={130} cy={40} r={26} fill={BODY} stroke="rgba(255,255,255,0.18)" strokeWidth={1.5} />
+      <circle cx={130} cy={40} r={26} fill={BODY} stroke="rgba(var(--line-rgb),0.18)" strokeWidth={1.5} />
       {/* torso + piernas */}
       <path
         d="M122 60 L138 60 L138 78 C170 84 176 90 176 98 C176 150 166 200 158 250 C168 270 176 285 176 300 L170 452 L146 452 L136 322 Q130 314 124 322 L114 452 L90 452 L84 300 C92 285 96 270 102 250 C94 200 84 150 84 98 C84 90 90 84 122 78 Z"
         fill={BODY}
-        stroke="rgba(255,255,255,0.18)"
+        stroke="rgba(var(--line-rgb),0.18)"
         strokeWidth={1.5}
       />
       {/* líneas de medida */}
@@ -78,7 +78,7 @@ export default function MeasureGuide() {
           flex: 'none',
           borderRadius: '50%',
           border: `1.5px solid ${colors.accent}`,
-          background: 'rgba(219,24,9,0.12)',
+          background: 'rgba(var(--accent-rgb),0.12)',
           color: '#f5a99f',
           fontSize: 13,
           fontWeight: 800,

@@ -37,7 +37,7 @@ export default function NotifPrompt({ clientId }: { clientId: string }) {
   }
 
   return (
-    <div style={{ margin: '0 0 14px', background: colors.surface1, border: '1px solid rgba(255,255,255,0.1)', borderRadius: 16, padding: '14px 15px' }}>
+    <div style={{ margin: '0 0 14px', background: colors.surface1, border: '1px solid rgba(var(--line-rgb),0.1)', borderRadius: 16, padding: '14px 15px' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
         <div style={{ width: 38, height: 38, flex: 'none', borderRadius: '50%', background: colors.surface2, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 18 }}>🔔</div>
         <div style={{ flex: 1 }}>
@@ -49,7 +49,7 @@ export default function NotifPrompt({ clientId }: { clientId: string }) {
         </button>
         <button onClick={dismiss} style={{ background: 'none', border: 'none', color: mut(0.4), cursor: 'pointer', fontSize: 15 }}>✕</button>
       </div>
-      {msg && <div style={{ fontSize: 11.5, color: mut(0.7), marginTop: 10, borderTop: '1px solid rgba(255,255,255,0.08)', paddingTop: 9 }}>{msg}</div>}
+      {msg && <div style={{ fontSize: 11.5, color: mut(0.7), marginTop: 10, borderTop: '1px solid rgba(var(--line-rgb),0.08)', paddingTop: 9 }}>{msg}</div>}
     </div>
   )
 }
