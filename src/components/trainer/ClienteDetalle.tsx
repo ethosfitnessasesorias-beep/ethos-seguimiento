@@ -38,6 +38,7 @@ import { giftTimeline, listClaims, removeMilestoneClaim, setGiftNote, setMilesto
 import { addOffer, deleteOffer, listOffers, setOfferLaunched, setOfferNotes, type ClientOffer } from '../../lib/offers'
 import { addReminder } from '../../lib/reminders'
 import { generateClientReport } from '../../lib/report'
+import { buildClientExport, downloadText } from '../../lib/exportClaude'
 import Modal from '../Modal'
 import MetricChart from '../MetricChart'
 import Composicion from '../Composicion'
@@ -81,6 +82,19 @@ export default function ClienteDetalle({ clientId, tTab, setTTab, goClientes, go
   const [loading, setLoading] = useState(true)
   const [editing, setEditing] = useState(false)
   const [comparePair, setComparePair] = useState<ComparePair | null>(null)
+  const [exporting, setExporting] = useState(false)
+  const [exportMsg, setExportMsg] = useState<string | null>(null)
+  const exportForClaude = async () => {
+    if (!profile) return
+    setExporting(true); setExportMsg(null)
+    try {
+      const { filename, text } = await buildClientExport(profile, weights, perims, steps, stats)
+      downloadText(filename, text)
+      setExportMsg('Descargado ✓')
+    } catch (e) {
+      setExportMsg(e instanceof Error ? `No se pudo exportar: ${e.message}` : 'No se pudo exportar.')
+    } finally { setExporting(false) }
+  }
   const [gestionTab, setGestionTab] = useState<'estado' | 'notas' | 'contacto' | 'regalos' | 'ofertas'>('estado')
 
   const load = () => {
@@ -154,6 +168,15 @@ export default function ClienteDetalle({ clientId, tTab, setTTab, goClientes, go
             >
               ↓ Informe PDF
             </button>
+            <button
+              onClick={exportForClaude}
+              disabled={exporting || !profile}
+              title="Todos sus entrenos y métricas hasta hoy en un archivo de texto (.md) para dárselo a un proyecto de Claude"
+              style={{ background: colors.surface2, color: colors.text, border: '1px solid rgba(255,255,255,0.12)', borderRadius: 11, padding: '9px 15px', fontFamily: 'inherit', fontSize: 13, fontWeight: 700, cursor: exporting ? 'default' : 'pointer', opacity: exporting ? 0.6 : 1 }}
+            >
+              {exporting ? 'Preparando…' : '⬇ Exportar para Claude'}
+            </button>
+            {exportMsg && <div style={{ fontSize: 11, color: exportMsg.includes('✓') ? colors.green : '#f5a99f', maxWidth: 170 }}>{exportMsg}</div>}
           </div>
         </div>
       </div>
