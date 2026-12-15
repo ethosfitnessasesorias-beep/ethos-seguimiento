@@ -417,3 +417,8 @@
 /* La zona de contenido va por encima de la cabecera y la barra inferior: así las
    pantallas completas y las ventanas que se abren desde dentro las tapan, como antes. */
 .t-app > *:not(.t-header):not(.t-tabbar) { z-index: 2; }
+
+/* Los adornos (rayos, cenefas) son más anchos que la pantalla: se recortan para que
+   no ensanchen la página en el móvil (eso desplazaba la pantalla y los toques). */
+.t-app { overflow: hidden; overflow: clip; }
+html[data-rango], html[data-rango] body { overflow-x: hidden; overflow-x: clip; max-width: 100%; }
