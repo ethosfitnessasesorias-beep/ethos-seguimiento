@@ -353,10 +353,13 @@
 
 /* Capas decorativas (solo CSS). Se enganchan con clases t-* añadidas a la maqueta. */
 .t-app { position: relative; isolation: isolate; background: var(--app-bg) !important; }
-.t-app::before, .t-app::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0; }
+.t-app::before, .t-app::after { content: ""; position: absolute; inset: 0; pointer-events: none; z-index: -1; }
 .t-app::before { background: var(--fx-tex); animation: var(--fx-tex-anim); }
 .t-app::after { background-image: var(--fx-part); background-size: var(--fx-part-size); background-position: 10px 20px, 60px 70px, 30px 5px; opacity: var(--fx-part-op); animation: var(--fx-part-anim); }
-.t-app > * { position: relative; z-index: 1; }
+/* Los adornos van POR DETRÁS (z-index negativo dentro de .t-app) en vez de subir de capa
+   a los hijos: si la zona de contenido se convierte en una capa propia, iOS recorta dentro
+   de ella las pantallas completas (Logros, entreno, ventanas) y los toques dejan de coincidir. */
+.t-header { position: relative; }
 .t-header::before, .t-header::after { content: ""; position: absolute; pointer-events: none; z-index: -1; }
 .t-header::before { left: var(--fx-rays-left); top: var(--fx-rays-top); width: var(--fx-rays-w); height: var(--fx-rays-h); margin-left: calc(var(--fx-rays-w) / -2); border-radius: var(--fx-rays-radius);
   background: var(--fx-rays); -webkit-mask-image: var(--fx-rays-mask); mask-image: var(--fx-rays-mask); animation: var(--fx-rays-anim); }
@@ -414,11 +417,7 @@
 [data-rango] [style*="background: var(--surface1)"][style*="border: 1px solid"],
 [data-rango] [style*="background-color: var(--surface1)"][style*="border: 1px solid"] { background: var(--card-bg) !important; box-shadow: var(--card-shadow); }
 
-/* La zona de contenido va por encima de la cabecera y la barra inferior: así las
-   pantallas completas y las ventanas que se abren desde dentro las tapan, como antes. */
-.t-app > *:not(.t-header):not(.t-tabbar) { z-index: 2; }
-
 /* Los adornos (rayos, cenefas) son más anchos que la pantalla: se recortan para que
    no ensanchen la página en el móvil (eso desplazaba la pantalla y los toques). */
-.t-app { overflow: hidden; overflow: clip; }
-html[data-rango], html[data-rango] body { overflow-x: hidden; overflow-x: clip; max-width: 100%; }
+.t-app { overflow: hidden; } /* «hidden» y no «clip»: con clip la cabecera fija de Logros dejaba de quedarse arriba */
+html[data-rango], html[data-rango] body { overflow-x: hidden; max-width: 100%; }

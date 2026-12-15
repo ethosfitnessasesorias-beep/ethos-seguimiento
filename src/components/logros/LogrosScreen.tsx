@@ -99,7 +99,7 @@ export default function LogrosScreen({ prog, uid, canDemo, demo, onDemo, onClose
   }
 
   return (
-    <div className="om-scroll t-app" style={{ position: 'fixed', inset: 0, zIndex: 300, background: colors.bg, overflowY: 'auto', display: 'flex', justifyContent: 'center' }}>
+    <div className="om-scroll t-app" style={{ position: 'fixed', inset: 0, zIndex: 300, background: colors.bg, overflowY: 'auto', display: 'flex', justifyContent: 'center', alignItems: 'flex-start' }}>
       <div style={{ width: '100%', maxWidth: 480, padding: '0 18px calc(40px + env(safe-area-inset-bottom))' }}>
         <div style={{ position: 'sticky', top: 0, zIndex: 2, margin: '0 -18px', background: 'rgba(0,0,0,0.35)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: 'calc(14px + env(safe-area-inset-top)) 18px 12px' }}>
           <div className="t-h" style={{ fontSize: 20, fontWeight: 800 }}>Logros</div>
