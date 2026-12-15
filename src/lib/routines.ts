@@ -611,6 +611,22 @@ export async function workoutsOn(clientId: string, date: string): Promise<{ id: 
   return (data ?? []) as { id: string; day_id: string | null; finished_at: string | null }[]
 }
 
+export interface SessionInfo { id: string; day_id: string | null; log_date: string; finished_at: string | null; created_at: string; nsets: number }
+/** Sesiones (terminadas o a medias) entre dos fechas, con cuántas series llevan apuntadas. */
+export async function sessionsBetween(clientId: string, from: string, to: string): Promise<SessionInfo[]> {
+  const { data, error } = await supabase
+    .from('workout_logs').select('id, day_id, log_date, finished_at, created_at, set_logs(count)')
+    .eq('client_id', clientId).gte('log_date', from).lte('log_date', to).order('created_at', { ascending: true })
+  if (error) throw error
+  return ((data ?? []) as unknown as (Omit<SessionInfo, 'nsets'> & { set_logs: { count: number }[] | null })[])
+    .map(({ set_logs, ...w }) => ({ ...w, nsets: set_logs?.[0]?.count ?? 0 }))
+}
+export async function getWorkout(id: string): Promise<WorkoutLog> {
+  const { data, error } = await supabase.from('workout_logs').select('*').eq('id', id).single()
+  if (error) throw error
+  return data as WorkoutLog
+}
+
 /**
  * Volumen (kg × reps de las series hechas) de la sesión anterior del MISMO día
  * de rutina, para comparar al terminar. null si es la primera vez.

@@ -5,8 +5,8 @@ import { isoAddDays, listEvents, setEventCompleted, todayStr, weekdayOfISO, type
 import { GROUP_TECHNIQUES, TECHNIQUE_INFO, type Technique } from '../../lib/routineContract'
 import {
   e1rm, exerciseHistory, finishWorkout, getActiveRoutine, lastSetsForDay, liftSummaries, listSetLogs,
-  previousBests, previousSessionVolume, saveWorkoutNotes, startWorkout, workoutsOn,
-  type ExerciseSession, type FullDay, type FullItem, type FullRoutine, type LiftSummary, type SetLog, type WorkoutLog,
+  previousBests, previousSessionVolume, saveWorkoutNotes, sessionsBetween, startWorkout, getWorkout,
+  type ExerciseSession, type SessionInfo, type FullDay, type FullItem, type FullRoutine, type LiftSummary, type SetLog, type WorkoutLog,
 } from '../../lib/routines'
 import { WorkoutQueue, flushOrphanQueues, newSetLogId, type SyncState } from '../../lib/workoutSync'
 import { fullDate } from '../../lib/metrics'
@@ -173,28 +173,45 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
   const [liftSearch, setLiftSearch] = useState('')
   const [video, setVideo] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
-  // Sesiones de HOY por día de rutina: 'done' = terminada y entregada, 'open' = a medias.
-  const [todayState, setTodayState] = useState<Map<string, 'done' | 'open'>>(new Map())
+  // Sesión de cada día de rutina en la SEMANA que se está viendo (terminada o a medias),
+  // y las que se quedaron a medias en las últimas semanas: nada apuntado se pierde.
+  const [wk, setWk] = useState<Map<string, SessionInfo>>(new Map())
+  const [pending, setPending] = useState<SessionInfo[]>([])
   const [justDone, setJustDone] = useState(false) // acaba de terminar: muestra la enhorabuena
   const introTimer = useRef<number | null>(null) // paso de la intro al entreno: se cancela al saltarla
   const clearIntro = () => { if (introTimer.current) { clearTimeout(introTimer.current); introTimer.current = null } }
   useEffect(() => clearIntro, [])
 
-  const loadToday = async () => {
-    const ws = await workoutsOn(clientId, todayStr()).catch(() => [])
-    const m = new Map<string, 'done' | 'open'>()
+  const wkFor = useRef<string | null>(null) // semana para la que `wk` ya está cargado
+  const loadWeek = async (): Promise<Map<string, SessionInfo>> => {
+    const t = todayStr()
+    const mon = isoAddDays(t, -weekdayOfISO(t) + weekOffset * 7)
+    const from = isoAddDays(t, -28) < mon ? isoAddDays(t, -28) : mon
+    const to = isoAddDays(mon, 6) > t ? isoAddDays(mon, 6) : t
+    const ws = await sessionsBetween(clientId, from, to).catch(() => [] as SessionInfo[])
+    // De cada (semana, día de rutina) cuenta la última sesión con algo apuntado o ya terminada.
+    const last = new Map<string, SessionInfo>()
     for (const w of ws) {
-      if (!w.day_id) continue
-      if (w.finished_at) m.set(w.day_id, 'done')
-      else if (m.get(w.day_id) !== 'done') m.set(w.day_id, 'open')
+      if (!w.day_id || (!w.finished_at && w.nsets === 0)) continue
+      last.set(`${isoAddDays(w.log_date, -weekdayOfISO(w.log_date))}|${w.day_id}`, w)
     }
-    setTodayState(m)
+    const m = new Map<string, SessionInfo>()
+    const pend: SessionInfo[] = []
+    for (const [k, w] of last) {
+      if (k.startsWith(`${mon}|`)) m.set(w.day_id as string, w)
+      if (!w.finished_at && w.log_date >= isoAddDays(t, -28)) pend.push(w)
+    }
+    wkFor.current = `${clientId}|${mon}`
+    setWk(m)
+    setPending(pend.sort((a, b) => (a.log_date < b.log_date ? 1 : -1)))
+    return m
   }
+  useEffect(() => { loadWeek() }, [clientId, weekOffset]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const load = async () => {
     // Series que se quedaron en el móvil de una sesión anterior: se envían ahora.
     flushOrphanQueues(workout?.id).catch(() => {})
-    loadToday()
+    loadWeek()
     try {
       const r = await getActiveRoutine(clientId)
       setRoutine(r)
@@ -227,17 +244,28 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
   // Modo inmersivo: en la sesión y pantallas asociadas se oculta la barra de la app.
   useEffect(() => { onImmersiveChange?.(view === 'live' || view === 'done' || view === 'history' || !!starting) }, [view, starting, onImmersiveChange])
 
-  const begin = async (d: FullDay) => {
+  // resumeId: continuar una sesión a medias (de hoy o de otro día). repeat: volver a
+  // hacer esta semana una sesión que ya se entregó otro día.
+  const begin = async (d: FullDay, opts?: { resumeId?: string; repeat?: boolean }) => {
     setErr(null)
     if (d.items.length === 0) { setErr('Ese día todavía no tiene ejercicios.'); return }
-    // Una sesión ya entregada HOY no se repite hoy (se registraría en el mismo día).
-    // A partir de mañana se puede hacer otra vez, con lo de hoy como "última vez".
-    if (todayState.get(d.id) === 'done') { setErr(`Ya has completado «${d.name}» hoy. Podrás volver a hacerla a partir de mañana, con tus marcas de hoy como referencia.`); return }
+    // Al llegar desde «Hoy» la semana puede no estar cargada todavía: se espera a tenerla.
+    const cur = (wkFor.current === `${clientId}|${isoAddDays(today, -todayWd + weekOffset * 7)}` ? wk : await loadWeek()).get(d.id)
+    const resumeId = opts?.resumeId ?? (cur && !cur.finished_at ? cur.id : null)
+    if (!resumeId && cur?.finished_at) {
+      // Una sesión ya entregada HOY no se repite hoy (se registraría en el mismo día).
+      if (cur.log_date === today) { setErr(`Ya has completado «${d.name}» hoy. Podrás volver a hacerla a partir de mañana, con tus marcas de hoy como referencia.`); return }
+      if (!opts?.repeat) { setSelDayId(d.id); scrollAppToTop(true); return }
+    }
     setStarting(d) // animación de arranque
     try {
-      const evs = await listEvents(clientId, today, today)
-      const ev = evs.find((e) => e.type === 'entreno' && e.detail === d.id) ?? evs.find((e) => e.type === 'entreno' && e.program_id === routine?.id) ?? null
-      const w = await startWorkout(clientId, routine?.id ?? null, d.id, ev?.id ?? null)
+      // Una sesión a medias se retoma tal cual, con su fecha; una nueva se registra hoy.
+      const prev = resumeId ? await getWorkout(resumeId) : null
+      const date = prev?.log_date ?? today
+      const evs = await listEvents(clientId, date, date)
+      const ev = (prev?.event_id ? evs.find((e) => e.id === prev.event_id) : null) ?? evs.find((e) => e.type === 'entreno' && e.detail === d.id) ?? evs.find((e) => e.type === 'entreno' && e.program_id === routine?.id) ?? null
+      const w = prev ?? await startWorkout(clientId, routine?.id ?? null, d.id, ev?.id ?? null)
+      setWeekOffset(0)
       setDay(d)
       setEvent(ev)
       setWorkout(w)
@@ -388,13 +416,31 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
         onPickDay={(d) => { setSelDayId(d.id); scrollAppToTop(true) }}
       />
 
+      {/* Sesiones que se quedaron a medias otro día (y no son la que se ve abajo) */}
+      {pending.filter((w) => !(w.day_id === nextDay?.id && wk.get(w.day_id as string)?.id === w.id)).slice(0, 2).map((w) => {
+        const d = routine.days.find((x) => x.id === w.day_id)
+        if (!d) return null
+        return (
+          <button key={w.id} onClick={() => begin(d, { resumeId: w.id })} className="tap" style={{ width: '100%', marginTop: 10, display: 'flex', alignItems: 'center', gap: 11, background: 'rgba(245,166,35,0.1)', border: `1px solid ${colors.amber}`, borderRadius: 14, padding: '11px 13px', color: colors.text, fontFamily: 'inherit', cursor: 'pointer', textAlign: 'left' }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 10.5, letterSpacing: 1.2, fontWeight: 700, color: colors.amber }}>ENTRENO A MEDIAS</div>
+              <div style={{ fontSize: 13, fontWeight: 700, marginTop: 2, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{d.name}</div>
+              <div style={{ fontSize: 11, color: mut(0.55), marginTop: 1 }}>{w.log_date === today ? 'Hoy' : fullDate(w.log_date)} · {w.nsets} {w.nsets === 1 ? 'serie apuntada' : 'series apuntadas'}</div>
+            </div>
+            <span style={{ fontSize: 12, fontWeight: 800, color: colors.amber, flex: 'none' }}>Continuar ›</span>
+          </button>
+        )
+      })}
+
       {/* Zeus apoyado sobre la sesión que toca (dormido si hoy es de descanso) */}
       {nextDay && showZeus && (() => {
-        const st = todayState.get(nextDay.id)
+        const cs = wk.get(nextDay.id)
+        const st = cs ? (cs.finished_at ? 'done' : 'open') : undefined
         const z = restDay
           ? { e: 'cansado' as const, t: featuredWd === (todayWd + 1) % 7 ? `Hoy toca descansar. Mañana, a por todas con ${nextDay.name}.` : `Hoy toca descansar. La próxima: ${nextDay.name}, el ${featuredWd != null ? ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'][featuredWd] : 'próximo día'}.` }
-          : st === 'done' && featuredIsToday ? { e: 'feliz' as const, t: 'Entreno hecho. Así me gusta. Ahora come y descansa.' }
-          : st === 'open' ? { e: 'serio' as const, t: 'Lo has dejado a medias. Vamos, que queda poco.' }
+          : st === 'done' && cs?.log_date === today ? { e: 'feliz' as const, t: 'Entreno hecho. Así me gusta. Ahora come y descansa.' }
+          : st === 'done' ? { e: 'feliz' as const, t: 'Esta sesión ya está hecha. Buen trabajo.' }
+          : st === 'open' ? { e: 'serio' as const, t: 'Lo has dejado a medias. Tranquilo: lo que apuntaste sigue guardado.' }
           : featuredIsToday ? { e: 'motivado' as const, t: `Hoy toca ${nextDay.name}. Sin excusas.` }
           : { e: 'guino' as const, t: 'Échale un ojo a esta sesión y llega preparado.' }
         return (
@@ -416,41 +462,62 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
               {groups.map((g) => <span key={g} style={{ fontSize: 11, fontWeight: 600, background: 'rgba(255,255,255,0.06)', padding: '4px 10px', borderRadius: 999, textTransform: 'capitalize' }}>{g}</span>)}
             </div>
           )}
-          {todayState.get(nextDay.id) === 'done' && weekOffset !== 0 ? (
-            // Otra semana de la misma sesión: no está "completada", sólo que hoy ya se hizo.
-            <div style={{ marginTop: 14, background: colors.surface2, border: '1px solid rgba(255,255,255,0.08)', borderRadius: 14, padding: 14, textAlign: 'center' }}>
-              <div style={{ fontSize: 13.5, fontWeight: 700, color: mut(0.8) }}>Esta sesión ya la has hecho hoy</div>
-              <div style={{ fontSize: 11.5, color: mut(0.55), marginTop: 4, lineHeight: 1.45 }}>Podrás volver a hacerla a partir de mañana, y verás tus marcas de hoy como referencia.</div>
-            </div>
-          ) : todayState.get(nextDay.id) === 'done' ? (
-            <div style={{ marginTop: 14, background: 'rgba(74,222,128,0.12)', border: `1px solid ${colors.green}`, borderRadius: 14, padding: 14, color: colors.green, fontSize: 14, fontWeight: 800, textAlign: 'center' }}>
-              ✓ Entreno de hoy completado
-              <div style={{ fontSize: 11.5, fontWeight: 600, color: mut(0.6), marginTop: 4 }}>Ya está entregado a tu entrenador. ¡Buen trabajo!</div>
-            </div>
-          ) : nextDay.items.length === 0 ? (
-            <div style={{ marginTop: 14, background: colors.surface2, borderRadius: 14, padding: 14, color: mut(0.55), fontSize: 13, fontWeight: 600, textAlign: 'center' }}>Este día todavía no tiene ejercicios.</div>
-          ) : (
-          <button onClick={() => begin(nextDay)} className="tap" style={{ width: '100%', marginTop: 14, background: colors.accent, color: '#fff', border: 'none', borderRadius: 14, padding: 15, fontFamily: 'inherit', fontSize: 14.5, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 9, boxShadow: '0 10px 26px rgba(219,24,9,0.35)' }}>
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="#fff"><path d="M7 4.5v15l13-7.5z" /></svg>
-            {todayState.get(nextDay.id) === 'open' ? 'Continuar entreno' : 'Empezar entreno'}
-          </button>
-          )}
+          {(() => {
+            const cs = wk.get(nextDay.id)
+            const startBtn = (text: string, onClick: () => void, ghost?: boolean) => (
+              <button onClick={onClick} className="tap" style={{ width: '100%', marginTop: ghost ? 9 : 14, background: ghost ? 'transparent' : colors.accent, color: ghost ? mut(0.75) : '#fff', border: ghost ? '1px solid rgba(255,255,255,0.14)' : 'none', borderRadius: 14, padding: ghost ? 11 : 15, fontFamily: 'inherit', fontSize: ghost ? 12.5 : 14.5, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 9, boxShadow: ghost ? 'none' : '0 10px 26px rgba(219,24,9,0.35)' }}>
+                {!ghost && <svg width="15" height="15" viewBox="0 0 24 24" fill="#fff"><path d="M7 4.5v15l13-7.5z" /></svg>}
+                {text}
+              </button>
+            )
+            if (cs?.finished_at && cs.log_date === today) return (
+              <div style={{ marginTop: 14, background: 'rgba(74,222,128,0.12)', border: `1px solid ${colors.green}`, borderRadius: 14, padding: 14, color: colors.green, fontSize: 14, fontWeight: 800, textAlign: 'center' }}>
+                ✓ Entreno de hoy completado
+                <div style={{ fontSize: 11.5, fontWeight: 600, color: mut(0.6), marginTop: 4 }}>Ya está entregado a tu entrenador. ¡Buen trabajo!</div>
+              </div>
+            )
+            if (cs?.finished_at) return (
+              <>
+                <div style={{ marginTop: 14, background: 'rgba(74,222,128,0.12)', border: `1px solid ${colors.green}`, borderRadius: 14, padding: 14, color: colors.green, fontSize: 14, fontWeight: 800, textAlign: 'center' }}>
+                  ✓ Completado el {fullDate(cs.log_date)}
+                  <div style={{ fontSize: 11.5, fontWeight: 600, color: mut(0.6), marginTop: 4 }}>{cs.nsets} series registradas y entregadas a tu entrenador.</div>
+                </div>
+                {startBtn('Repetir esta sesión hoy', () => begin(nextDay, { repeat: true }), true)}
+              </>
+            )
+            if (nextDay.items.length === 0) return <div style={{ marginTop: 14, background: colors.surface2, borderRadius: 14, padding: 14, color: mut(0.55), fontSize: 13, fontWeight: 600, textAlign: 'center' }}>Este día todavía no tiene ejercicios.</div>
+            if (cs) return (
+              <>
+                <div style={{ marginTop: 14, background: 'rgba(245,166,35,0.1)', border: `1px solid ${colors.amber}`, borderRadius: 14, padding: '11px 14px', textAlign: 'center' }}>
+                  <div style={{ fontSize: 13.5, fontWeight: 800, color: colors.amber }}>A medias · {cs.nsets} {cs.nsets === 1 ? 'serie apuntada' : 'series apuntadas'}</div>
+                  <div style={{ fontSize: 11.5, color: mut(0.6), marginTop: 3, lineHeight: 1.45 }}>{cs.log_date === today ? 'Lo que llevas apuntado está guardado.' : `La empezaste el ${fullDate(cs.log_date)} y no la terminaste. Lo que apuntaste está guardado.`}</div>
+                </div>
+                {startBtn('Continuar entreno', () => begin(nextDay))}
+              </>
+            )
+            return (
+              <>
+                {startBtn(weekOffset === 0 ? 'Empezar entreno' : 'Hacer esta sesión hoy', () => begin(nextDay))}
+                {weekOffset !== 0 && <div style={{ fontSize: 11, color: mut(0.45), marginTop: 7, textAlign: 'center' }}>{weekOffset < 0 ? 'Esa semana no hay nada registrado de esta sesión.' : 'Semana sin empezar.'} Si la haces ahora, se guarda con la fecha de hoy.</div>}
+              </>
+            )
+          })()}
           {err && <div style={{ fontSize: 12, color: '#f5a99f', marginTop: 8 }}>{err}</div>}
         </div>
       )}
 
       <div style={label}>TU RUTINA</div>
       <div style={{ ...card, overflow: 'hidden' }}>
-        {routine.days.map((d, i) => (
+        {routine.days.map((d, i) => { const cs = wk.get(d.id); const dst = cs ? (cs.finished_at ? 'done' : 'open') : undefined; return (
           <button key={d.id} onClick={() => begin(d)} className="tap" style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 13, padding: '12px 15px', borderBottom: i < routine.days.length - 1 ? '1px solid rgba(255,255,255,0.05)' : 'none', background: 'none', border: 'none', color: colors.text, fontFamily: 'inherit', cursor: 'pointer', textAlign: 'left' }}>
-            <div style={{ width: 38, height: 38, flex: 'none', borderRadius: 11, background: todayState.get(d.id) === 'done' ? colors.green : d.id === nextDay?.id ? colors.accent : colors.surface2, color: todayState.get(d.id) === 'done' ? '#062' : d.id === nextDay?.id ? '#fff' : mut(0.7), display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, fontWeight: 800 }}>{String.fromCharCode(65 + i)}</div>
+            <div style={{ width: 38, height: 38, flex: 'none', borderRadius: 11, background: dst === 'done' ? colors.green : d.id === nextDay?.id ? colors.accent : colors.surface2, color: dst === 'done' ? '#062' : d.id === nextDay?.id ? '#fff' : mut(0.7), display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, fontWeight: 800 }}>{String.fromCharCode(65 + i)}</div>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ fontSize: 13.5, fontWeight: 600 }}>{d.name}</div>
               <div style={{ fontSize: 11, color: mut(0.45), marginTop: 2 }}>{d.items.length} ejercicios{d.weekday != null ? ` · ${['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'][d.weekday]}` : ''}</div>
             </div>
-            <span style={{ fontSize: 11, fontWeight: 700, color: todayState.get(d.id) === 'done' ? colors.green : todayState.get(d.id) === 'open' ? colors.amber : d.weekday === todayWd ? colors.accent : mut(0.4) }}>{todayState.get(d.id) === 'done' ? '✓ Hecho hoy' : todayState.get(d.id) === 'open' ? 'A medias ›' : d.items.length === 0 ? 'Vacío' : d.weekday === todayWd ? 'Hoy' : '›'}</span>
+            <span style={{ fontSize: 11, fontWeight: 700, color: dst === 'done' ? colors.green : dst === 'open' ? colors.amber : d.weekday === todayWd && weekOffset === 0 ? colors.accent : mut(0.4) }}>{dst === 'done' ? (cs?.log_date === today ? '✓ Hecho hoy' : '✓ Hecho') : dst === 'open' ? 'A medias ›' : d.items.length === 0 ? 'Vacío' : d.weekday === todayWd && weekOffset === 0 ? 'Hoy' : '›'}</span>
           </button>
-        ))}
+        ) })}
       </div>
 
       {activeLifts.length > 0 && (
