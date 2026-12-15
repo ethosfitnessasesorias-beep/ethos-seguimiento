@@ -88,7 +88,7 @@ export default function ClienteDetalle({ clientId, tTab, setTTab, goClientes, go
     if (!profile) return
     setExporting(true); setExportMsg(null)
     try {
-      const { filename, text } = await buildClientExport(profile, weights, perims, steps, stats)
+      const { filename, text } = await buildClientExport(profile.id)
       downloadText(filename, text)
       setExportMsg('Descargado ✓')
     } catch (e) {
