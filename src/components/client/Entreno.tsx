@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { colors, mut } from '../../theme'
 import type { Profile } from '../../lib/db'
 import { isoAddDays, listEvents, setEventCompleted, todayStr, weekdayOfISO, type CalEvent } from '../../lib/events'
@@ -913,25 +914,37 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
 
   if (!ready) return <div style={{ fontSize: 12.5, color: mut(0.4), padding: 20 }}>Preparando la sesión…</div>
 
-  const tryExit = () => { if (doneSets === 0) onExit(); else setAskExit(true) }
+  const tryExit = () => setAskExit(true)
   const leaveHalf = async () => { setAskExit(false); await queue.flush().catch(() => false); onExit() }
-  const exitDialog = askExit && (
-    <div onClick={() => setAskExit(false)} role="dialog" aria-label="Salir del entreno" style={{ position: 'fixed', inset: 0, zIndex: 400, background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-      <div onClick={(e) => e.stopPropagation()} className="modal-pop" style={{ width: '100%', maxWidth: 360, background: colors.surface1, border: '1px solid rgba(var(--line-rgb),0.1)', borderRadius: 20, padding: '20px 18px 14px' }}>
-        <div style={{ fontSize: 17, fontWeight: 800, lineHeight: 1.3 }}>¿Terminas aquí o lo acabas otro día?</div>
-        <div style={{ fontSize: 12.5, color: mut(0.6), marginTop: 6 }}>Llevas <b style={{ color: colors.text }}>{doneSets} de {plannedSets} series</b> ({Math.round(Math.min(1, plannedSets ? doneSets / plannedSets : 1) * 100)} %).</div>
-        {!complete && <div style={{ fontSize: 12, color: colors.amber, marginTop: 8, lineHeight: 1.45, background: 'rgba(var(--amber-rgb),0.08)', border: '1px solid rgba(var(--amber-rgb),0.3)', borderRadius: 10, padding: '8px 10px' }}>Para que cuente como entreno cumplido y sume rayos hace falta el 80 % de las series (te faltan {missing}). Si lo terminas ahora, se entrega igualmente a tu entrenador, pero no suma.</div>}
-        <button onClick={() => { setAskExit(false); finishClick(true) }} disabled={finishing} className="tap" style={{ width: '100%', marginTop: 16, background: colors.green, color: '#062', border: 'none', borderRadius: 13, padding: '12px 14px', fontFamily: 'inherit', textAlign: 'left', cursor: 'pointer' }}>
-          <div style={{ fontSize: 14.5, fontWeight: 800 }}>Darlo por terminado</div>
-          <div style={{ fontSize: 11.5, fontWeight: 600, opacity: 0.8, marginTop: 2, lineHeight: 1.4 }}>Se entrega a tu entrenador y estas marcas te saldrán como referencia la próxima vez.{complete ? ' Suma como entreno cumplido.' : ''}</div>
-        </button>
-        <button onClick={leaveHalf} className="tap" style={{ width: '100%', marginTop: 9, background: colors.surface2, color: colors.text, border: '1px solid rgba(var(--amber-rgb),0.45)', borderRadius: 13, padding: '12px 14px', fontFamily: 'inherit', textAlign: 'left', cursor: 'pointer' }}>
-          <div style={{ fontSize: 14.5, fontWeight: 800, color: colors.amber }}>Dejarlo a medias</div>
-          <div style={{ fontSize: 11.5, fontWeight: 600, color: mut(0.65), marginTop: 2, lineHeight: 1.4 }}>Lo guardas y lo acabas otro día desde «Entreno a medias». Mientras no lo termines, no sale como referencia ni suma rayos.</div>
-        </button>
+  // Se pinta en <body> (portal) para que quede fijo sobre toda la pantalla, con el entreno difuminado detrás.
+  const exitDialog = askExit && createPortal(
+    <div onClick={() => setAskExit(false)} role="dialog" aria-modal="true" aria-label="Salir del entreno" style={{ position: 'fixed', inset: 0, zIndex: 1000, background: 'rgba(0,0,0,0.45)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 'max(20px, env(safe-area-inset-top)) 20px max(20px, env(safe-area-inset-bottom))', animation: 'lu-bg .2s ease-out both' }}>
+      <div onClick={(e) => e.stopPropagation()} className="modal-pop" style={{ width: '100%', maxWidth: 360, background: colors.surface1, border: '1px solid rgba(var(--line-rgb),0.12)', borderRadius: 20, padding: '20px 18px 14px', boxShadow: '0 24px 60px rgba(0,0,0,0.55)' }}>
+        {doneSets === 0 ? (
+          <>
+            <div style={{ fontSize: 17, fontWeight: 800, lineHeight: 1.3 }}>¿Salir del entreno?</div>
+            <div style={{ fontSize: 12.5, color: mut(0.6), marginTop: 6, lineHeight: 1.5 }}>Aún no has marcado ninguna serie como hecha, así que no se guardará nada. Podrás empezarlo cuando quieras.</div>
+            <button onClick={() => { setAskExit(false); onExit() }} className="tap" style={{ width: '100%', marginTop: 16, background: colors.surface2, color: colors.text, border: '1px solid rgba(var(--line-rgb),0.14)', borderRadius: 13, padding: 13, fontFamily: 'inherit', fontSize: 14.5, fontWeight: 800, cursor: 'pointer' }}>Salir sin guardar</button>
+          </>
+        ) : (
+          <>
+            <div style={{ fontSize: 17, fontWeight: 800, lineHeight: 1.3 }}>¿Terminas aquí o lo acabas otro día?</div>
+            <div style={{ fontSize: 12.5, color: mut(0.6), marginTop: 6 }}>Llevas <b style={{ color: colors.text }}>{doneSets} de {plannedSets} series</b> ({Math.round(Math.min(1, plannedSets ? doneSets / plannedSets : 1) * 100)} %).</div>
+            {!complete && <div style={{ fontSize: 12, color: colors.amber, marginTop: 8, lineHeight: 1.45, background: 'rgba(var(--amber-rgb),0.08)', border: '1px solid rgba(var(--amber-rgb),0.3)', borderRadius: 10, padding: '8px 10px' }}>Para que cuente como entreno cumplido y sume rayos hace falta el 80 % de las series (te faltan {missing}). Si lo terminas ahora, se entrega igualmente a tu entrenador, pero no suma.</div>}
+            <button onClick={() => { setAskExit(false); finishClick(true) }} disabled={finishing} className="tap" style={{ width: '100%', marginTop: 16, background: colors.green, color: '#062', border: 'none', borderRadius: 13, padding: '12px 14px', fontFamily: 'inherit', textAlign: 'left', cursor: 'pointer' }}>
+              <div style={{ fontSize: 14.5, fontWeight: 800 }}>Darlo por terminado</div>
+              <div style={{ fontSize: 11.5, fontWeight: 600, opacity: 0.8, marginTop: 2, lineHeight: 1.4 }}>Se entrega a tu entrenador y estas marcas te saldrán como referencia la próxima vez.{complete ? ' Suma como entreno cumplido.' : ''}</div>
+            </button>
+            <button onClick={leaveHalf} className="tap" style={{ width: '100%', marginTop: 9, background: colors.surface2, color: colors.text, border: '1px solid rgba(var(--amber-rgb),0.45)', borderRadius: 13, padding: '12px 14px', fontFamily: 'inherit', textAlign: 'left', cursor: 'pointer' }}>
+              <div style={{ fontSize: 14.5, fontWeight: 800, color: colors.amber }}>Dejarlo a medias</div>
+              <div style={{ fontSize: 11.5, fontWeight: 600, color: mut(0.65), marginTop: 2, lineHeight: 1.4 }}>Lo guardas y lo acabas otro día desde «Entreno a medias». Mientras no lo termines, no sale como referencia ni suma rayos.</div>
+            </button>
+          </>
+        )}
         <button onClick={() => setAskExit(false)} style={{ display: 'block', width: '100%', marginTop: 8, background: 'none', border: 'none', color: mut(0.55), fontFamily: 'inherit', fontSize: 13, fontWeight: 700, padding: 8, cursor: 'pointer' }}>Seguir entrenando</button>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 
   return (
