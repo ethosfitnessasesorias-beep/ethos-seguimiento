@@ -704,6 +704,8 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
   const logIds = useRef<Record<string, string>>({}) // uid de fila -> id de set_log
   const [sync, setSync] = useState<SyncState>({ pending: 0, online: true, error: false, dropped: 0 })
   const [finishing, setFinishing] = useState(false)
+  // Al salir con series apuntadas se pregunta: ¿a medias o terminado?
+  const [askExit, setAskExit] = useState(false)
   useEffect(() => {
     const q = queueRef.current!
     const unsub = q.subscribe(setSync)
@@ -903,12 +905,32 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
 
   if (!ready) return <div style={{ fontSize: 12.5, color: mut(0.4), padding: 20 }}>Preparando la sesión…</div>
 
+  const tryExit = () => { if (doneSets === 0) onExit(); else setAskExit(true) }
+  const leaveHalf = async () => { setAskExit(false); await queue.flush().catch(() => false); onExit() }
+  const exitDialog = askExit && (
+    <div onClick={() => setAskExit(false)} role="dialog" aria-label="Salir del entreno" style={{ position: 'fixed', inset: 0, zIndex: 400, background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
+      <div onClick={(e) => e.stopPropagation()} className="modal-pop" style={{ width: '100%', maxWidth: 360, background: colors.surface1, border: '1px solid rgba(var(--line-rgb),0.1)', borderRadius: 20, padding: '20px 18px 14px' }}>
+        <div style={{ fontSize: 17, fontWeight: 800, lineHeight: 1.3 }}>¿Terminas aquí o lo acabas otro día?</div>
+        <div style={{ fontSize: 12.5, color: mut(0.6), marginTop: 6 }}>Llevas <b style={{ color: colors.text }}>{doneSets} de {totalSets} series</b> ({Math.round(pct * 100)} %).</div>
+        <button onClick={() => { setAskExit(false); finishClick() }} disabled={finishing} className="tap" style={{ width: '100%', marginTop: 16, background: colors.green, color: '#062', border: 'none', borderRadius: 13, padding: '12px 14px', fontFamily: 'inherit', textAlign: 'left', cursor: 'pointer' }}>
+          <div style={{ fontSize: 14.5, fontWeight: 800 }}>Darlo por terminado</div>
+          <div style={{ fontSize: 11.5, fontWeight: 600, opacity: 0.8, marginTop: 2, lineHeight: 1.4 }}>Se entrega a tu entrenador y estas marcas te saldrán como referencia la próxima vez.</div>
+        </button>
+        <button onClick={leaveHalf} className="tap" style={{ width: '100%', marginTop: 9, background: colors.surface2, color: colors.text, border: '1px solid rgba(var(--amber-rgb),0.45)', borderRadius: 13, padding: '12px 14px', fontFamily: 'inherit', textAlign: 'left', cursor: 'pointer' }}>
+          <div style={{ fontSize: 14.5, fontWeight: 800, color: colors.amber }}>Dejarlo a medias</div>
+          <div style={{ fontSize: 11.5, fontWeight: 600, color: mut(0.65), marginTop: 2, lineHeight: 1.4 }}>Lo guardas y lo acabas otro día desde «Entreno a medias». Mientras no lo termines, no sale como referencia ni suma rayos.</div>
+        </button>
+        <button onClick={() => setAskExit(false)} style={{ display: 'block', width: '100%', marginTop: 8, background: 'none', border: 'none', color: mut(0.55), fontFamily: 'inherit', fontSize: 13, fontWeight: 700, padding: 8, cursor: 'pointer' }}>Seguir entrenando</button>
+      </div>
+    </div>
+  )
+
   return (
     <div className="anim-fade" style={{ paddingBottom: 4 }}>
       {/* cabecera fija: salir, bloque, RIR/RPE */}
       <div style={{ position: 'sticky', top: 0, zIndex: 20, margin: '0 -18px', padding: 'max(10px, env(safe-area-inset-top)) 18px 8px', background: 'rgba(8,8,8,0.9)', backdropFilter: 'blur(10px)', borderBottom: '1px solid rgba(var(--line-rgb),0.06)' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-          <button onClick={onExit} style={{ background: colors.surface2, border: '1px solid rgba(var(--line-rgb),0.1)', color: colors.text, fontFamily: 'inherit', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', padding: '7px 13px', borderRadius: 999 }}>‹ Salir</button>
+          <button onClick={tryExit} style={{ background: colors.surface2, border: '1px solid rgba(var(--line-rgb),0.1)', color: colors.text, fontFamily: 'inherit', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', padding: '7px 13px', borderRadius: 999 }}>‹ Salir</button>
           <div style={{ fontSize: 10.5, letterSpacing: 1.8, color: colors.accent, fontWeight: 700, whiteSpace: 'nowrap' }}>BLOQUE {safeBi + 1} DE {blocks.length}</div>
           <div style={{ display: 'flex', gap: 3, background: colors.surface1, border: '1px solid rgba(var(--line-rgb),0.07)', borderRadius: 999, padding: 3 }}>
             {(['RIR', 'RPE'] as IntMode[]).map((m) => (
@@ -1174,6 +1196,7 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
       {finishErr && (
         <div style={{ position: 'sticky', bottom: 96, zIndex: 21, margin: '8px 0 0', fontSize: 12, color: '#fbbf24', background: 'rgba(40,28,6,0.97)', border: '1px solid rgba(245,158,11,0.45)', borderRadius: 11, padding: '10px 12px', lineHeight: 1.45 }}>{finishErr}</div>
       )}
+      {exitDialog}
       {rest && <RestTimer total={rest.total} left={rest.left} onSkip={() => setRest(null)} onAdd={() => setRest((r) => (r ? { ...r, left: r.left + 15, total: r.total + 15, end: r.end + 15000 } : r))} onReduce={() => setRest((r) => (r ? { ...r, left: Math.max(0, r.left - 15), end: r.end - 15000 } : r))} />}
     </div>
   )
