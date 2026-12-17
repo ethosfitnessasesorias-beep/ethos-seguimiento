@@ -93,7 +93,8 @@ export interface LogrosData {
   startISO: string
   targetWeight: number | null
   profileWeight: number | null
-  workouts: { id: string; log_date: string; started_at: string | null; finished_at: string }[]
+  /** complete = se hizo al menos el 80 % de las series pautadas (solo esas suman como entreno cumplido). */
+  workouts: { id: string; log_date: string; started_at: string | null; finished_at: string; day_id?: string | null; complete?: boolean }[]
   sets: { workout_log_id: string; exercise_id: string | null; weight: number | null; reps: number | null; counts_for_progress: boolean }[]
   exerciseNames: Map<string, string>
   events: { event_date: string; type: string; completed: boolean }[]
@@ -108,6 +109,12 @@ export interface LogrosData {
   modulesTotal: number
 }
 
+/** Umbral de entreno cumplido: fracción mínima de series pautadas hechas. */
+export const MIN_SESSION_PCT = 0.8
+export function sessionComplete(done: number, planned: number): boolean {
+  return planned <= 0 || done / planned >= MIN_SESSION_PCT
+}
+
 export async function loadLogrosDataWith(supabase: Sb, p: LogrosProfile): Promise<LogrosData> {
   const id = p.id
   const safe = async <T,>(f: () => PromiseLike<{ data: T[] | null }>): Promise<T[]> => { try { return ((await f()).data ?? []) as T[] } catch { return [] } }
@@ -115,7 +122,7 @@ export async function loadLogrosDataWith(supabase: Sb, p: LogrosProfile): Promis
     try { const { count: c } = await supabase.from(table).select('id', { count: 'exact', head: true }).eq('client_id', id); return c ?? 0 } catch { return 0 }
   }
   const [workouts, sets, events, weights, perims, photos, steps, reports, progress, lessons] = await Promise.all([
-    safe<LogrosData['workouts'][number]>(() => supabase.from('workout_logs').select('id, log_date, started_at, finished_at').eq('client_id', id).not('finished_at', 'is', null).order('log_date')),
+    safe<LogrosData['workouts'][number]>(() => supabase.from('workout_logs').select('id, log_date, started_at, finished_at, day_id').eq('client_id', id).not('finished_at', 'is', null).order('log_date')),
     fetchAll<LogrosData['sets'][number]>((from, to) => supabase.from('set_logs').select('workout_log_id, exercise_id, weight, reps, counts_for_progress').eq('client_id', id).eq('done', true).order('id').range(from, to)).catch(() => []),
     fetchAll<LogrosData['events'][number]>((from, to) => supabase.from('events').select('event_date, type, completed').eq('client_id', id).order('id').range(from, to)).catch(() => []),
     safe<LogrosData['weights'][number]>(() => supabase.from('weight_logs').select('log_date, weight').eq('client_id', id).order('log_date')),
@@ -126,6 +133,22 @@ export async function loadLogrosDataWith(supabase: Sb, p: LogrosProfile): Promis
     safe<{ lesson_id: string }>(() => supabase.from('academy_progress').select('lesson_id').eq('client_id', id).eq('completed', true)),
     safe<{ id: string; module_id: string }>(() => supabase.from('academy_lessons').select('id, module_id').eq('published', true)),
   ])
+  // Entreno cumplido = al menos el 80 % de las series pautadas de ese día hechas.
+  // (Si el día ya no existe o no tiene series pautadas, cuenta como cumplido.)
+  const dayIds = Array.from(new Set(workouts.map((w) => w.day_id).filter(Boolean))) as string[]
+  const planned = new Map<string, number>()
+  for (let i = 0; i < dayIds.length; i += 100) {
+    const items = await safe<{ id: string; day_id: string }>(() => supabase.from('routine_items').select('id, day_id').in('day_id', dayIds.slice(i, i + 100)))
+    const dayOf = new Map(items.map((it) => [it.id, it.day_id]))
+    const itemIds = items.map((it) => it.id)
+    for (let k = 0; k < itemIds.length; k += 150) {
+      const rs = await safe<{ item_id: string }>(() => supabase.from('routine_sets').select('item_id').in('item_id', itemIds.slice(k, k + 150)))
+      for (const r of rs) { const d = dayOf.get(r.item_id); if (d) planned.set(d, (planned.get(d) ?? 0) + 1) }
+    }
+  }
+  const doneBy = new Map<string, number>()
+  for (const st of sets) doneBy.set(st.workout_log_id, (doneBy.get(st.workout_log_id) ?? 0) + 1)
+  for (const w of workouts) { const pl = w.day_id ? planned.get(w.day_id) ?? 0 : 0; w.complete = sessionComplete(doneBy.get(w.id) ?? 0, pl) }
   const exIds = Array.from(new Set(sets.map((s) => s.exercise_id).filter(Boolean))) as string[]
   const exRows = exIds.length ? await safe<{ id: string; name: string }>(() => supabase.from('exercises').select('id, name').in('id', exIds)) : []
   // Academia: un módulo cuenta como hecho cuando están todas sus lecciones.
@@ -282,10 +305,12 @@ export function computeMetrics(d: LogrosData, today: string = todayISO()): Metri
 
   // --- especiales
   const hour = (iso: string | null) => (iso ? new Date(iso).getHours() : -1)
-  const earlyBird = d.workouts.some((w) => { const h = hour(w.started_at); return h >= 4 && h < 7 }) ? 1 : 0
-  const nightOwl = d.workouts.some((w) => hour(w.started_at) >= 22) ? 1 : 0
-  const holiday = d.workouts.some((w) => /-(12-25|01-01)$/.test(w.log_date)) ? 1 : 0
-  const dates = Array.from(new Set(d.workouts.map((w) => w.log_date))).sort()
+  // Solo los entrenos cumplidos (≥ 80 %) cuentan como entreno; los récords salen de todas las series reales.
+  const full = d.workouts.filter((w) => w.complete !== false)
+  const earlyBird = full.some((w) => { const h = hour(w.started_at); return h >= 4 && h < 7 }) ? 1 : 0
+  const nightOwl = full.some((w) => hour(w.started_at) >= 22) ? 1 : 0
+  const holiday = full.some((w) => /-(12-25|01-01)$/.test(w.log_date)) ? 1 : 0
+  const dates = Array.from(new Set(full.map((w) => w.log_date))).sort()
   const comeback = dates.some((x, i) => i > 0 && daysBetween(dates[i - 1], x) > 14) ? 1 : 0
 
   const doneEntrenos = d.events.filter((e) => e.type === 'entreno' && e.completed).length
@@ -307,7 +332,7 @@ export function computeMetrics(d: LogrosData, today: string = todayISO()): Metri
     prDates, halfKg, goodWeeks, cmGain, planWeeks,
     weighDays: new Set(d.weights.map((w) => w.log_date)).size,
     perfectTrainingWeeksStreak: bestWeekStreak(trainW, (w) => w.done === w.total, today),
-    workouts: Math.max(d.workouts.length, doneEntrenos),
+    workouts: Math.max(full.length, doneEntrenos),
     perfectWeeks,
     prs,
     rmGainPct: Math.floor(rmGain),
@@ -352,12 +377,12 @@ tiers('constancia', 'perfectTrainingWeeksStreak', '🔥', [
   [52, 'Un año perfecto', '52 semanas seguidas sin fallar ningún entreno'],
 ], 'semanas')
 tiers('constancia', 'workouts', '🏋️', [
-  [10, 'Calentando motores', '10 entrenos completados'],
-  [25, 'Ya es costumbre', '25 entrenos completados'],
-  [50, 'Medio centenar', '50 entrenos completados'],
-  [100, 'Centurión', '100 entrenos completados'],
-  [250, 'Veterano', '250 entrenos completados'],
-  [500, 'Inmortal', '500 entrenos completados'],
+  [10, 'Calentando motores', '10 entrenos completados (al 80 % o más)'],
+  [25, 'Ya es costumbre', '25 entrenos completados (al 80 % o más)'],
+  [50, 'Medio centenar', '50 entrenos completados (al 80 % o más)'],
+  [100, 'Centurión', '100 entrenos completados (al 80 % o más)'],
+  [250, 'Veterano', '250 entrenos completados (al 80 % o más)'],
+  [500, 'Inmortal', '500 entrenos completados (al 80 % o más)'],
 ], 'entrenos')
 tiers('constancia', 'perfectWeeks', '✅', [
   [1, 'Semana perfecta', 'Todas las tareas de la Agenda hechas en una semana'],

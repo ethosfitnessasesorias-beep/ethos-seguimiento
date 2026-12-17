@@ -19,7 +19,7 @@ import MetricChart from '../MetricChart'
 import Modal from '../Modal'
 import { hasFeature } from '../../lib/features'
 import Zeus, { ZeusBubble } from '../zeus/Zeus'
-import { rangoLocal } from '../../lib/logros'
+import { MIN_SESSION_PCT, rangoLocal, sessionComplete } from '../../lib/logros'
 
 // ============================================================
 //  ENTRENO (cliente) · home → live → done, e historial por ejercicio
@@ -346,12 +346,13 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
             setBi={setBi}
             onHistory={(ex) => { setHistEx(ex); setView('history'); scrollAppToTop() }}
             onVideo={setVideo}
-            onFinish={async () => {
+            onFinish={async (complete: boolean) => {
               // Se da por terminado AQUÍ (no al guardar la nota del resumen): lo
               // registrado cuenta aunque después se cierre la app.
               await finishWorkout(workout.id, null, null, null)
               clearIntro()
-              if (event) await setEventCompleted(event.id, clientId, true).catch(() => {})
+              // Solo cuenta como entreno cumplido (agenda y rayos) con el 80 % de las series pautadas.
+              if (event && complete) await setEventCompleted(event.id, clientId, true).catch(() => {})
               setJustDone(true)
               setView('done')
               scrollAppToTop()
@@ -470,9 +471,11 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
             <div style={{ display: 'flex', gap: 8, marginTop: 9 }}>
               <button onClick={() => begin(d, { resumeId: w.id })} className="tap" style={{ ...mini, background: colors.amber, color: '#1a1205', border: 'none' }}>Continuar</button>
               <button disabled={closing === w.id} onClick={async () => {
-                if (!window.confirm(`¿Dar por terminado «${d.name}» del ${fullDate(w.log_date)} con las ${w.nsets} series que apuntaste? Se entregará así a tu entrenador.`)) return
+                const pl = d.items.reduce((n, it) => n + it.sets.length, 0)
+                const ok = sessionComplete(w.nsets, pl)
+                if (!window.confirm(`¿Dar por terminado «${d.name}» del ${fullDate(w.log_date)} con las ${w.nsets} series que apuntaste? Se entregará así a tu entrenador.${ok ? '' : `\n\nNo llega al 80 % de las series (${pl} pautadas), así que no sumará rayos ni contará como entreno cumplido.`}`)) return
                 setClosing(w.id)
-                try { await finishWorkout(w.id, null, null, null); await load() } catch (e) { setErr(e instanceof Error ? e.message : 'No se pudo guardar.') } finally { setClosing(null) }
+                try { const ev = ok ? (await getWorkout(w.id)).event_id : null; await finishWorkout(w.id, null, null, ev); await load() } catch (e) { setErr(e instanceof Error ? e.message : 'No se pudo guardar.') } finally { setClosing(null) }
               }} className="tap" style={{ ...mini, background: 'transparent', color: mut(0.8), border: '1px solid rgba(var(--line-rgb),0.18)', opacity: closing === w.id ? 0.5 : 1 }}>{closing === w.id ? 'Guardando…' : 'Guardar como está'}</button>
             </div>
           </div>
@@ -683,7 +686,7 @@ function VideoModal({ id, onClose }: { id: string; onClose: () => void }) {
 // ============================================================
 function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, onVideo, onFinish, onExit }: {
   clientId: string; routine: FullRoutine; day: FullDay; workout: WorkoutLog; bi: number; setBi: (f: (b: number) => number) => void
-  onHistory: (ex: FullItem['exercise']) => void; onVideo: (id: string) => void; onFinish: () => Promise<void>; onExit: () => void
+  onHistory: (ex: FullItem['exercise']) => void; onVideo: (id: string) => void; onFinish: (complete: boolean) => Promise<void>; onExit: () => void
 }) {
   const blocks = useMemo(() => blocksOf(day), [day])
   const [mode, setMode] = useState<IntMode>('RIR')
@@ -785,6 +788,10 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
   const totalSets = day.items.reduce((s, it) => s + (rows.get(it.id)?.length ?? it.sets.length), 0)
   const doneSets = Array.from(rows.values()).reduce((s, rs) => s + rs.filter((r) => r.done).length, 0)
   const pct = totalSets ? doneSets / totalSets : 0
+  // Entreno cumplido: al menos el 80 % de las series PAUTADAS hechas (las extra también suman).
+  const plannedSets = day.items.reduce((s, it) => s + it.sets.length, 0)
+  const complete = sessionComplete(doneSets, plannedSets)
+  const missing = Math.max(0, Math.ceil(plannedSets * MIN_SESSION_PCT) - doneSets)
 
   const update = (itemId: string, idx: number, patch: Partial<SetRow>) => {
     setRows((m) => {
@@ -834,7 +841,8 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
     if (row.logId || row.done || logIds.current[row.uid]) persist(it, idx, row)
   }
 
-  const finishClick = async () => {
+  const finishClick = async (asked = false) => {
+    if (!asked && !complete && !window.confirm(`Llevas ${doneSets} de ${plannedSets} series. Para que cuente como entreno cumplido y sume rayos hace falta el 80 % (te faltan ${missing}).\n\nSi lo terminas ahora, se entrega a tu entrenador igualmente, pero no sumará rayos ni contará en tu agenda. ¿Terminar de todas formas?`)) return
     setFinishing(true)
     setFinishErr(null)
     try {
@@ -842,7 +850,7 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
       // las series siguen guardadas en el móvil y se puede reintentar.
       const clean = await queue.flush().catch(() => false)
       if (!clean) { setFinishErr('Sin conexión: tus series están guardadas en el móvil, pero aún no se han podido enviar. Vuelve a pulsar cuando tengas cobertura.'); return }
-      await onFinish()
+      await onFinish(complete)
     } catch {
       setFinishErr('No se ha podido cerrar el entreno. Comprueba la conexión y vuelve a pulsar.')
     } finally {
@@ -911,10 +919,11 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
     <div onClick={() => setAskExit(false)} role="dialog" aria-label="Salir del entreno" style={{ position: 'fixed', inset: 0, zIndex: 400, background: 'rgba(0,0,0,0.65)', backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
       <div onClick={(e) => e.stopPropagation()} className="modal-pop" style={{ width: '100%', maxWidth: 360, background: colors.surface1, border: '1px solid rgba(var(--line-rgb),0.1)', borderRadius: 20, padding: '20px 18px 14px' }}>
         <div style={{ fontSize: 17, fontWeight: 800, lineHeight: 1.3 }}>¿Terminas aquí o lo acabas otro día?</div>
-        <div style={{ fontSize: 12.5, color: mut(0.6), marginTop: 6 }}>Llevas <b style={{ color: colors.text }}>{doneSets} de {totalSets} series</b> ({Math.round(pct * 100)} %).</div>
-        <button onClick={() => { setAskExit(false); finishClick() }} disabled={finishing} className="tap" style={{ width: '100%', marginTop: 16, background: colors.green, color: '#062', border: 'none', borderRadius: 13, padding: '12px 14px', fontFamily: 'inherit', textAlign: 'left', cursor: 'pointer' }}>
+        <div style={{ fontSize: 12.5, color: mut(0.6), marginTop: 6 }}>Llevas <b style={{ color: colors.text }}>{doneSets} de {plannedSets} series</b> ({Math.round(Math.min(1, plannedSets ? doneSets / plannedSets : 1) * 100)} %).</div>
+        {!complete && <div style={{ fontSize: 12, color: colors.amber, marginTop: 8, lineHeight: 1.45, background: 'rgba(var(--amber-rgb),0.08)', border: '1px solid rgba(var(--amber-rgb),0.3)', borderRadius: 10, padding: '8px 10px' }}>Para que cuente como entreno cumplido y sume rayos hace falta el 80 % de las series (te faltan {missing}). Si lo terminas ahora, se entrega igualmente a tu entrenador, pero no suma.</div>}
+        <button onClick={() => { setAskExit(false); finishClick(true) }} disabled={finishing} className="tap" style={{ width: '100%', marginTop: 16, background: colors.green, color: '#062', border: 'none', borderRadius: 13, padding: '12px 14px', fontFamily: 'inherit', textAlign: 'left', cursor: 'pointer' }}>
           <div style={{ fontSize: 14.5, fontWeight: 800 }}>Darlo por terminado</div>
-          <div style={{ fontSize: 11.5, fontWeight: 600, opacity: 0.8, marginTop: 2, lineHeight: 1.4 }}>Se entrega a tu entrenador y estas marcas te saldrán como referencia la próxima vez.</div>
+          <div style={{ fontSize: 11.5, fontWeight: 600, opacity: 0.8, marginTop: 2, lineHeight: 1.4 }}>Se entrega a tu entrenador y estas marcas te saldrán como referencia la próxima vez.{complete ? ' Suma como entreno cumplido.' : ''}</div>
         </button>
         <button onClick={leaveHalf} className="tap" style={{ width: '100%', marginTop: 9, background: colors.surface2, color: colors.text, border: '1px solid rgba(var(--amber-rgb),0.45)', borderRadius: 13, padding: '12px 14px', fontFamily: 'inherit', textAlign: 'left', cursor: 'pointer' }}>
           <div style={{ fontSize: 14.5, fontWeight: 800, color: colors.amber }}>Dejarlo a medias</div>
@@ -1188,7 +1197,7 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
           {safeBi < blocks.length - 1 ? (
             <button onClick={() => { setBi((b) => b + 1); scrollAppToTop(true) }} className="tap" style={{ flex: 3, background: colors.accent, border: 'none', borderRadius: 13, padding: 12, color: '#fff', fontFamily: 'inherit', fontSize: 13.5, fontWeight: 700, cursor: 'pointer' }}>Siguiente ejercicio ›</button>
           ) : (
-            <button onClick={finishClick} disabled={finishing} className="tap" style={{ flex: 3, background: colors.green, border: 'none', borderRadius: 13, padding: 12, color: '#062', fontFamily: 'inherit', fontSize: 13.5, fontWeight: 800, cursor: finishing ? 'default' : 'pointer', opacity: finishing ? 0.7 : 1 }}>{finishing ? 'Guardando…' : 'Terminar entreno ✓'}</button>
+            <button onClick={() => finishClick()} disabled={finishing} className="tap" style={{ flex: 3, background: colors.green, border: 'none', borderRadius: 13, padding: 12, color: '#062', fontFamily: 'inherit', fontSize: 13.5, fontWeight: 800, cursor: finishing ? 'default' : 'pointer', opacity: finishing ? 0.7 : 1 }}>{finishing ? 'Guardando…' : 'Terminar entreno ✓'}</button>
           )}
         </div>
       </div>
