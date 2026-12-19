@@ -113,7 +113,19 @@ export interface AdherenceStats {
   planPct: number
 }
 
-/** Cumplimiento semanal (semana actual) y total del plan (todos los eventos). */
+/**
+ * Qué tareas cuentan para el cumplimiento del plan: las que ya tocaban (fecha
+ * anterior a hoy) y las que ya están hechas (también las de hoy o adelantadas).
+ * Las futuras y las de hoy aún pendientes NO cuentan: si no, una agenda con
+ * tareas repetidas todo el año hundía el porcentaje aunque estuviera todo hecho.
+ */
+export function planAdherence(events: { completed: boolean; event_date: string }[], today: string): { completed: number; total: number; pct: number } {
+  const due = events.filter((e) => e.completed || e.event_date < today)
+  const done = due.filter((e) => e.completed).length
+  return { completed: done, total: due.length, pct: due.length ? Math.round((done / due.length) * 100) : 0 }
+}
+
+/** Cumplimiento de la semana actual (progreso de la semana) y del plan hasta hoy. */
 export async function getAdherenceStats(clientId: string): Promise<AdherenceStats> {
   const { data } = await supabase.from('events').select('completed, event_date').eq('client_id', clientId)
   const all = data ?? []
@@ -122,14 +134,14 @@ export async function getAdherenceStats(clientId: string): Promise<AdherenceStat
   const week = all.filter((e) => e.event_date >= monday && e.event_date <= sunday)
   const pct = (c: number, t: number) => (t === 0 ? 0 : Math.round((c / t) * 100))
   const wc = week.filter((e) => e.completed).length
-  const pc = all.filter((e) => e.completed).length
+  const plan = planAdherence(all, todayStr())
   return {
     weekCompleted: wc,
     weekTotal: week.length,
     weekPct: pct(wc, week.length),
-    planCompleted: pc,
-    planTotal: all.length,
-    planPct: pct(pc, all.length),
+    planCompleted: plan.completed,
+    planTotal: plan.total,
+    planPct: plan.pct,
   }
 }
 

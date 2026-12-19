@@ -431,6 +431,33 @@ export default async function handler(req: Req, res: Res) {
     }
   }
 
+  // 5b) Cumplimiento del plan guardado en cada perfil (listas y alertas del entrenador).
+  //     Depende del día (las tareas que «ya tocaban» crecen cada día), así que se
+  //     recalcula una vez de madrugada. Misma regla que planAdherence() en src/lib/events.ts.
+  let adherence = 0
+  if (withinBudget() && hhmm >= '03:00' && hhmm < '03:30') {
+    try {
+      const rows: { client_id: string; event_date: string; completed: boolean }[] = []
+      for (let from = 0; from < 200000; from += 1000) {
+        const { data, error } = await supabase.from('events').select('client_id, event_date, completed').or(`completed.eq.true,event_date.lt.${today}`).order('id').range(from, from + 999)
+        if (error) throw error
+        rows.push(...((data ?? []) as typeof rows))
+        if ((data ?? []).length < 1000) break
+      }
+      const agg = new Map<string, [number, number]>()
+      for (const e of rows) { const a2 = agg.get(e.client_id) ?? [0, 0]; a2[1]++; if (e.completed) a2[0]++; agg.set(e.client_id, a2) }
+      const { data: profs } = await supabase.from('profiles').select('id, adherence').eq('role', 'client')
+      for (const pr of (profs ?? []) as { id: string; adherence: number | null }[]) {
+        if (!withinBudget()) break
+        const a2 = agg.get(pr.id)
+        const pct = a2 && a2[1] ? Math.round((a2[0] / a2[1]) * 100) : 0
+        if (pr.adherence !== pct) { await supabase.from('profiles').update({ adherence: pct }).eq('id', pr.id); adherence++ }
+      }
+    } catch (e) {
+      errors.push(`adherence: ${e instanceof Error ? e.message : e}`)
+    }
+  }
+
   // 6) Aviso automático de inactividad: clientes con rutina activa que llevan
   //    varios días sin registrar un entreno. Como mucho un aviso por semana.
   let nudges = 0
@@ -522,5 +549,5 @@ export default async function handler(req: Req, res: Res) {
     } catch (e) { errors.push(`zeus: ${e instanceof Error ? e.message : e}`) }
   }
 
-  return res.status(200).json({ ok: true, date: today, time: hhmm, emails, pushes, reminders, agenda, greetings, nudges, zeus, truncated: !withinBudget(), ms: Date.now() - startedAt, errors, channels: { email: EMAIL_ENABLED, push: PUSH_ENABLED } })
+  return res.status(200).json({ ok: true, date: today, time: hhmm, emails, pushes, reminders, agenda, greetings, nudges, adherence, zeus, truncated: !withinBudget(), ms: Date.now() - startedAt, errors, channels: { email: EMAIL_ENABLED, push: PUSH_ENABLED } })
 }
