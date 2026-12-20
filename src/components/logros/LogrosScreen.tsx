@@ -4,7 +4,7 @@ import { CAT_ORDER, CATS, RANGOS, RAYOS_REGLAS, TOTAL_LOGROS, setSkin, setUi, ty
 import Zeus, { type ZeusRango } from '../zeus/Zeus'
 import { useUiRango, useZeusRango } from '../zeus/useZeusRango'
 import Badge, { metalName } from './Badge'
-import LogroUnlock, { RankActions, type Celebracion, type GiftProps } from './LogroUnlock'
+import LogroUnlock, { type Celebracion, type GiftProps } from './LogroUnlock'
 
 const fmt = (v: number) => (Math.round(v * 100) / 100).toString().replace('.', ',')
 
@@ -115,7 +115,6 @@ export default function LogrosScreen({ prog, uid, canDemo, demo, onDemo, onClose
           <div style={{ fontSize: 12, color: mut(0.6), marginTop: 10 }}>
             <b style={{ color: colors.text }}>{prog.xp.toLocaleString('es-ES')} rayos</b>{prog.next ? ` · faltan ${(prog.next.xp - prog.xp).toLocaleString('es-ES')} para ${prog.next.name}` : ''}
           </div>
-          <div style={{ maxWidth: 330, margin: '12px auto 0' }}><RankActions rango={prog.rango.id} rangoName={prog.rango.name} xp={prog.xp} /></div>
         </div>
 
         {/* personalizar: Zeus e interfaz, por separado, entre los rangos desbloqueados */}
