@@ -19,7 +19,7 @@ import YouTubePlayer from '../YouTubePlayer'
 import MetricChart from '../MetricChart'
 import Modal from '../Modal'
 import { hasFeature } from '../../lib/features'
-import Zeus, { ZeusBubble } from '../zeus/Zeus'
+import Zeus from '../zeus/Zeus'
 import { MIN_SESSION_PCT, rangoLocal, sessionComplete, uiLocal } from '../../lib/logros'
 import RankIntro, { INTRO_MS } from '../fx/RankIntro'
 
@@ -143,10 +143,6 @@ function restLabel(s: number | null): string {
   return s >= 60 ? `${Math.floor(s / 60)}'${s % 60 ? String(s % 60).padStart(2, '0') : ''}` : `${s}s`
 }
 
-function fmtMin(ms: number): string {
-  const m = Math.round(ms / 60000)
-  return `${m} min`
-}
 
 export default function Entreno({ profile, openDayId, onConsumed, onImmersiveChange }: { profile: Profile; openDayId: string | null; onConsumed: () => void; onImmersiveChange?: (v: boolean) => void }) {
   const clientId = profile.id
@@ -398,8 +394,9 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
         onPrev={() => goWeek(-1)}
         onNext={() => goWeek(1)}
         onPickDay={(d) => { setSelDayId(d.id); scrollAppToTop(true) }}
-      />
-
+        status={(id) => { const c = wk.get(id); return c ? (c.finished_at ? 'done' : 'open') : undefined }}
+        nextId={nextDay?.id ?? null}
+      >
       {/* Cumplimiento de la semana que se está viendo, por series: lo apuntado de lo pautado */}
       {(() => {
         const plan = routine.days.filter((d) => d.items.length > 0).map((d) => ({ d, total: d.items.reduce((n, it) => n + it.sets.length, 0) })).filter((x) => x.total > 0)
@@ -411,20 +408,21 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
         const pct = Math.round((hechas / total) * 100)
         const full = hechas >= total
         return (
-          <div style={{ ...card, marginTop: 10, padding: '12px 14px' }}>
+          <div style={{ marginTop: 14 }}>
             <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
-              <div style={{ fontSize: 10.5, letterSpacing: 1.4, fontWeight: 700, color: mut(0.45) }}>{weekOffset === 0 ? 'CUMPLIMIENTO DE ESTA SEMANA' : 'CUMPLIMIENTO DE ESA SEMANA'}</div>
-              <div style={{ fontSize: 15, fontWeight: 800, color: full ? colors.green : colors.text }}>{pct} %{full ? ' ✓' : ''}</div>
+              <span className="nx-lbl">{weekOffset === 0 ? 'Cumplimiento' : 'Cumplimiento de esa semana'}</span>
+              <b className="nx-num" style={{ fontSize: 15, color: full ? colors.green : colors.text }}>{pct} %{full ? ' ✓' : ''}</b>
             </div>
-            <div role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={hechas} style={{ height: 9, borderRadius: 999, background: colors.surface2, marginTop: 9, overflow: 'hidden' }}>
-              <div style={{ width: `${pct}%`, height: '100%', borderRadius: 999, background: full ? colors.green : colors.accent, transition: 'width .5s ease' }} />
+            <div className={`nx-bar${full ? ' green' : ''}`} role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={hechas} style={{ marginTop: 7 }}>
+              <i key={`${weekOffset}-${pct}`} style={{ width: `${pct}%` }} />
             </div>
-            <div style={{ fontSize: 11, color: mut(0.5), marginTop: 7 }}>
+            <div className="nx-sub" style={{ fontSize: 11.5, marginTop: 6 }}>
               {hechas} de {total} series · {sesiones} de {plan.length} entrenos terminados{weekN && routine.weeks ? ` · Semana ${weekN} de ${routine.weeks}` : ''}
             </div>
           </div>
         )
       })()}
+      </WeekStrip>
 
       {/* Sesiones que se quedaron a medias otro día (y no son la que se ve abajo) */}
       {pending.filter((w) => !(w.day_id === nextDay?.id && wk.get(w.day_id as string)?.id === w.id)).slice(0, 3).map((w) => {
@@ -450,8 +448,9 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
         )
       })}
 
-      {/* Zeus apoyado sobre la sesión que toca (dormido si hoy es de descanso) */}
-      {nextDay && showZeus && (() => {
+      {nextDay && (() => {
+        const planDays = routine.days.filter((d) => d.items.length > 0)
+        const doneN = planDays.filter((d) => wk.get(d.id)?.finished_at).length
         const cs = wk.get(nextDay.id)
         const st = cs ? (cs.finished_at ? 'done' : 'open') : undefined
         const z = restDay
@@ -462,35 +461,32 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
           : featuredIsToday ? { e: 'motivado' as const, t: `Hoy toca ${nextDay.name}. Sin excusas.` }
           : { e: 'guino' as const, t: 'Échale un ojo a esta sesión y llega preparado.' }
         return (
-          <div style={{ position: 'relative', height: 98, marginTop: 10, marginBottom: -4, zIndex: 0 }}>
-            <div className="bubble-in" style={{ position: 'absolute', left: 0, right: 128, top: 6 }}><ZeusBubble tail="none" style={{ fontSize: 12.5 }}>{z.t}</ZeusBubble><span style={{ position: 'absolute', right: -7, top: 16, width: 0, height: 0, borderTop: '7px solid transparent', borderBottom: '7px solid transparent', borderLeft: '8px solid #F5F3EF' }} /></div>
-            <div className="zeus-pop" style={{ position: 'absolute', right: 6, top: 0 }}>
-              <Zeus expresion={z.e} pose="apoyado" rango={rangoLocal(profile.id)} size={116} />
+        <section className="nx-card hero" aria-label="Sesión seleccionada" style={{ display: 'flex', flexDirection: 'column', gap: 14, marginTop: 18 }}>
+          <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
+            <div className="nx-ring" style={{ ['--p' as string]: planDays.length ? Math.round((doneN / planDays.length) * 100) : 0, ['--sz' as string]: '70px' }}><div><b>{doneN}/{planDays.length}</b><span>hechos</span></div></div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div className="nx-acc" style={{ fontSize: 11, fontWeight: 800, letterSpacing: '.14em' }}>{featuredIsToday ? 'HOY' : featuredWd != null ? ['LUNES', 'MARTES', 'MIÉRCOLES', 'JUEVES', 'VIERNES', 'SÁBADO', 'DOMINGO'][featuredWd] : 'SELECCIONADO'} · {fullDate(featuredWd != null ? isoAddDays(monday, featuredWd + (!selDay && !todayDay && weekOffset === 0 && featuredWd < todayWd ? 7 : 0)) : today).toUpperCase()}</div>
+              <div className="t-h" style={{ fontSize: 26, fontWeight: 900, letterSpacing: -0.3, textTransform: 'uppercase', lineHeight: 1.05, overflowWrap: 'anywhere' }}>{nextDay.name}</div>
+              <div className="nx-sub">{nextDay.items.length} ejercicios{ssCount ? ` · ${ssCount} superserie${ssCount > 1 ? 's' : ''}` : ''}{groups.length ? ` · ${groups.slice(0, 3).join(' · ')}` : ''}</div>
             </div>
           </div>
-        )
-      })()}
-      {nextDay && (
-        <div style={{ background: 'linear-gradient(160deg,#1f0603 0%,#111111 62%)', border: '1px solid rgba(var(--accent-rgb),0.35)', borderRadius: 20, padding: 18, marginTop: 18, position: 'relative', zIndex: 1 }}>
-          <div style={{ fontSize: 10.5, letterSpacing: 1.8, color: colors.accent, fontWeight: 700 }}>{featuredIsToday ? 'HOY' : featuredWd != null ? ['LUNES', 'MARTES', 'MIÉRCOLES', 'JUEVES', 'VIERNES', 'SÁBADO', 'DOMINGO'][featuredWd] : 'SELECCIONADO'} · {fullDate(featuredWd != null ? isoAddDays(monday, featuredWd + (!selDay && !todayDay && weekOffset === 0 && featuredWd < todayWd ? 7 : 0)) : today).toUpperCase()}</div>
-          <div className="t-h" style={{ fontSize: 24, fontWeight: 800, marginTop: 6, letterSpacing: -0.3 }}>{nextDay.name}</div>
-          <div style={{ fontSize: 12, color: mut(0.6), marginTop: 4 }}>{nextDay.items.length} ejercicios{ssCount ? ` · ${ssCount} superserie${ssCount > 1 ? 's' : ''}` : ''}</div>
-          {groups.length > 0 && (
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 12 }}>
-              {groups.map((g) => <span key={g} style={{ fontSize: 11, fontWeight: 600, background: 'rgba(var(--line-rgb),0.06)', padding: '4px 10px', borderRadius: 999, textTransform: 'capitalize' }}>{g}</span>)}
+          {showZeus && (
+            <div style={{ display: 'flex', gap: 10, alignItems: 'center', paddingTop: 12, borderTop: '1px solid var(--nx-line)' }}>
+              <div className="nx-zc" style={{ ['--s' as string]: '38px' }}><Zeus expresion={z.e} rango={rangoLocal(profile.id)} size={38} /></div>
+              <p style={{ margin: 0, fontSize: 13, lineHeight: 1.4 }}>{z.t}</p>
             </div>
           )}
           {(() => {
             const cs = wk.get(nextDay.id)
             const startBtn = (text: string, onClick: () => void) => (
-              <button onClick={onClick} className="tap" style={{ width: '100%', marginTop: 14, background: colors.accent, color: '#fff', border: 'none', borderRadius: 14, padding: 15, fontFamily: 'inherit', fontSize: 14.5, fontWeight: 700, cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 9, boxShadow: '0 10px 26px rgba(var(--accent-rgb),0.35)' }}>
-                {<svg width="15" height="15" viewBox="0 0 24 24" fill="#fff"><path d="M7 4.5v15l13-7.5z" /></svg>}
+              <button onClick={onClick} className="nx-btn tap">
+                {<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15l13-7.5z" /></svg>}
                 {text}
               </button>
             )
             if (cs?.finished_at && cs.log_date === today) return (
               <>
-                <div style={{ marginTop: 14, background: 'rgba(74,222,128,0.12)', border: `1px solid ${colors.green}`, borderRadius: 14, padding: 14, color: colors.green, fontSize: 14, fontWeight: 800, textAlign: 'center' }}>
+                <div style={{ background: 'rgba(74,222,128,0.12)', border: `1px solid ${colors.green}`, borderRadius: 14, padding: 14, color: colors.green, fontSize: 14, fontWeight: 800, textAlign: 'center' }}>
                   ✓ Entreno de hoy completado
                   <div style={{ fontSize: 11.5, fontWeight: 600, color: mut(0.6), marginTop: 4 }}>Ya está entregado a tu entrenador. ¡Buen trabajo!</div>
                 </div>
@@ -499,17 +495,17 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
             )
             if (cs?.finished_at) return (
               <>
-                <div style={{ marginTop: 14, background: 'rgba(74,222,128,0.12)', border: `1px solid ${colors.green}`, borderRadius: 14, padding: 14, color: colors.green, fontSize: 14, fontWeight: 800, textAlign: 'center' }}>
+                <div style={{ background: 'rgba(74,222,128,0.12)', border: `1px solid ${colors.green}`, borderRadius: 14, padding: 14, color: colors.green, fontSize: 14, fontWeight: 800, textAlign: 'center' }}>
                   ✓ Completado el {fullDate(cs.log_date)}
                   <div style={{ fontSize: 11.5, fontWeight: 600, color: mut(0.6), marginTop: 4 }}>{cs.nsets} series registradas y entregadas a tu entrenador.</div>
                 </div>
                 <button onClick={() => reopen(nextDay, cs.id)} disabled={reopening} style={{ display: 'block', margin: '10px auto 0', background: 'none', border: 'none', color: mut(0.55), fontFamily: 'inherit', fontSize: 12, fontWeight: 600, textDecoration: 'underline', cursor: 'pointer', opacity: reopening ? 0.5 : 1 }}>{reopening ? 'Reabriendo…' : '¿La terminaste sin querer? Reabrir sesión'}</button>
               </>
             )
-            if (nextDay.items.length === 0) return <div style={{ marginTop: 14, background: colors.surface2, borderRadius: 14, padding: 14, color: mut(0.55), fontSize: 13, fontWeight: 600, textAlign: 'center' }}>Este día todavía no tiene ejercicios.</div>
+            if (nextDay.items.length === 0) return <div style={{ background: colors.surface2, borderRadius: 14, padding: 14, color: mut(0.55), fontSize: 13, fontWeight: 600, textAlign: 'center' }}>Este día todavía no tiene ejercicios.</div>
             if (cs) return (
               <>
-                <div style={{ marginTop: 14, background: 'rgba(245,166,35,0.1)', border: `1px solid ${colors.amber}`, borderRadius: 14, padding: '11px 14px', textAlign: 'center' }}>
+                <div style={{ background: 'rgba(245,166,35,0.1)', border: `1px solid ${colors.amber}`, borderRadius: 14, padding: '11px 14px', textAlign: 'center' }}>
                   <div style={{ fontSize: 13.5, fontWeight: 800, color: colors.amber }}>A medias · {cs.nsets} {cs.nsets === 1 ? 'serie apuntada' : 'series apuntadas'}</div>
                   <div style={{ fontSize: 11.5, color: mut(0.6), marginTop: 3, lineHeight: 1.45 }}>{cs.log_date === today ? 'Lo que llevas apuntado está guardado.' : `La empezaste el ${fullDate(cs.log_date)} y no la terminaste. Lo que apuntaste está guardado.`}</div>
                 </div>
@@ -523,75 +519,89 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
               </>
             )
           })()}
-          {err && <div style={{ fontSize: 12, color: '#f5a99f', marginTop: 8 }}>{err}</div>}
-        </div>
-      )}
+          {err && <div style={{ fontSize: 12, color: '#f5a99f' }}>{err}</div>}
+        </section>
+        )
+      })()}
 
-      <div style={label}>TU RUTINA</div>
-      <div style={{ ...card, overflow: 'hidden' }}>
-        {routine.days.map((d, i) => { const cs = wk.get(d.id); const dst = cs ? (cs.finished_at ? 'done' : 'open') : undefined; return (
-          <button key={d.id} onClick={() => begin(d)} className="tap" style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 13, padding: '12px 15px', borderBottom: i < routine.days.length - 1 ? '1px solid rgba(var(--line-rgb),0.05)' : 'none', background: 'none', border: 'none', color: colors.text, fontFamily: 'inherit', cursor: 'pointer', textAlign: 'left' }}>
-            <div style={{ width: 38, height: 38, flex: 'none', borderRadius: 11, background: dst === 'done' ? colors.green : d.id === nextDay?.id ? colors.accent : colors.surface2, color: dst === 'done' ? '#062' : d.id === nextDay?.id ? '#fff' : mut(0.7), display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 15, fontWeight: 800 }}>{String.fromCharCode(65 + i)}</div>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 13.5, fontWeight: 600 }}>{d.name}</div>
-              <div style={{ fontSize: 11, color: mut(0.45), marginTop: 2 }}>{d.items.length} ejercicios{d.weekday != null ? ` · ${['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'][d.weekday]}` : ''}</div>
-            </div>
-            <span style={{ fontSize: 11, fontWeight: 700, color: dst === 'done' ? colors.green : dst === 'open' ? colors.amber : d.weekday === todayWd && weekOffset === 0 ? colors.accent : mut(0.4) }}>{dst === 'done' ? (cs?.log_date === today ? '✓ Hecho hoy' : '✓ Hecho') : dst === 'open' ? 'A medias ›' : d.items.length === 0 ? 'Vacío' : d.weekday === todayWd && weekOffset === 0 ? 'Hoy' : '›'}</span>
-          </button>
-        ) })}
-      </div>
+      <section style={{ marginTop: 22 }}>
+        <div className="nx-lbl" style={{ marginBottom: 2 }}>Tu rutina</div>
+        <div className="nx-list">
+          {routine.days.map((d, i) => { const cs = wk.get(d.id); const dst = cs ? (cs.finished_at ? 'done' : 'open') : undefined; const isNext = d.id === nextDay?.id; return (
+            <button key={d.id} className="nx-row tap" onClick={() => begin(d)}>
+              <span className={`nx-tile${dst === 'done' ? ' ok' : isNext ? ' on' : ''}`}>{String.fromCharCode(65 + i)}</span>
+              <span className="t">
+                <b>{d.name}</b>
+                <span>{d.items.length} ejercicios{d.weekday != null ? ` · ${['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo'][d.weekday]}` : ''}</span>
+              </span>
+              {dst === 'done' ? <span className="nx-green" style={{ fontSize: 12, fontWeight: 800 }}>{cs?.log_date === today ? '✓ Hecho hoy' : '✓ Hecho'}</span>
+                : dst === 'open' ? <span style={{ fontSize: 12, fontWeight: 800, color: colors.amber }}>A medias ›</span>
+                : d.items.length === 0 ? <span className="nx-sub" style={{ fontSize: 12 }}>Vacío</span>
+                : d.weekday === todayWd && weekOffset === 0 ? <span className="nx-acc" style={{ fontSize: 12, fontWeight: 800 }}>Hoy ›</span>
+                : <span className="nx-chev">›</span>}
+            </button>
+          ) })}
+        </div>
+      </section>
 
       {activeLifts.length > 0 && (
-        <>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '20px 4px 9px' }}>
-            <div style={{ fontSize: 11, letterSpacing: 1.5, color: mut(0.4), fontWeight: 600 }}>PROGRESO DE EJERCICIOS</div>
-            <span style={{ fontSize: 10.5, color: mut(0.4) }}>1RM estimado</span>
-          </div>
+        <section style={{ marginTop: 22 }}>
+          <div className="nx-lbl" style={{ marginBottom: 10 }}><span>Progreso de ejercicios</span><small>1RM estimado</small></div>
           {activeLifts.length > 6 && (
-            <input value={liftSearch} onChange={(e) => setLiftSearch(e.target.value)} placeholder={`Buscar entre ${activeLifts.length} ejercicios…`} style={{ width: '100%', background: colors.surface1, border: '1px solid rgba(var(--line-rgb),0.08)', borderRadius: 11, padding: '10px 13px', color: colors.text, fontFamily: 'inherit', fontSize: 13, outline: 'none', marginBottom: 9 }} />
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, height: 44, borderRadius: 12, border: '1px solid var(--nx-line-2)', background: colors.surface1, padding: '0 14px', color: 'var(--nx-faint)' }}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
+              <input value={liftSearch} onChange={(e) => setLiftSearch(e.target.value)} placeholder={`Buscar entre ${activeLifts.length} ejercicios…`} aria-label="Buscar ejercicio" style={{ flex: 1, minWidth: 0, background: 'none', border: 'none', color: colors.text, fontFamily: 'inherit', fontSize: 13.5, outline: 'none' }} />
+            </label>
           )}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          <div className="nx-list" style={{ marginTop: 4 }}>
             {shownLifts.map((l) => {
               const ex = exById.get(l.exercise_id)
+              const best = Math.max(...l.sessions.map((x) => x.e1rm))
+              const record = l.sessions.length > 1 && l.delta > 0 && l.current >= best - 0.05
+              const dl = Math.round(l.delta * 10) / 10
               return (
-                <button key={l.exercise_id} onClick={() => { setHistEx(ex ?? null); setView('history') }} className="tap" style={{ ...card, display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', cursor: 'pointer', color: colors.text, fontFamily: 'inherit', textAlign: 'left', borderRadius: 14 }}>
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 13, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{ex?.name ?? 'Ejercicio'}</div>
-                    <div style={{ fontSize: 11, color: mut(0.45), marginTop: 2 }}>{l.sessions.length} sesiones</div>
-                  </div>
-                  <Sparkline values={l.sessions.map((s) => s.e1rm)} />
-                  <div style={{ textAlign: 'right', flex: 'none', width: 58 }}>
-                    <div style={{ fontSize: 14, fontWeight: 700 }}>{l.current} kg</div>
-                    <div style={{ fontSize: 10.5, fontWeight: 700, color: l.delta >= 0 ? colors.green : '#f5a99f' }}>{l.delta >= 0 ? '+' : ''}{Math.round(l.delta * 10) / 10}</div>
-                  </div>
+                <button key={l.exercise_id} className="nx-row tap" onClick={() => { setHistEx(ex ?? null); setView('history') }}>
+                  <span className="t">
+                    <b style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{ex?.name ?? 'Ejercicio'}{record && <> <span className="nx-tag">★ Récord</span></>}</b>
+                    <span>{l.sessions.length} sesiones</span>
+                  </span>
+                  <Sparkline values={l.sessions.map((x) => x.e1rm)} down={l.delta < 0} />
+                  <span className="v">
+                    <b className="nx-num">{String(l.current).replace('.', ',')}</b>
+                    <span>1RM kg · <span style={{ fontWeight: 800, color: l.delta >= 0 ? colors.green : '#f5a99f' }}>{dl >= 0 ? '+' : ''}{String(dl).replace('.', ',')}</span></span>
+                  </span>
+                  <span className="nx-chev">›</span>
                 </button>
               )
             })}
-            {!liftQ && activeLifts.length > 6 && <div style={{ fontSize: 11, color: mut(0.4), textAlign: 'center', padding: '4px 0' }}>Y {activeLifts.length - 6} más · usa el buscador</div>}
-            {liftQ && shownLifts.length === 0 && <div style={{ fontSize: 12, color: mut(0.4), textAlign: 'center', padding: 10 }}>Ningún ejercicio con ese nombre.</div>}
           </div>
-        </>
+          {!liftQ && activeLifts.length > 6 && <div className="nx-sub" style={{ textAlign: 'center', fontSize: 11.5, marginTop: 8 }}>Y {activeLifts.length - 6} más · usa el buscador</div>}
+          {liftQ && shownLifts.length === 0 && <div className="nx-sub" style={{ textAlign: 'center', padding: 10 }}>Ningún ejercicio con ese nombre.</div>}
+        </section>
       )}
       {video && <VideoModal id={video} onClose={() => setVideo(null)} />}
     </div>
   )
 }
 
-function Sparkline({ values }: { values: number[] }) {
-  if (values.length < 2) return <div style={{ width: 66 }} />
-  const min = Math.min(...values)
-  const max = Math.max(...values)
-  const pts = values.map((v, i) => `${(i / (values.length - 1)) * 86 + 2},${30 - ((v - min) / (max - min || 1)) * 26 - 2}`)
+function Sparkline({ values, down }: { values: number[]; down?: boolean }) {
+  if (values.length < 2) return <div style={{ width: 72 }} />
+  const min = Math.min(...values), max = Math.max(...values), span = max - min || 1
+  const pts = values.map((v, i) => [2 + (i / (values.length - 1)) * 68, 23 - ((v - min) / span) * 20] as const)
+  const [lx, ly] = pts[pts.length - 1]
+  const c = down ? '#f5a99f' : undefined
   return (
-    <svg viewBox="0 0 90 32" style={{ width: 66, height: 26, flex: 'none' }}>
-      <polyline points={pts.join(' ')} fill="none" stroke={colors.accent} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+    <svg className="nx-spark" viewBox="0 0 72 26" aria-hidden="true">
+      <path d={pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ')} pathLength={140} style={c ? { stroke: c } : undefined} />
+      <circle cx={lx} cy={ly} r={2.6} style={c ? { fill: c } : undefined} />
     </svg>
   )
 }
 
-function WeekStrip({ monday, today, weekLabel, days, canPrev, canNext, selectedWd, onPrev, onNext, onPickDay }: {
+function WeekStrip({ monday, today, weekLabel, days, canPrev, canNext, selectedWd, onPrev, onNext, onPickDay, status, nextId, children }: {
   monday: string; today: string; weekLabel: string
   days: { day: FullDay; wd: number }[]; canPrev: boolean; canNext: boolean; selectedWd: number | null; onPrev: () => void; onNext: () => void; onPickDay: (d: FullDay) => void
+  status: (dayId: string) => 'done' | 'open' | undefined; nextId: string | null; children?: React.ReactNode
 }) {
   const start = useRef<{ x: number; y: number } | null>(null)
   const onTouchStart = (e: React.TouchEvent) => { const t = e.touches[0]; start.current = { x: t.clientX, y: t.clientY } }
@@ -607,36 +617,43 @@ function WeekStrip({ monday, today, weekLabel, days, canPrev, canNext, selectedW
   // Mes(es) que cubre la semana visible.
   const sunday = isoAddDays(monday, 6)
   const label = monthLabel(monday) === monthLabel(sunday) ? monthLabel(monday) : `${MONTHS[Number(monday.slice(5, 7)) - 1]} – ${monthLabel(sunday)}`
+  const nav = (dir: 'prev' | 'next') => {
+    const ok = dir === 'prev' ? canPrev : canNext
+    return <button className="nx-btn2" onClick={dir === 'prev' ? onPrev : onNext} disabled={!ok} aria-label={dir === 'prev' ? 'Semana anterior' : 'Semana siguiente'} style={{ minHeight: 36, width: 36, padding: 0, borderRadius: '50%', flex: 'none', opacity: ok ? 1 : 0.3, cursor: ok ? 'pointer' : 'default' }}>{dir === 'prev' ? '‹' : '›'}</button>
+  }
   return (
-    <div style={{ background: colors.surface1, border: '1px solid rgba(var(--line-rgb),0.06)', borderRadius: 16, padding: '12px 12px 14px' }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10, padding: '0 2px' }}>
-        <button onClick={onPrev} disabled={!canPrev} aria-label="Semana anterior" style={{ background: colors.surface2, border: '1px solid rgba(var(--line-rgb),0.1)', color: canPrev ? mut(0.7) : mut(0.2), cursor: canPrev ? 'pointer' : 'default', fontSize: 16, fontWeight: 700, width: 30, height: 30, borderRadius: 999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0, flex: 'none' }}>‹</button>
+    <div className="nx-card">
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 10 }}>
+        {nav('prev')}
         <div style={{ textAlign: 'center', flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 13.5, fontWeight: 700, textTransform: 'capitalize' }}>{label}</div>
-          <div style={{ fontSize: 10.5, fontWeight: 600, color: colors.accent, marginTop: 1 }}>{weekLabel}</div>
+          <b style={{ fontSize: 15, textTransform: 'capitalize' }}>{label}</b>
+          <div className="nx-acc" style={{ fontSize: 11, fontWeight: 700 }}>{weekLabel}</div>
         </div>
-        <button onClick={onNext} disabled={!canNext} aria-label="Semana siguiente" style={{ background: colors.surface2, border: '1px solid rgba(var(--line-rgb),0.1)', color: canNext ? mut(0.7) : mut(0.2), cursor: canNext ? 'pointer' : 'default', fontSize: 16, fontWeight: 700, width: 30, height: 30, borderRadius: 999, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0, flex: 'none' }}>›</button>
+        {nav('next')}
       </div>
-      <div onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} style={{ display: 'grid', gridTemplateColumns: 'repeat(7,1fr)', gap: 5, touchAction: 'pan-y' }}>
+      <div className="nx-week" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} style={{ touchAction: 'pan-y' }}>
         {DOW.map((dw, i) => {
           const date = isoAddDays(monday, i)
           const d = days.find((x) => x.wd === i)?.day
           const isToday = date === today
+          const st = d ? status(d.id) : undefined
+          const cls = ['nx-day', st === 'done' ? 'ok' : '', !st && d && d.id === nextId ? 'next' : '', isToday ? 'today' : '', !d ? 'rest' : ''].filter(Boolean).join(' ')
+          const sel = selectedWd === i && !isToday
           const content = (
             <>
-              <div style={{ fontSize: 9.5, fontWeight: 600, color: isToday ? '#fff' : mut(0.45) }}>{dw}</div>
-              <div style={{ fontSize: 15, fontWeight: 700, marginTop: 2, color: isToday ? '#fff' : colors.text }}>{Number(date.slice(8))}</div>
-              <div style={{ height: 5, marginTop: 5, display: 'flex', justifyContent: 'center' }}>{d ? <span style={{ width: 5, height: 5, borderRadius: '50%', background: isToday ? '#fff' : colors.accent }} /> : null}</div>
+              <span className="d">{dw}</span>
+              <span className="n nx-num">{Number(date.slice(8))}</span>
+              <span className="w">{d ? (d.name.length > 14 ? d.name.slice(0, 13) + '…' : d.name) : isToday ? 'Descanso' : '—'}</span>
+              <span className="s" style={st === 'open' ? { background: 'var(--amber)', color: '#1a1205' } : undefined}>{st === 'done' ? '✓' : st === 'open' ? '½' : ''}</span>
             </>
           )
-          const isSel = selectedWd === i && !isToday
-          const st: React.CSSProperties = { background: isToday ? colors.accent : d ? 'rgba(var(--accent-rgb),0.1)' : colors.surface2, border: `1px solid ${isToday ? colors.accent : isSel ? 'rgba(var(--accent-rgb),0.7)' : d ? 'rgba(var(--accent-rgb),0.25)' : 'rgba(var(--line-rgb),0.05)'}`, borderRadius: 12, padding: '8px 0 6px', textAlign: 'center' }
           return d
-            ? <button key={i} onClick={() => onPickDay(d)} className="tap" style={{ ...st, cursor: 'pointer', fontFamily: 'inherit' }} title={d.name}>{content}</button>
-            : <div key={i} style={st}>{content}</div>
+            ? <button key={i} className={cls} onClick={() => onPickDay(d)} aria-label={`${dw} ${Number(date.slice(8))}: ${d.name}${st === 'done' ? ', hecho' : st === 'open' ? ', a medias' : ''}`} aria-pressed={sel} style={sel ? { borderColor: 'var(--rk)' } : undefined}>{content}</button>
+            : <div key={i} className={cls} style={{ cursor: 'default' }}>{content}</div>
         })}
       </div>
-      <div style={{ fontSize: 10, color: mut(0.35), textAlign: 'center', marginTop: 9 }}>Desliza para cambiar de semana · toca un día con entreno para seleccionarlo</div>
+      {children}
+      <div className="nx-sub" style={{ fontSize: 10, textAlign: 'center', marginTop: 10, opacity: 0.8 }}>Desliza para cambiar de semana · toca un día con entreno para verlo</div>
     </div>
   )
 }
@@ -917,13 +934,16 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
   return (
     <div className="anim-fade" style={{ paddingBottom: 4 }}>
       {/* cabecera fija: salir, bloque, RIR/RPE */}
-      <div style={{ position: 'sticky', top: 0, zIndex: 20, margin: '0 -18px', padding: 'max(10px, env(safe-area-inset-top)) 18px 8px', background: 'rgba(8,8,8,0.9)', backdropFilter: 'blur(10px)', borderBottom: '1px solid rgba(var(--line-rgb),0.06)' }}>
+      <div style={{ position: 'sticky', top: 0, zIndex: 20, margin: '0 -18px', padding: 'max(10px, env(safe-area-inset-top)) 18px 8px', background: 'color-mix(in srgb, var(--bg) 90%, transparent)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)', borderBottom: '1px solid var(--nx-line)' }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-          <button onClick={tryExit} style={{ background: colors.surface2, border: '1px solid rgba(var(--line-rgb),0.1)', color: colors.text, fontFamily: 'inherit', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', padding: '7px 13px', borderRadius: 999 }}>‹ Salir</button>
-          <div style={{ fontSize: 10.5, letterSpacing: 1.8, color: colors.accent, fontWeight: 700, whiteSpace: 'nowrap' }}>BLOQUE {safeBi + 1} DE {blocks.length}</div>
-          <div style={{ display: 'flex', gap: 3, background: colors.surface1, border: '1px solid rgba(var(--line-rgb),0.07)', borderRadius: 999, padding: 3 }}>
+          <button className="nx-btn2" onClick={tryExit} style={{ minHeight: 38 }}>‹ Salir</button>
+          <div style={{ textAlign: 'center', minWidth: 0, flex: 1 }}>
+            <div style={{ fontSize: 10, letterSpacing: 2, color: 'var(--nx-faint)', fontWeight: 700, textTransform: 'uppercase', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{day.name}</div>
+            <Elapsed from={workout.started_at ?? workout.created_at} />
+          </div>
+          <div style={{ display: 'flex', gap: 3, background: colors.surface1, border: '1px solid var(--nx-line)', borderRadius: 999, padding: 3 }}>
             {(['RIR', 'RPE'] as IntMode[]).map((m) => (
-              <button key={m} onClick={() => setMode(m)} style={{ background: mode === m ? colors.accent : 'transparent', color: mode === m ? '#fff' : mut(0.55), border: 'none', borderRadius: 999, padding: '5px 11px', fontFamily: 'inherit', fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>{m}</button>
+              <button key={m} className="nx-chip" aria-pressed={mode === m} onClick={() => setMode(m)} style={{ height: 28, padding: '0 10px', ...(mode === m ? {} : { border: 0, background: 'none' }) }}>{m}</button>
             ))}
           </div>
         </div>
@@ -944,7 +964,15 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
           {sync.dropped === 1 ? 'Una serie no se ha podido guardar' : `${sync.dropped} series no se han podido guardar`}. Revisa que los números sean correctos y vuelve a marcarla.
         </div>
       )}
-      <ProgressRing pct={pct} done={doneSets} total={totalSets} name={day.name} />
+      <div style={{ marginTop: 14 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 8 }}>
+          <b className="nx-acc" style={{ letterSpacing: '.12em' }}>BLOQUE {safeBi + 1} DE {blocks.length}</b>
+          <span className="nx-sub" style={{ fontSize: 12 }}>{doneSets} de {totalSets} series · {Math.round(pct * 100)} %</span>
+        </div>
+        <div className="nx-segs" role="progressbar" aria-label="Progreso del entreno" aria-valuemin={0} aria-valuemax={totalSets} aria-valuenow={doneSets} style={{ gridTemplateColumns: `repeat(${blocks.length}, minmax(0,1fr))` }}>
+          {blocks.map((_, i) => <i key={i} className={i <= safeBi ? 'on' : ''} />)}
+        </div>
+      </div>
 
       {isSS && (
         <div className="anim-up" style={{ display: 'flex', gap: 11, alignItems: 'flex-start', marginTop: 12, background: 'rgba(167,139,250,0.08)', border: '1px solid rgba(167,139,250,0.35)', borderRadius: 14, padding: '12px 13px' }}>
@@ -979,8 +1007,12 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
                 {isSS && <span style={{ flex: 'none', marginTop: 2, fontSize: 12, fontWeight: 800, color: '#080808', background: '#a78bfa', borderRadius: 8, padding: '4px 8px' }}>{String.fromCharCode(65 + k)}</span>}
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 21, fontWeight: 800, lineHeight: 1.2, letterSpacing: -0.2 }}>{it.exercise?.name ?? it.raw_name}</div>
-                  <div style={{ fontSize: 11.5, color: mut(0.45), marginTop: 3, textTransform: 'capitalize' }}>{it.exercise?.muscle_group ?? ''}{it.exercise?.equipment ? ` · ${it.exercise.equipment}` : ''}</div>
+                  <h1 className="nx-h1 t-h" style={{ fontSize: 26 }}>{it.exercise?.name ?? it.raw_name}</h1>
+                  <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
+                    {it.exercise?.muscle_group && <span className="nx-chip" style={{ height: 26, fontSize: 11, display: 'inline-flex', alignItems: 'center', textTransform: 'capitalize', cursor: 'default' }}>{it.exercise.muscle_group}</span>}
+                    {it.exercise?.equipment && <span className="nx-chip" style={{ height: 26, fontSize: 11, display: 'inline-flex', alignItems: 'center', textTransform: 'capitalize', cursor: 'default' }}>{it.exercise.equipment}</span>}
+                    {it.exercise && <button className="nx-chip" onClick={() => onHistory(it.exercise)} style={{ height: 26, fontSize: 11 }}>Ver evolución ›</button>}
+                  </div>
                 </div>
               </div>
 
@@ -990,7 +1022,7 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 6, marginTop: 12 }}>
                 {[['SERIES', String(workSets.length || it.sets.length)], ['REPS', repsLabel(it)], [mode, target?.rir != null && mode === 'RIR' ? String(target.rir) : target?.rpe != null && mode === 'RPE' ? String(target.rpe) : '—'], ['DESCANSO', restLabel(planned?.rest_s ?? null)]].map(([l, v]) => (
-                  <div key={l} style={{ ...card, borderRadius: 11, padding: '8px 4px', textAlign: 'center' }}><div style={{ fontSize: 9.5, color: mut(0.45), fontWeight: 600 }}>{l}</div><div style={{ fontSize: 15, fontWeight: 700, marginTop: 2 }}>{v}</div></div>
+                  <div key={l} style={{ border: '1px solid var(--nx-line)', background: colors.surface1, borderRadius: 12, padding: '8px 4px', textAlign: 'center' }}><div style={{ fontSize: 9.5, color: 'var(--nx-faint)', fontWeight: 700, letterSpacing: '.08em' }}>{l}</div><div className="nx-num" style={{ fontSize: 15, fontWeight: 800, marginTop: 2 }}>{v}</div></div>
                 ))}
               </div>
 
@@ -1017,11 +1049,11 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
               })}
 
               {(note || videoId) && (
-                <div style={{ marginTop: 10, ...card, borderRadius: 12, padding: '11px 12px' }}>
+                <div className="nx-zeusrow" style={{ marginTop: 10, padding: '10px 14px', flexDirection: 'column', gap: 10 }}>
                   {note && (
-                    <div style={{ display: 'flex', gap: 10 }}>
-                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={colors.accent} strokeWidth="2" style={{ flex: 'none', marginTop: 1 }}><circle cx="12" cy="12" r="10" /><path d="M12 16v-4M12 8h.01" /></svg>
-                      <div style={{ fontSize: 12, lineHeight: 1.45, color: mut(0.75) }}><span style={{ fontWeight: 700, color: colors.text }}>Tu entrenador: </span>{note}</div>
+                    <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}>
+                      <span className="nx-tile" style={{ width: 32, height: 32, fontSize: 14 }}>📋</span>
+                      <div><div className="k" style={{ color: 'var(--nx-mute)' }}>Tu entrenador</div><p style={{ marginTop: 1 }}>{note}</p></div>
                     </div>
                   )}
                   {videoId && (
@@ -1033,10 +1065,28 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
                 </div>
               )}
 
-              <div style={{ marginTop: 12, background: colors.surface2, borderRadius: 14, padding: '12px 13px' }}>
+              {(() => {
+                const adv = loadAdvice(it, lst)
+                if (!adv) return null
+                const fill = (kg: number) => list.forEach((r, j) => { if (!r.done && r.kind !== 'approach') update(it.id, j, { kg: String(kg) }) })
+                return (
+                  <section className="nx-zeus-ad" aria-label="Consejo de Zeus" style={{ marginTop: 12 }}>
+                    <div className="top">
+                      <div className="nx-zc"><Zeus rango={rangoLocal(clientId)} expresion={adv.up ? 'motivado' : 'guino'} size={46} /></div>
+                      <div><div className="k">ZEUS · TÚ DECIDES</div><h4>{adv.title}</h4></div>
+                    </div>
+                    <p>{adv.text}</p>
+                    <div className="bt">
+                      <button className="nx-btn2 light" style={{ flex: 1 }} onClick={() => fill(adv.same)}>Repetir {fmtKg(adv.same)} kg</button>
+                      <button className="nx-btn2" style={{ flex: 1 }} onClick={() => fill(adv.more)}>Probar {fmtKg(adv.more)} kg</button>
+                    </div>
+                  </section>
+                )
+              })()}
+
+              <div className="nx-card" style={{ marginTop: 12, padding: '12px 14px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: 10.5, letterSpacing: 1.3, fontWeight: 700, color: mut(0.5) }}>ÚLTIMA VEZ{lst ? ` · ${fullDate(lst.date)}` : ''}</span>
-                  {it.exercise && <button onClick={() => onHistory(it.exercise)} style={{ background: 'none', border: 'none', color: colors.accent, fontFamily: 'inherit', fontSize: 11, fontWeight: 700, cursor: 'pointer', padding: 0 }}>Ver evolución ›</button>}
+                  <span className="nx-lbl">Última vez{lst ? ` · ${fullDate(lst.date)}` : ''}</span>
                 </div>
                 {lst ? (
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 9 }}>
@@ -1071,8 +1121,10 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
               </div>
 
               {/* series */}
-              <div style={{ marginTop: 12, ...card, padding: '12px 8px 10px' }}>
-                <div style={{ padding: '0 6px 10px', fontSize: 14, fontWeight: 700 }}>Series <span style={{ color: mut(0.45), fontWeight: 600, fontSize: 12 }}>{list.filter((r) => r.done).length}/{list.length}</span></div>
+              <div style={{ marginTop: 14 }}>
+                <div className="nx-lbl" style={{ padding: '0 2px 8px', borderBottom: '1px solid var(--nx-line)', marginBottom: 6 }}>
+                  <span style={{ color: colors.text, fontSize: 14, letterSpacing: 0, textTransform: 'none' }}>Series <span className="nx-sub">{list.filter((r) => r.done).length}/{list.length}</span></span>
+                </div>
                 <div style={{ display: 'grid', gridTemplateColumns: '26px 56px 1fr 1fr 1fr 38px', gap: 6, padding: '0 6px 6px 8px', fontSize: 9.5, fontWeight: 700, letterSpacing: 0.6, color: mut(0.38) }}>
                   <span style={{ textAlign: 'center' }}>#</span><span>ANTERIOR</span><span style={{ textAlign: 'center' }}>KG</span><span style={{ textAlign: 'center' }}>{target?.kind === 'time' || target?.kind === 'iso' ? 'SEG' : 'REPS'}</span><span style={{ textAlign: 'center' }}>{mode}</span><span />
                 </div>
@@ -1084,7 +1136,7 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
                     const curVal = r.kg && r.reps ? Number(r.kg) * Number(r.reps) : null
                     const cmp = prevVal != null && curVal != null && r.done ? (curVal > prevVal ? '▲ mejor' : curVal < prevVal ? '▼ menos' : '= igual') : ''
                     return (
-                      <div key={idx} style={{ borderRadius: 11, background: r.done ? 'rgba(74,222,128,0.05)' : 'transparent', borderLeft: r.kind === 'approach' ? `3px solid ${mut(0.2)}` : '3px solid transparent' }}>
+                      <div key={idx} style={{ borderRadius: 12, background: r.done ? 'color-mix(in srgb, var(--green) 7%, transparent)' : 'transparent', borderLeft: r.kind === 'approach' ? `3px solid ${mut(0.2)}` : '3px solid transparent', borderBottom: '1px solid var(--nx-line)' }}>
                         <div style={{ display: 'grid', gridTemplateColumns: '26px 56px 1fr 1fr 1fr 38px', gap: 6, alignItems: 'center', padding: 6 }}>
                           <span style={{ fontSize: r.kind === 'approach' ? 10 : 13, fontWeight: 800, textAlign: 'center', color: r.kind === 'approach' ? mut(0.4) : r.done ? colors.green : mut(0.6) }}>{r.kind === 'approach' ? 'AP' : r.kind === 'amrap' ? 'AM' : idx + 1 - it.sets.filter((s, j) => j < idx && s.kind === 'approach').length}</span>
                           <div style={{ minWidth: 0 }}>
@@ -1095,7 +1147,7 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
                           <input value={r.kg} onChange={(e) => update(it.id, idx, { kg: e.target.value })} onBlur={() => blur(it, idx)} inputMode="decimal" placeholder="kg" style={inputStyle(r.done)} />
                           <input value={isTime ? r.secs : r.reps} onChange={(e) => update(it.id, idx, isTime ? { secs: e.target.value } : { reps: e.target.value })} onBlur={() => blur(it, idx)} inputMode="numeric" placeholder={isTime ? 's' : r.kind === 'amrap' ? 'máx' : 'reps'} style={inputStyle(r.done)} />
                           <input value={r.int} onChange={(e) => update(it.id, idx, { int: e.target.value })} onBlur={() => blur(it, idx)} inputMode="decimal" placeholder={mode} style={inputStyle(r.done)} />
-                          <button onClick={() => toggle(it, idx)} className="tap" style={{ width: 38, height: 38, borderRadius: 10, border: `1.5px solid ${r.done ? colors.green : 'rgba(var(--line-rgb),0.15)'}`, background: r.done ? colors.green : 'transparent', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}>
+                          <button onClick={() => toggle(it, idx)} className="tap" aria-label={r.done ? 'Serie hecha (tocar para desmarcar)' : 'Marcar serie hecha'} style={{ width: 38, height: 38, borderRadius: 12, border: `1.5px solid ${r.done ? colors.green : 'rgba(var(--line-rgb),0.15)'}`, background: r.done ? colors.green : 'transparent', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}>
                             {r.done && <svg key={String(r.done)} className="anim-pop" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#062" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>}
                           </button>
                         </div>
@@ -1148,19 +1200,19 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
                   })}
                 </div>
                 <div style={{ display: 'flex', gap: 6, margin: '8px 6px 0' }}>
-                  <button onClick={() => addSet(it)} style={{ flex: 1, background: 'none', border: '1px dashed rgba(var(--line-rgb),0.14)', borderRadius: 11, padding: 10, color: mut(0.6), fontFamily: 'inherit', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>+ Añadir serie</button>
+                  <button onClick={() => addSet(it)} style={{ flex: 1, minHeight: 46, background: 'none', border: '1px dashed var(--nx-line-2)', borderRadius: 14, padding: 10, color: 'var(--nx-mute)', fontFamily: 'inherit', fontSize: 13.5, fontWeight: 700, cursor: 'pointer' }}>+ Añadir serie</button>
                   {!hasDrops && it.technique === 'dropset' && <button onClick={() => { const l = list.length - 1; if (l >= 0) update(it.id, l, { drops: [{ kg: '', reps: '' }] }) }} style={{ background: 'none', border: '1px dashed rgba(245,166,35,0.4)', borderRadius: 11, padding: '10px 12px', color: '#f5a623', fontFamily: 'inherit', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>+ Drop</button>}
                   {!hasMinis && ['myoreps', 'rest_pause', 'cluster'].includes(it.technique) && <button onClick={() => { const l = list.length - 1; if (l >= 0) update(it.id, l, { minis: [''] }) }} style={{ background: 'none', border: '1px dashed rgba(245,166,35,0.4)', borderRadius: 11, padding: '10px 12px', color: '#f5a623', fontFamily: 'inherit', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>+ Mini</button>}
                 </div>
               </div>
 
-              <div style={{ ...label, margin: '16px 4px 7px' }}>NOTAS DEL EJERCICIO</div>
+              <div className="nx-lbl" style={{ margin: '18px 2px 8px' }}>Notas del ejercicio</div>
               <textarea
                 value={notes.get(it.id) ?? ''}
                 onChange={(e) => setNotes((m) => new Map(m).set(it.id, e.target.value))}
                 onBlur={() => { const l = list.findIndex((r) => r.logId || r.done); if (l >= 0) persist(it, l, list[l]) }}
                 placeholder="Sensaciones, molestias, ajustes de máquina…"
-                style={{ width: '100%', minHeight: 64, resize: 'none', ...card, borderRadius: 13, padding: '11px 13px', color: colors.text, fontFamily: 'inherit', fontSize: 13, lineHeight: 1.45, outline: 'none', display: 'block' }}
+                style={{ width: '100%', minHeight: 64, resize: 'none', background: colors.surface1, border: '1px solid var(--nx-line-2)', borderRadius: 14, padding: '12px 14px', color: colors.text, fontFamily: 'inherit', fontSize: 13, lineHeight: 1.45, outline: 'none', display: 'block' }}
               />
             </div>
           )
@@ -1168,16 +1220,16 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
       </div>
 
       {/* navegación fija abajo: siempre visible */}
-      <div style={{ position: 'sticky', bottom: 0, zIndex: 20, margin: '16px -18px 0', padding: '8px 18px calc(6px + env(safe-area-inset-bottom))', background: 'rgba(8,8,8,0.92)', backdropFilter: 'blur(10px)', borderTop: '1px solid rgba(var(--line-rgb),0.06)' }}>
+      <div style={{ position: 'sticky', bottom: 0, zIndex: 20, margin: '16px -18px 0', padding: '8px 18px calc(6px + env(safe-area-inset-bottom))', background: 'color-mix(in srgb, var(--bg) 92%, transparent)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)', borderTop: '1px solid var(--nx-line)' }}>
         <div style={{ display: 'flex', justifyContent: 'center', gap: 5, marginBottom: 8 }}>
-          {blocks.map((_, i) => <span key={i} onClick={() => setBi(() => i)} style={{ width: i === safeBi ? 18 : 6, height: 6, borderRadius: 999, background: i === safeBi ? colors.accent : mut(0.2), cursor: 'pointer', transition: 'width .2s' }} />)}
+          {blocks.map((_, i) => <span key={i} onClick={() => setBi(() => i)} style={{ width: i === safeBi ? 18 : 6, height: 6, borderRadius: 999, background: i === safeBi ? 'var(--rk)' : mut(0.2), cursor: 'pointer', transition: 'width .2s' }} />)}
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
-          <button onClick={() => { setBi((b) => Math.max(0, b - 1)); scrollAppToTop(true) }} disabled={safeBi === 0} style={{ flex: 1, background: colors.surface2, border: '1px solid rgba(var(--line-rgb),0.1)', borderRadius: 13, padding: 12, color: safeBi === 0 ? mut(0.3) : colors.text, fontFamily: 'inherit', fontSize: 13, fontWeight: 700, cursor: safeBi === 0 ? 'default' : 'pointer' }}>‹</button>
+          <button className="nx-btn2" aria-label="Ejercicio anterior" onClick={() => { setBi((b) => Math.max(0, b - 1)); scrollAppToTop(true) }} disabled={safeBi === 0} style={{ width: 56, flex: 'none', minHeight: 52, opacity: safeBi === 0 ? 0.35 : 1, cursor: safeBi === 0 ? 'default' : 'pointer' }}>‹</button>
           {safeBi < blocks.length - 1 ? (
-            <button onClick={() => { setBi((b) => b + 1); scrollAppToTop(true) }} className="tap" style={{ flex: 3, background: colors.accent, border: 'none', borderRadius: 13, padding: 12, color: '#fff', fontFamily: 'inherit', fontSize: 13.5, fontWeight: 700, cursor: 'pointer' }}>Siguiente ejercicio ›</button>
+            <button onClick={() => { setBi((b) => b + 1); scrollAppToTop(true) }} className="nx-btn tap" style={{ flex: 1 }}>Siguiente ejercicio ›</button>
           ) : (
-            <button onClick={() => finishClick()} disabled={finishing} className="tap" style={{ flex: 3, background: colors.green, border: 'none', borderRadius: 13, padding: 12, color: '#062', fontFamily: 'inherit', fontSize: 13.5, fontWeight: 800, cursor: finishing ? 'default' : 'pointer', opacity: finishing ? 0.7 : 1 }}>{finishing ? 'Guardando…' : 'Terminar entreno ✓'}</button>
+            <button onClick={() => finishClick()} disabled={finishing} className="tap" style={{ flex: 1, minHeight: 52, background: colors.green, border: 'none', borderRadius: 16, padding: 12, color: '#062', fontFamily: 'inherit', fontSize: 15, fontWeight: 800, cursor: finishing ? 'default' : 'pointer', opacity: finishing ? 0.7 : 1 }}>{finishing ? 'Guardando…' : 'Terminar entreno ✓'}</button>
           )}
         </div>
       </div>
@@ -1191,21 +1243,39 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
   )
 }
 
-function ProgressRing({ pct, done, total, name }: { pct: number; done: number; total: number; name: string }) {
-  const R = 20
-  const C = 2 * Math.PI * R
-  return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 12 }}>
-      <svg width="50" height="50" viewBox="0 0 50 50" style={{ flex: 'none', transform: 'rotate(-90deg)' }}>
-        <circle cx="25" cy="25" r={R} fill="none" stroke="rgba(var(--line-rgb),0.08)" strokeWidth="5" />
-        <circle className="ring-fill" cx="25" cy="25" r={R} fill="none" stroke={pct >= 1 ? colors.green : colors.accent} strokeWidth="5" strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - pct)} />
-      </svg>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 15, fontWeight: 800, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{name}</div>
-        <div style={{ fontSize: 11.5, color: mut(0.5), marginTop: 2 }}>{done} de {total} series · {Math.round(pct * 100)} %</div>
-      </div>
-    </div>
-  )
+/** Cronómetro de la sesión (desde que empezó). */
+function Elapsed({ from }: { from: string }) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t) }, [])
+  const s = Math.max(0, Math.floor((now - new Date(from).getTime()) / 1000))
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60
+  const txt = h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(ss).padStart(2, '0')}` : `${String(m).padStart(2, '0')}:${String(ss).padStart(2, '0')}`
+  // Una sesión reabierta o de otro día no muestra un cronómetro absurdo.
+  return <div className="nx-num" style={{ fontSize: 19, fontWeight: 800 }}>{h > 5 ? '—' : txt}</div>
+}
+
+const fmtKg = (v: number) => String(Math.round(v * 100) / 100).replace('.', ',')
+
+/** Consejo de carga de Zeus a partir de la última vez (solo sugiere: el socio decide). */
+function loadAdvice(it: FullItem, lst: { date: string; sets: SetLog[] } | null | undefined): { title: string; text: string; same: number; more: number; up: boolean } | null {
+  const work = it.sets.filter((x) => x.counts_for_progress)
+  const t = work[0] ?? it.sets[0]
+  if (!lst || !t || t.kind === 'time' || t.kind === 'iso') return null
+  const prev = lst.sets.filter((x) => x.kind !== 'approach' && x.weight != null && x.weight > 0 && x.reps != null)
+  if (!prev.length) return null
+  const top = Math.max(...prev.map((x) => x.weight as number))
+  const atTop = prev.filter((x) => x.weight === top)
+  const hi = t.reps_max ?? t.reps ?? null
+  const step = top >= 40 ? 2.5 : top >= 10 ? 2 : 1
+  const more = Math.round((top + step) * 100) / 100
+  const reps = atTop.map((x) => x.reps as number)
+  const okRir = (x: SetLog) => t.rir == null || x.rir == null || x.rir >= t.rir
+  const hitTop = hi != null && atTop.every((x) => (x.reps as number) >= hi && okRir(x))
+  const obj = `${repsLabel(it)}${t.rir != null ? ` · RIR ${t.rir}` : t.rpe != null ? ` · RPE ${t.rpe}` : ''}`
+  const repsTxt = reps.length > 1 ? `${reps.slice(0, -1).join(', ')} y ${reps[reps.length - 1]}` : String(reps[0])
+  const prevTxt = `El ${fullDate(lst.date)} hiciste ${repsTxt} reps con ${fmtKg(top)} kg.`
+  if (hitTop) return { title: `Toca subir: prueba ${fmtKg(more)} kg`, text: `${prevTxt} Llegaste arriba del rango (${obj}). Si hoy te encuentras bien, sube un poco; si no, repite.`, same: top, more, up: true }
+  return { title: `Repite ${fmtKg(top)} kg${hi != null ? ` y busca ${hi} en todas` : ''}`, text: `${prevTxt} Objetivo de hoy: ${obj}. Si la primera sale con margen, prueba ${fmtKg(more)} kg.`, same: top, more, up: false }
 }
 
 
@@ -1291,62 +1361,69 @@ function DoneScreen({ clientId, day, workout, celebrate, weekN, onClose, onReope
     <div className="anim-fade" style={{ position: 'relative', paddingTop: 'env(safe-area-inset-top)' }}>
       {showCeleb && !celebDone && <Celebration data={celebData} onClose={() => { setCelebDone(true); scrollAppToTop() }} />}
       {prs.length > 0 && !celebrate && <Confetti />}
-      <div style={{ textAlign: 'center', padding: '8px 0 18px' }}>
-        <div className={`anim-pop${prs.length ? ' anim-pr' : ''}`} style={{ width: 64, height: 64, margin: '0 auto', borderRadius: '50%', background: colors.green, display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 10px 30px rgba(74,222,128,0.35), 0 0 0 rgba(var(--accent-rgb),0.4)' }}>
-          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
-        </div>
-        <div style={{ fontSize: 21, fontWeight: 800, marginTop: 14, color: colors.green }}>Entreno completado</div>
-        <div style={{ fontSize: 12, color: mut(0.5), marginTop: 4 }}>{day.name} · {fullDate(workout.log_date)}</div>
-      </div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8 }}>
-        {[[String(done.length), 'series hechas'], [volume >= 1000 ? `${(volume / 1000).toFixed(1)} t` : `${Math.round(volume)} kg`, 'volumen'], [dur ? fmtMin(dur) : '—', 'duración']].map(([v, l]) => (
-          <div key={l} style={{ ...card, borderRadius: 14, padding: '12px 6px', textAlign: 'center' }}><CountUp text={v} /><div style={{ fontSize: 10, color: mut(0.45), marginTop: 3 }}>{l}</div></div>
-        ))}
-      </div>
-
-      <div style={label}>RÉCORDS DE HOY</div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {prs.map((p) => (
-          <div key={p.name} className="anim-up" style={{ display: 'flex', alignItems: 'center', gap: 12, background: 'rgba(var(--accent-rgb),0.08)', border: '1px solid rgba(var(--accent-rgb),0.3)', borderRadius: 13, padding: '12px 14px' }}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke={colors.accent} strokeWidth="2" style={{ flex: 'none' }}><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 01-10 0V4z" /><path d="M17 5h3v2a3 3 0 01-3 3M7 5H4v2a3 3 0 003 3" /></svg>
-            <div style={{ flex: 1, minWidth: 0 }}><div style={{ fontSize: 13, fontWeight: 700 }}>{p.name}</div><div style={{ fontSize: 11, color: mut(0.55), marginTop: 2 }}>{p.val}</div></div>
-            <span style={{ fontSize: 12, fontWeight: 700, color: colors.green }}>{p.delta}</span>
+      <div className="nx-in" style={{ display: 'flex', flexDirection: 'column', gap: 18, paddingTop: 18 }}>
+        <div style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
+          <div className={prs.length ? 'anim-pr' : ''} style={{ width: 68, height: 68, borderRadius: '50%', background: 'var(--rk)', color: 'var(--rk-ink)', display: 'grid', placeItems: 'center', boxShadow: '0 0 0 8px color-mix(in srgb,var(--rk) 18%,transparent),0 12px 30px var(--rk-glow)', animation: 'spring-pop .6s var(--nx-ease) both' }}>
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
           </div>
-        ))}
-        {prs.length === 0 && <div style={{ fontSize: 12, color: mut(0.45), background: colors.surface1, borderRadius: 13, padding: 14, textAlign: 'center' }}>Sin récords hoy. Sube carga en las series que completes con margen.</div>}
+          <h1 className="nx-h1 t-h" style={{ marginTop: 6 }}>Entreno completado</h1>
+          <div className="nx-sub">{[day.name, weekN ? `Semana ${weekN}` : null, fullDate(workout.log_date)].filter(Boolean).join(' · ')}</div>
+        </div>
+        <div className="nx-card" style={{ padding: 0, display: 'grid', gridTemplateColumns: 'repeat(3,minmax(0,1fr))' }}>
+          {[[`${done.length}/${celebData.setsTotal}`, 'series hechas'], [volume >= 1000 ? Math.round(volume).toLocaleString('es-ES') : `${Math.round(volume)}`, 'kg de volumen'], [dur ? celebData.duration : '—', 'duración']].map(([v, l], i) => (
+            <div key={l} style={{ padding: '14px 6px', textAlign: 'center', borderRight: i < 2 ? '1px solid var(--nx-line)' : undefined }}>
+              <b className="nx-num" style={{ fontSize: 20 }}>{v}</b>
+              <div className="nx-sub" style={{ fontSize: 11 }}>{l}</div>
+            </div>
+          ))}
+        </div>
+        {celebData.volDelta != null && (
+          <div className="nx-row" style={{ borderTop: '1px solid var(--nx-line)', minHeight: 50, cursor: 'default' }}>
+            <span className="t"><b style={{ fontSize: 13.5 }}>vs. última vez{prevVol ? ` (${fullDate(prevVol.date)})` : ''}</b><span>Volumen de la sesión</span></span>
+            <b style={{ fontSize: 17, color: celebData.volDelta >= 0 ? colors.green : '#f5a99f' }}>{celebData.volDelta >= 0 ? '+' : '−'}{Math.abs(Math.round(celebData.volDelta * 10) / 10).toString().replace('.', ',')} %</b>
+          </div>
+        )}
+        <div className="nx-zeusrow">
+          <div className="nx-zc"><Zeus rango={rangoLocal(clientId)} expresion={prs.length ? 'feliz' : 'motivado'} size={46} /></div>
+          <div>
+            <div className="k">Zeus</div>
+            <p>{prs.length ? `${prs[0].name}: ${prs[0].val.toLowerCase()}. Eso es un récord. ${prs.length > 1 ? `Y ${prs.length - 1} más hoy.` : 'La semana que viene, a por más.'}` : celebData.volDelta != null && celebData.volDelta > 0 ? 'Más volumen que la última vez. Así se progresa.' : 'Sesión hecha. Lo importante es sumar semana a semana.'}</p>
+          </div>
+        </div>
+        <section>
+          <div className="nx-lbl" style={{ marginBottom: 2 }}>Récords de hoy</div>
+          {prs.length > 0 ? (
+            <div className="nx-list">
+              {prs.map((p) => (
+                <div key={p.name} className="nx-row" style={{ cursor: 'default' }}>
+                  <span className="nx-tile" style={{ background: 'color-mix(in srgb,var(--gold) 16%,transparent)', color: 'var(--gold)' }}>★</span>
+                  <span className="t"><b>{p.name}</b><span>{p.val}</span></span>
+                  <b className="nx-green">{p.delta.replace('.', ',')}</b>
+                </div>
+              ))}
+            </div>
+          ) : <div className="nx-sub" style={{ padding: '12px 0' }}>Sin récords hoy. Sube carga en las series que completes con margen.</div>}
+        </section>
+        <section>
+          <div className="nx-lbl" style={{ marginBottom: 10 }}>Esfuerzo de la sesión (RPE)</div>
+          <div className="nx-pills" style={{ gridTemplateColumns: 'repeat(10,minmax(0,1fr))', gap: 4 }}>
+            {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+              <button key={n} aria-pressed={rpe === n} onClick={() => setRpe(n)}>{n}</button>
+            ))}
+          </div>
+        </section>
+        <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Mensaje para tu entrenador (opcional)" style={{ width: '100%', minHeight: 60, resize: 'none', background: colors.surface1, border: '1px solid var(--nx-line-2)', borderRadius: 14, padding: '12px 14px', color: colors.text, fontFamily: 'inherit', fontSize: 13, lineHeight: 1.45, outline: 'none', display: 'block' }} />
+        <div>
+          <button onClick={save} disabled={busy || saved} className="nx-btn tap" style={{ opacity: busy ? 0.6 : 1, ...(saved ? { background: colors.green, color: '#062' } : {}) }}>
+            {saved ? '✓ Guardado' : note.trim() || rpe != null ? 'Guardar nota y cerrar' : 'Cerrar'}
+          </button>
+          <button onClick={onReopen} disabled={busy} className="nx-btn2" style={{ border: 0, color: 'var(--nx-mute)', fontWeight: 600, fontSize: 12.5, width: '100%', marginTop: 6 }}>¿La terminaste sin querer? <u style={{ marginLeft: 4 }}>Volver al entreno</u></button>
+        </div>
       </div>
-
-      <div style={label}>ESFUERZO DE LA SESIÓN (RPE)</div>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(10,1fr)', gap: 4 }}>
-        {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
-          <button key={n} onClick={() => setRpe(n)} style={{ height: 32, background: rpe === n ? colors.accent : colors.surface1, color: rpe === n ? '#fff' : mut(0.7), border: `1px solid ${rpe === n ? colors.accent : 'rgba(var(--line-rgb),0.08)'}`, borderRadius: 8, fontFamily: 'inherit', fontSize: 12.5, fontWeight: 700, cursor: 'pointer', padding: 0 }}>{n}</button>
-        ))}
-      </div>
-      <textarea value={note} onChange={(e) => setNote(e.target.value)} placeholder="Mensaje para tu entrenador (opcional)" style={{ width: '100%', minHeight: 64, resize: 'none', marginTop: 12, ...card, borderRadius: 13, padding: '11px 13px', color: colors.text, fontFamily: 'inherit', fontSize: 13, lineHeight: 1.45, outline: 'none', display: 'block' }} />
-      <button onClick={save} disabled={busy || saved} className="tap" style={{ width: '100%', marginTop: 14, background: saved ? colors.green : colors.accent, color: saved ? '#062' : '#fff', border: 'none', borderRadius: 14, padding: 15, fontFamily: 'inherit', fontSize: 14, fontWeight: 700, cursor: 'pointer', opacity: busy ? 0.6 : 1 }}>
-        {saved ? '✓ Guardado' : note.trim() || rpe != null ? 'Guardar nota y cerrar' : 'Cerrar'}
-      </button>
-      <button onClick={onReopen} disabled={busy} style={{ display: 'block', margin: '12px auto 0', background: 'none', border: 'none', color: mut(0.5), fontFamily: 'inherit', fontSize: 12, fontWeight: 600, textDecoration: 'underline', cursor: 'pointer' }}>¿La terminaste sin querer? Volver al entreno</button>
     </div>
   )
 }
 
-function CountUp({ text }: { text: string }) {
-  const m = text.match(/^([\d.,]+)(.*)$/)
-  const target = m ? Number(m[1].replace(',', '.')) : null
-  const [v, setV] = useState(0)
-  useEffect(() => {
-    if (target == null) return
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return void setV(target)
-    const t0 = performance.now()
-    let raf = 0
-    const step = (t: number) => { const p = Math.min(1, (t - t0) / 800); setV(target * (1 - Math.pow(1 - p, 3))); if (p < 1) raf = requestAnimationFrame(step) }
-    raf = requestAnimationFrame(step)
-    return () => cancelAnimationFrame(raf)
-  }, [target])
-  const dec = m && m[1].includes('.') ? 1 : 0
-  return <div style={{ fontSize: 16, fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>{target == null ? text : `${v.toFixed(dec)}${m![2]}`}</div>
-}
 
 function Confetti() {
   const pieces = useMemo(() => Array.from({ length: 22 }, (_, i) => ({ left: `${(i * 37) % 100}%`, delay: `${(i % 7) * 0.08}s`, color: [colors.accent, colors.green, '#f5a623', '#a78bfa', '#fff'][i % 5] })), [])
@@ -1372,7 +1449,7 @@ function ExerciseHistory({ clientId, exercise, onBack }: { clientId: string; exe
 
   return (
     <div className="anim-fade">
-      <div style={{ position: 'sticky', top: 0, zIndex: 20, margin: '0 -18px 4px', padding: 'max(10px, env(safe-area-inset-top)) 18px 8px', background: 'rgba(8,8,8,0.9)', backdropFilter: 'blur(10px)', borderBottom: '1px solid rgba(var(--line-rgb),0.06)' }}>
+      <div style={{ position: 'sticky', top: 0, zIndex: 20, margin: '0 -18px 4px', padding: 'max(10px, env(safe-area-inset-top)) 18px 8px', background: 'color-mix(in srgb, var(--bg) 90%, transparent)', backdropFilter: 'blur(10px)', WebkitBackdropFilter: 'blur(10px)', borderBottom: '1px solid var(--nx-line)' }}>
         <button onClick={onBack} style={{ display: 'flex', alignItems: 'center', gap: 5, background: colors.surface2, border: '1px solid rgba(var(--line-rgb),0.1)', color: colors.text, fontFamily: 'inherit', fontSize: 12.5, fontWeight: 600, cursor: 'pointer', padding: '7px 13px', borderRadius: 999 }}>‹ Volver al entreno</button>
       </div>
       <div style={{ fontSize: 21, fontWeight: 800, lineHeight: 1.2 }}>{exercise.name}</div>

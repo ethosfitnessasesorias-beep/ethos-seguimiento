@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { colors, mut } from '../../theme'
 import { deletePerimeter, deleteStep, deleteWeight, listPerimeters, listSteps, listWeights, PERIMETER_FIELDS, type PerimeterLog, type Profile, type StepLog, type WeightLog } from '../../lib/db'
 import type { MetricAction } from '../../lib/events'
@@ -26,32 +26,15 @@ const lbl: React.CSSProperties = { fontSize: 10.5, letterSpacing: 1.3, fontWeigh
 const n1 = (v: number) => (Math.round(v * 10) / 10).toString().replace('.', ',')
 const toneColor = (t: ZeusMsg['tone']) => (t === 'good' ? colors.green : t === 'bad' ? '#f5a99f' : mut(0.55))
 
-function Spark({ values, color, height = 34 }: { values: number[]; color: string; height?: number }) {
-  const ref = useRef<SVGPathElement>(null)
-  const W = 120
-  const { line, area } = useMemo(() => {
-    if (values.length < 2) return { line: '', area: '' }
-    const min = Math.min(...values), max = Math.max(...values), span = max - min || 1
-    const pts = values.map((v, i) => [(i / (values.length - 1)) * (W - 4) + 2, height - 3 - ((v - min) / span) * (height - 8)])
-    const l = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ')
-    return { line: l, area: `${l} L${W - 2} ${height} L2 ${height} Z` }
-  }, [values, height])
-  useEffect(() => {
-    const p = ref.current
-    if (!p || !line) return
-    const len = p.getTotalLength()
-    p.style.strokeDasharray = `${len}`; p.style.strokeDashoffset = `${len}`
-    p.getBoundingClientRect()
-    p.style.transition = 'stroke-dashoffset 1s cubic-bezier(.3,.8,.3,1) .15s'; p.style.strokeDashoffset = '0'
-  }, [line])
-  if (!line) return <div style={{ height, display: 'flex', alignItems: 'center', fontSize: 10.5, color: mut(0.35) }}>Sin evolución aún</div>
-  return (
-    <svg width="100%" height={height} viewBox={`0 0 ${W} ${height}`} preserveAspectRatio="none" style={{ display: 'block' }}>
-      <path d={area} fill={color} opacity={0.12} />
-      <path ref={ref} d={line} fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-    </svg>
-  )
+/** Mini-gráfica del rediseño para la lista de métricas. */
+function NxSpark({ values, color }: { values: number[]; color: string }) {
+  if (values.length < 2) return <span style={{ width: 72, flex: 'none' }} />
+  const min = Math.min(...values), max = Math.max(...values), span = max - min || 1
+  const pts = values.map((v, i) => [2 + (i / (values.length - 1)) * 68, 23 - ((v - min) / span) * 20] as const)
+  const [lx, ly] = pts[pts.length - 1]
+  return <svg className="nx-spark" viewBox="0 0 72 26" aria-hidden="true"><path d={pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ')} pathLength={140} style={{ stroke: color }} /><circle cx={lx} cy={ly} r={2.6} style={{ fill: color }} /></svg>
 }
+
 
 export default function Seguimiento2({ profile, initialAction, onConsumed }: { profile: Profile; initialAction: MetricAction | null; onConsumed: () => void }) {
   const clientId = profile.id
@@ -108,55 +91,66 @@ export default function Seguimiento2({ profile, initialAction, onConsumed }: { p
 
   const tiles: { k: Metric; title: string; value: string; unit: string; sub: string; subColor?: string; spark: number[]; add?: () => void; addLabel: string }[] = [
     { k: 'peso', title: 'PESO', value: lastW != null ? n1(lastW) : '—', unit: 'kg', sub: wMsg.weekDelta != null ? `${wMsg.weekDelta > 0 ? '+' : wMsg.weekDelta < 0 ? '−' : ''}${n1(Math.abs(wMsg.weekDelta))} kg esta semana` : weights.length ? 'Pésate otra vez' : 'Sin registros', subColor: toneColor(wMsg.tone), spark: weights.slice(-20).map((w) => Number(w.weight)), add: () => setModal('weight'), addLabel: 'Peso' },
-    { k: 'pasos', title: 'PASOS / DÍA', value: lastS != null ? lastS.toLocaleString('es-ES') : '—', unit: '', sub: lastS == null ? 'Sin registros' : lastS >= 8000 ? 'Buen ritmo' : 'Puedes moverte más', subColor: toneColor(sMsg.tone), spark: steps.slice(-12).map((s) => Number(s.steps)), add: () => setModal('steps'), addLabel: 'Pasos' },
+    { k: 'pasos', title: 'PASOS / DÍA', value: lastS != null ? String(Math.round(lastS)).replace(/\B(?=(\d{3})+(?!\d))/g, '.') : '—', unit: '', sub: lastS == null ? 'Sin registros' : lastS >= 8000 ? 'Buen ritmo' : 'Puedes moverte más', subColor: toneColor(sMsg.tone), spark: steps.slice(-12).map((s) => Number(s.steps)), add: () => setModal('steps'), addLabel: 'Pasos' },
     { k: 'perimetros', title: 'CINTURA', value: lastCin != null ? n1(lastCin) : '—', unit: 'cm', sub: cinD != null ? `${cinD > 0 ? '+' : cinD < 0 ? '−' : ''}${n1(Math.abs(cinD))} cm vs anterior` : perims.length ? 'Ver perímetros' : 'Sin registros', subColor: toneColor(pMsg.tone), spark: cintura.slice(-12).map((p) => Number(p.cintura)), add: () => setModal('perim'), addLabel: 'Medidas' },
     { k: 'composicion', title: 'GRASA ESTIMADA', value: fat.length ? n1(fat[fat.length - 1].value) : '—', unit: '%', sub: fat.length > 1 ? `${n1(fat[fat.length - 1].value - fat[0].value)} pts desde el inicio` : 'Estimada con tus medidas', subColor: toneColor(cMsg.tone), spark: fat.slice(-12).map((f) => f.value), addLabel: '' },
   ]
 
   return (
     <ModalStyle.Provider value="center">
-      <div>
-        {/* Zeus */}
-        <div className="pn-in t-zeus" style={{ ...card, position: 'relative', display: 'flex', alignItems: 'flex-end', gap: 4, padding: '12px 12px 0 4px', overflow: 'hidden', border: '1px solid rgba(225,6,0,0.4)', background: 'radial-gradient(circle at 15% 80%, rgba(225,6,0,0.16), transparent 55%), #111' }}>
-          <div className="zeus-pop" style={{ flex: 'none', marginBottom: -10 }}><div className="zeus-float"><Zeus expresion={head.expresion} pose={head.pose} rango={rangoLocal(clientId)} size={108} /></div></div>
-          <div style={{ flex: 1, minWidth: 0, paddingBottom: 14 }}>
-            <div style={{ ...lbl, fontSize: 10, margin: '0 0 6px 4px', color: '#FF5A4E' }}>ZEUS TE DICE</div>
-            <div className="bubble-in" style={{ animationDelay: '.35s' }}><ZeusBubble style={{ fontSize: 13 }}>{loading ? 'Revisando tus datos…' : head.text}</ZeusBubble></div>
-          </div>
+      <div className="nx-in" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
+        <h1 className="nx-h1 t-h">Tu evolución</h1>
+        {/* Zeus en círculo con su lectura */}
+        <div className="nx-zeusrow">
+          <div className="nx-zc"><Zeus expresion={head.expresion} rango={rangoLocal(clientId)} size={46} /></div>
+          <div><div className="k">Zeus te dice</div><p>{loading ? 'Revisando tus datos…' : head.text}</p></div>
         </div>
 
-        {/* tarjetas */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 12 }}>
-          {tiles.map((t, i) => (
-            <div key={t.k} className="pn-in" style={{ animationDelay: `${80 + i * 60}ms`, ...card, padding: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
-              <button onClick={() => setOpen(t.k)} style={{ flex: 1, background: 'none', border: 'none', textAlign: 'left', color: colors.text, fontFamily: 'inherit', cursor: 'pointer', padding: '13px 13px 8px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={lbl}>{t.title}</span>
-                  <span style={{ width: 7, height: 7, borderRadius: 999, background: COLORS[t.k], boxShadow: `0 0 8px ${COLORS[t.k]}` }} />
-                </div>
-                <div style={{ fontSize: 24, fontWeight: 800, marginTop: 5, letterSpacing: -0.4 }}>{t.value}<span style={{ fontSize: 12, color: mut(0.5), fontWeight: 600 }}>{t.unit ? ` ${t.unit}` : ''}</span></div>
-                <div style={{ fontSize: 10.5, fontWeight: 600, color: t.subColor ?? mut(0.5), marginTop: 1, minHeight: 14 }}>{t.sub}</div>
-                <div style={{ marginTop: 8 }}><Spark values={t.spark} color={COLORS[t.k]} /></div>
-              </button>
-              {t.add ? (
-                <button onClick={t.add} style={{ background: 'rgba(var(--line-rgb),0.03)', border: 'none', borderTop: '1px solid rgba(var(--line-rgb),0.06)', color: COLORS[t.k], fontFamily: 'inherit', fontSize: 12, fontWeight: 700, padding: '9px 0', cursor: 'pointer' }}>+ {t.addLabel}</button>
-              ) : (
-                <button onClick={() => setOpen(t.k)} style={{ background: 'rgba(var(--line-rgb),0.03)', border: 'none', borderTop: '1px solid rgba(var(--line-rgb),0.06)', color: mut(0.55), fontFamily: 'inherit', fontSize: 12, fontWeight: 700, padding: '9px 0', cursor: 'pointer' }}>Ver análisis</button>
-              )}
+        {/* camino al objetivo de peso */}
+        {(() => {
+          const startW = weights.length ? Number(weights[0].weight) : null
+          if (startW == null || lastW == null || target == null || Math.abs(startW - target) < 0.1) return null
+          const pct = Math.max(0, Math.min(100, Math.round(((startW - lastW) / (startW - target)) * 100)))
+          return (
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, marginBottom: 6 }}>
+                <span className="nx-sub" style={{ fontSize: 12 }}>Inicio {n1(startW)} kg</span>
+                <b>Objetivo {n1(target)} kg</b>
+              </div>
+              <div className="nx-bar green" role="progressbar" aria-label="Camino al objetivo de peso" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}><i style={{ width: `${pct}%` }} /></div>
+              <div className="nx-sub" style={{ fontSize: 11.5, marginTop: 5 }}>{pct >= 100 ? '¡Objetivo alcanzado!' : `Llevas el ${pct} % del camino`}</div>
             </div>
-          ))}
-        </div>
+          )
+        })()}
+
+        {/* métricas en lista fina */}
+        <section>
+          <div className="nx-lbl" style={{ marginBottom: 2 }}>Métricas</div>
+          <div className="nx-list">
+            {tiles.map((t) => (
+              <div key={t.k} className="nx-row" style={{ minHeight: 74, cursor: 'default' }}>
+                <button onClick={() => setOpen(t.k)} aria-label={`Ver análisis: ${t.title.toLowerCase()}`} style={{ flex: 1, minWidth: 0, display: 'flex', alignItems: 'center', gap: 12, background: 'none', border: 0, padding: 0, color: colors.text, fontFamily: 'inherit', textAlign: 'left', cursor: 'pointer' }}>
+                  <span className="t">
+                    <span style={{ fontSize: 10.5, fontWeight: 800, letterSpacing: '.12em', textTransform: 'uppercase', color: 'var(--nx-faint)', display: 'flex', alignItems: 'center', gap: 6 }}><i style={{ width: 7, height: 7, borderRadius: 999, background: COLORS[t.k], boxShadow: `0 0 8px ${COLORS[t.k]}` }} />{t.title}</span>
+                    <b className="nx-num" style={{ fontSize: 24, fontWeight: 800 }}>{t.value}{t.unit && <small style={{ fontSize: 13, color: 'var(--nx-mute)', fontWeight: 600, marginLeft: 3 }}>{t.unit}</small>}</b>
+                    <span style={{ fontWeight: 700, color: t.subColor ?? 'var(--nx-mute)' }}>{t.sub}</span>
+                  </span>
+                  <NxSpark values={t.spark} color={COLORS[t.k]} />
+                </button>
+                <button className="nx-btn2" onClick={t.add ?? (() => setOpen(t.k))} style={{ minHeight: 36, fontSize: 12, padding: '0 11px', flex: 'none' }}>{t.add ? `+ ${t.addLabel}` : 'Ver análisis'}</button>
+              </div>
+            ))}
+          </div>
+        </section>
 
         {/* fotos */}
-        <button onClick={() => setOpen('fotos')} className="pn-in" style={{ animationDelay: '340ms', ...card, width: '100%', marginTop: 10, padding: '13px 14px', display: 'flex', alignItems: 'center', gap: 12, color: colors.text, fontFamily: 'inherit', cursor: 'pointer', textAlign: 'left' }}>
-          <span style={{ width: 40, height: 40, borderRadius: 12, background: 'rgba(74,222,128,0.12)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 19, flex: 'none' }}>📸</span>
-          <span style={{ flex: 1, minWidth: 0 }}>
-            <span style={{ display: 'block', fontSize: 13.5, fontWeight: 700 }}>Fotos de progreso</span>
-            <span style={{ display: 'block', fontSize: 11.5, color: toneColor(phMsg.tone), marginTop: 1 }}>{photos.count ? `${photos.count} fotos · última ${photos.last ? fullDate(photos.last) : ''}` : 'Aún no tienes fotos'}</span>
-          </span>
-          <span style={{ color: mut(0.4), fontSize: 18 }}>›</span>
+        <button className="nx-row" onClick={() => setOpen('fotos')} style={{ borderRadius: 16, padding: '12px 14px', border: '1px solid var(--nx-line)', background: colors.surface1 }}>
+          <span className="nx-tile" style={{ background: 'color-mix(in srgb,var(--green) 14%,transparent)', fontSize: 18 }}>📸</span>
+          <span className="t"><b>Fotos de progreso</b><span style={{ color: toneColor(phMsg.tone) }}>{photos.count ? `${photos.count} fotos · última ${photos.last ? fullDate(photos.last) : ''}` : 'Aún no tienes fotos'}</span></span>
+          <span className="nx-chev">›</span>
         </button>
-        <div style={{ fontSize: 11, color: mut(0.35), textAlign: 'center', marginTop: 12 }}>Toca una tarjeta para ver el análisis completo de Zeus.</div>
+        <div className="nx-sub" style={{ textAlign: 'center', fontSize: 11 }}>Toca una métrica para ver el análisis completo de Zeus.</div>
+      </div>
 
         {open && (
           <Detalle
@@ -175,7 +169,6 @@ export default function Seguimiento2({ profile, initialAction, onConsumed }: { p
         {editW && <EditWeightModal clientId={clientId} log={editW} onClose={() => setEditW(null)} onSaved={async () => { setEditW(null); await refresh() }} />}
         {editP && <EditPerimModal log={editP} onClose={() => setEditP(null)} onSaved={async () => { setEditP(null); await refresh() }} />}
         {editS && <EditStepModal log={editS} onClose={() => setEditS(null)} onSaved={async () => { setEditS(null); await refresh() }} />}
-      </div>
     </ModalStyle.Provider>
   )
 }

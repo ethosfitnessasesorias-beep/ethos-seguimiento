@@ -12,7 +12,6 @@ import {
   type MetricAction,
 } from '../../lib/events'
 
-const card: React.CSSProperties = { background: colors.surface1, border: '1px solid rgba(var(--line-rgb),0.06)', borderRadius: 16 }
 
 interface Props {
   clientId: string
@@ -72,28 +71,23 @@ export default function Hoy({ clientId, onOpenForm, onOpenMetric, onOpenWhatsApp
   const allDone = todayEvents.length > 0 && todayEvents.every((e) => e.completed)
 
   return (
-    <div style={{ ...card, padding: '16px 16px 14px', marginBottom: 18, background: 'linear-gradient(160deg,rgba(96,165,250,0.10),rgba(17,17,17,1) 55%)' }}>
-      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 12 }}>
-        <div style={{ fontSize: 15, fontWeight: 800 }}>Hoy</div>
-        <div style={{ fontSize: 11.5, color: mut(0.5) }}>{prettyToday()}</div>
-      </div>
-
+    <section className="nx-card" aria-label="Hoy" style={{ marginBottom: 18 }}>
+      <div className="nx-lbl" style={{ marginBottom: 2 }}><span>Hoy</span><small>{prettyToday()}</small></div>
       {todayEvents.length === 0 && pending.length === 0 ? (
-        <div style={{ fontSize: 12.5, color: mut(0.55) }}>No tienes tareas para hoy. ¡Disfruta! 💪</div>
+        <div className="nx-sub" style={{ padding: '10px 0 2px' }}>No tienes tareas para hoy. ¡Disfruta! 💪</div>
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {todayEvents.length === 0 && <div style={{ fontSize: 12.5, color: mut(0.5) }}>Nada programado para hoy.</div>}
-          {allDone && <div style={{ fontSize: 12.5, color: colors.green, fontWeight: 600 }}>¡Todo lo de hoy completado! 🎉</div>}
+        <div className="nx-list">
+          {todayEvents.length === 0 && <div className="nx-sub" style={{ padding: '10px 0' }}>Nada programado para hoy.</div>}
+          {allDone && <div style={{ fontSize: 12.5, color: colors.green, fontWeight: 700, padding: '10px 0 4px' }}>¡Todo lo de hoy completado! 🎉</div>}
           {todayEvents.map((e) => (
             <TaskRow key={e.id} e={e} onAct={() => act(e)} onDone={() => markDone(e)} canWorkout={!!onOpenWorkout} />
           ))}
-
           {pending.length > 0 && (
             <>
-              <button onClick={() => setShowPending((v) => !v)} style={{ display: 'flex', alignItems: 'center', gap: 7, background: 'none', border: 'none', cursor: 'pointer', fontFamily: 'inherit', padding: '4px 0', marginTop: 4 }}>
-                <span style={{ color: colors.amber, fontSize: 11 }}>{showPending ? '▾' : '▸'}</span>
-                <span style={{ fontSize: 10.5, letterSpacing: 1, color: colors.amber, fontWeight: 700 }}>PENDIENTE DE DÍAS ANTERIORES</span>
-                <span style={{ fontSize: 10.5, fontWeight: 700, color: '#fff', background: colors.amber, borderRadius: 999, minWidth: 17, height: 17, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 5px' }}>{pending.length}</span>
+              <button className="nx-row" onClick={() => setShowPending((v) => !v)} aria-expanded={showPending}>
+                <span className="nx-tile" style={{ background: 'color-mix(in srgb,var(--amber) 18%,transparent)', color: 'var(--amber)' }}>{pending.length}</span>
+                <span className="t"><b style={{ color: 'var(--amber)' }}>Pendiente de días anteriores</b><span>{pending.length === 1 ? 'Una tarea sin hacer' : `${pending.length} tareas sin hacer`}</span></span>
+                <span className="nx-chev" style={{ transform: showPending ? 'rotate(90deg)' : undefined, transition: 'transform .2s' }}>›</span>
               </button>
               {showPending && pending.map((e) => (
                 <TaskRow key={e.id} e={e} overdue onAct={() => act(e)} onDone={() => markDone(e)} canWorkout={!!onOpenWorkout} />
@@ -102,7 +96,7 @@ export default function Hoy({ clientId, onOpenForm, onOpenMetric, onOpenWhatsApp
           )}
         </div>
       )}
-    </div>
+    </section>
   )
 }
 
@@ -111,24 +105,26 @@ function TaskRow({ e, overdue, onAct, onDone, canWorkout }: { e: CalEvent; overd
   const action = !!(cfg?.form || cfg?.metric || cfg?.wa || (e.type === 'entreno' && canWorkout))
   const label = e.title || cfg?.label || 'Tarea'
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 11, background: overdue ? 'rgba(245,166,35,0.06)' : colors.surface2, border: `1px solid ${overdue ? 'rgba(245,166,35,0.25)' : 'rgba(var(--line-rgb),0.05)'}`, borderRadius: 11, padding: '10px 12px' }}>
+    <div className="nx-row" style={{ cursor: 'default', background: overdue ? 'rgba(245,166,35,0.05)' : undefined }}>
       <button
         onClick={onDone}
         disabled={e.completed}
         title={e.completed ? 'Hecho' : 'Marcar como hecho'}
-        style={{ width: 22, height: 22, flex: 'none', borderRadius: 7, border: `1.5px solid ${e.completed ? colors.green : 'rgba(var(--line-rgb),0.25)'}`, background: e.completed ? colors.green : 'transparent', color: '#062', cursor: e.completed ? 'default' : 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 800, padding: 0 }}
+        aria-label={e.completed ? `${label}: hecho` : `Marcar «${label}» como hecho`}
+        className={`nx-tile${e.completed ? ' ok' : ''}`}
+        style={{ border: e.completed ? 'none' : '1.5px solid var(--nx-line-2)', background: e.completed ? undefined : 'none', cursor: e.completed ? 'default' : 'pointer', fontFamily: 'inherit', padding: 0 }}
       >
         {e.completed ? '✓' : ''}
       </button>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div style={{ fontSize: 13, fontWeight: 600, textDecoration: e.completed ? 'line-through' : 'none', color: e.completed ? mut(0.5) : colors.text }}>{label}</div>
-        <div style={{ fontSize: 10.5, color: mut(0.45), marginTop: 1, display: 'flex', alignItems: 'center', gap: 6 }}>
-          <span style={{ width: 7, height: 7, borderRadius: 2, background: cfg?.color ?? '#888' }} />
+      <span className="t">
+        <b style={{ textDecoration: e.completed ? 'line-through' : 'none', color: e.completed ? mut(0.5) : undefined }}>{label}</b>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          <i style={{ width: 7, height: 7, borderRadius: 2, background: cfg?.color ?? '#888', flex: 'none' }} />
           {cfg?.label}{overdue ? ` · ${e.event_date.slice(5)}` : ''}{e.time ? ` · ${e.time}` : ''}
-        </div>
-      </div>
+        </span>
+      </span>
       {action && !e.completed && (
-        <button onClick={onAct} style={{ flex: 'none', background: cfg.color, color: '#0a0a0a', border: 'none', borderRadius: 8, padding: '7px 12px', fontFamily: 'inherit', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
+        <button className="nx-mini" onClick={onAct}>
           {e.type === 'entreno' ? 'Entrenar ›' : cfg.wa ? 'Enviar ›' : cfg.form ? 'Rellenar ›' : 'Registrar ›'}
         </button>
       )}

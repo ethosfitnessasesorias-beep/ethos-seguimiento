@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { colors, mut } from '../../theme'
 import { listWeights, type Profile, type WeightLog } from '../../lib/db'
 import { EVENT_TYPES, getAdherenceStats, listEvents, todayStr, type AdherenceStats, type CalEvent, type EventType, type FormLink, type MetricAction } from '../../lib/events'
 import { getActiveRoutine, liftSummaries, type LiftSummary } from '../../lib/routines'
 import { hasFeature } from '../../lib/features'
-import Zeus, { ZeusBubble, ZeusTip, type ZeusExpresion, type ZeusPose } from '../zeus/Zeus'
+import Zeus, { ZeusBubble, type ZeusExpresion, type ZeusPose } from '../zeus/Zeus'
 import { claimGift, listClaims, type GiftClaim } from '../../lib/gifts'
 import { tourSeen } from './Tutorial'
 import { applyDemo, computeProgreso, demoOn, getSeen, loadLogrosData, resumenSemana, saveSeen, setDemo, RANGOS, type Progreso, type ResumenSemana } from '../../lib/logros'
@@ -21,9 +21,6 @@ import Hoy from './Hoy'
 // Sustituye a la antigua pantalla "Perfil" para las cuentas con la función
 // "experiencia". Los datos personales completos pasan a Ajustes → Mi perfil.
 
-const card: React.CSSProperties = { background: colors.surface1, border: '1px solid rgba(var(--line-rgb),0.06)', borderRadius: 16 }
-const label: React.CSSProperties = { fontSize: 10.5, letterSpacing: 1.4, fontWeight: 700, color: mut(0.45) }
-const appear = (i: number): { className: string; style: React.CSSProperties } => ({ className: 'pn-in', style: { animationDelay: `${i * 70}ms` } })
 
 const firstName = (n: string | null) => (n ?? '').trim().split(/\s+/)[0] || ''
 
@@ -66,45 +63,17 @@ function CountUp({ value, decimals = 0, duration = 900 }: { value: number; decim
   return <>{v.toFixed(decimals).replace('.', ',')}</>
 }
 
-/** Línea de evolución que se dibuja al aparecer. */
-function Spark({ values, color = colors.accent, width = 120, height = 34 }: { values: number[]; color?: string; width?: number; height?: number }) {
-  const ref = useRef<SVGPathElement>(null)
-  const d = useMemo(() => {
-    if (values.length < 2) return ''
-    const min = Math.min(...values), max = Math.max(...values)
-    const span = max - min || 1
-    return values.map((v, i) => `${i ? 'L' : 'M'}${((i / (values.length - 1)) * (width - 4) + 2).toFixed(1)} ${(height - 3 - ((v - min) / span) * (height - 6)).toFixed(1)}`).join(' ')
-  }, [values, width, height])
-  useEffect(() => {
-    const p = ref.current
-    if (!p || !d) return
-    const len = p.getTotalLength()
-    p.style.strokeDasharray = `${len}`
-    p.style.strokeDashoffset = `${len}`
-    p.getBoundingClientRect()
-    p.style.transition = 'stroke-dashoffset 1.1s cubic-bezier(.3,.8,.3,1) .2s'
-    p.style.strokeDashoffset = '0'
-  }, [d])
-  if (!d) return <div style={{ height }} />
-  return (
-    <svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none" style={{ display: 'block', overflow: 'visible' }}>
-      <path ref={ref} d={d} fill="none" stroke={color} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
-    </svg>
-  )
+
+/** Mini-gráfica del rediseño (se dibuja al entrar). */
+function NxSpark({ values, acc }: { values: number[]; acc?: boolean }) {
+  if (values.length < 2) return <div style={{ height: 26 }} />
+  const min = Math.min(...values), max = Math.max(...values), span = max - min || 1
+  const pts = values.map((v, i) => [2 + (i / (values.length - 1)) * 68, 23 - ((v - min) / span) * 20] as const)
+  const d = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)} ${y.toFixed(1)}`).join(' ')
+  const [lx, ly] = pts[pts.length - 1]
+  return <svg className={`nx-spark${acc ? ' acc' : ''}`} viewBox="0 0 72 26" aria-hidden="true"><path d={d} pathLength={140} /><circle cx={lx} cy={ly} r={2.6} /></svg>
 }
 
-/** Anillo de porcentaje animado. */
-function Ring({ pct, size = 74, color }: { pct: number; size?: number; color: string }) {
-  const [p, setP] = useState(0)
-  useEffect(() => { const t = setTimeout(() => setP(pct), 150); return () => clearTimeout(t) }, [pct])
-  const r = size / 2 - 6, c = 2 * Math.PI * r
-  return (
-    <svg width={size} height={size} style={{ display: 'block', transform: 'rotate(-90deg)' }}>
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={colors.surface2} strokeWidth={7} />
-      <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke={color} strokeWidth={7} strokeLinecap="round" strokeDasharray={c} strokeDashoffset={c * (1 - Math.min(100, p) / 100)} style={{ transition: 'stroke-dashoffset 1s cubic-bezier(.3,.8,.3,1)' }} />
-    </svg>
-  )
-}
 
 const adhColor = (a: number) => (a >= 80 ? colors.green : a >= 60 ? colors.amber : colors.accent)
 const kg = (v: number) => (Math.round(v * 10) / 10).toString().replace('.', ',')
@@ -235,121 +204,128 @@ export default function Panel({ profile: p, onOpenForm, onOpenMetric, onOpenWhat
   const dateTxt = new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long' })
   const dateCap = dateTxt.charAt(0).toUpperCase() + dateTxt.slice(1)
 
+  const initials = (p.full_name ?? '·').trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? '').join('')
+  const ROM = ['I', 'II', 'III', 'IV', 'V', 'VI']
+  const rIdx = prog ? RANGOS.findIndex((r) => r.id === prog.rango.id) : 0
+  const cell: React.CSSProperties = { padding: '14px 16px', textAlign: 'left', color: colors.text, fontFamily: 'inherit', background: 'none', border: 0, cursor: 'pointer', minWidth: 0 }
+  const line = '1px solid var(--nx-line)'
+  const gift = realProg?.logros.find((l) => l.gift && l.done && giftState(l.gift) === 'available')
+
+  // Rediseño 2026-12: menos tarjetas, listas finas y rango en tarjeta griega.
   return (
-    <div>
+    <>
+    <div className="nx-in" style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
       {/* saludo */}
-      <div {...appear(0)}>
-        <div className="t-h" style={{ fontSize: 24, fontWeight: 800, letterSpacing: -0.3 }}>Hola{name ? `, ${name}` : ''}</div>
-        <div style={{ fontSize: 12.5, color: mut(0.5), marginTop: 2 }}>{dateCap}</div>
+      <div>
+        <div className="nx-sub">{dateCap}</div>
+        <h1 className="nx-h1 t-h">Hola{name ? `, ${name}` : ''}</h1>
       </div>
 
-      {/* Zeus: franja compacta */}
-      <div className={`${appear(1).className} t-zeus`} style={{ ...appear(1).style, ...card, marginTop: 12, position: 'relative', overflow: 'hidden', border: '1px solid rgba(225,6,0,0.45)', display: 'flex', alignItems: 'flex-end', gap: 6, padding: '10px 12px 0 2px', background: 'radial-gradient(circle at 12% 90%, rgba(225,6,0,0.2), transparent 55%), #111' }}>
-        <div className="zeus-pop" style={{ flex: 'none', marginBottom: -6 }}><div className="zeus-float"><Zeus expresion={z.expresion} pose={z.pose} rango={skin} size={skin === 'olimpico' ? 84 : 72} /></div></div>
-        <div className="bubble-in" style={{ flex: 1, minWidth: 0, paddingBottom: 12, animationDelay: '.35s' }}><ZeusBubble style={{ fontSize: 12.5, padding: '9px 12px' }}>{z.text}</ZeusBubble></div>
+      {/* Zeus habla y asoma a la derecha */}
+      <div style={{ display: 'flex', alignItems: 'flex-end', gap: 10 }}>
+        <div className="nx-bubble" style={{ flex: 1 }}><b>Zeus:</b> {z.text}</div>
+        <div className="zeus-pop" style={{ flex: 'none' }}><div className="zeus-float"><Zeus expresion={z.expresion} pose={z.pose} rango={skin} size={skin === 'olimpico' ? 84 : 74} /></div></div>
       </div>
 
       {/* lo de hoy */}
-      <div {...appear(2)}>
-        <div id="hoy-tareas" style={{ marginTop: 14 }}>
-          <Hoy clientId={p.id} onOpenForm={onOpenForm} onOpenMetric={onOpenMetric} onOpenWhatsApp={onOpenWhatsApp} onDone={() => { onAdherenceChange?.(); getAdherenceStats(p.id).then(setStats).catch(() => {}) }} onOpenWorkout={onOpenWorkout} />
-        </div>
+      <div id="hoy-tareas" style={{ marginBottom: -18 }}>
+        <Hoy clientId={p.id} onOpenForm={onOpenForm} onOpenMetric={onOpenMetric} onOpenWhatsApp={onOpenWhatsApp} onDone={() => { onAdherenceChange?.(); getAdherenceStats(p.id).then(setStats).catch(() => {}) }} onOpenWorkout={onOpenWorkout} />
       </div>
 
-      {/* progreso */}
-      <div {...appear(3)}><div style={{ ...label, margin: '6px 4px 9px' }}>TU PROGRESO</div></div>
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-        <button onClick={() => onOpenTab('seguimiento')} className={appear(4).className} style={{ ...appear(4).style, ...card, padding: '14px 14px 12px', textAlign: 'left', color: colors.text, fontFamily: 'inherit', cursor: 'pointer' }}>
-          <div style={label}>PESO</div>
-          <div style={{ fontSize: 26, fontWeight: 800, marginTop: 6, letterSpacing: -0.5 }}>
-            {lastW != null ? <><CountUp value={lastW} decimals={1} /><span style={{ fontSize: 13, fontWeight: 600, color: mut(0.5) }}> kg</span></> : '—'}
+      {/* rango en tarjeta griega */}
+      {prog && (
+        <button className="nx-rank" aria-label={`Tu rango: ${prog.rango.name}. Ver logros`} onClick={() => setShowLogros({})} style={{ width: '100%', textAlign: 'left', color: colors.text, fontFamily: 'inherit', cursor: 'pointer' }}>
+          <div className="z zeus-float"><Zeus rango={skin} expresion="feliz" size={78} /></div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div className="k">Rango {ROM[rIdx]} de VI</div>
+            <div className="n t-h">{prog.rango.name}</div>
+            <div className="nx-bar" role="progressbar" aria-valuenow={Math.round(prog.pct * 100)} aria-valuemin={0} aria-valuemax={100} aria-label="Progreso de rango"><i style={{ width: `${Math.min(100, prog.pct * 100)}%` }} /></div>
+            <div className="m"><b>{prog.done}/{TOTAL_LOGROS} logros</b> · {prog.xp.toLocaleString('es-ES')} ⚡ · {prog.next ? `${(prog.next.xp - prog.xp).toLocaleString('es-ES')} para ${prog.next.name}` : 'Rango máximo'}</div>
           </div>
-          <div style={{ fontSize: 11, marginTop: 2, fontWeight: 600, color: wDelta == null ? mut(0.4) : mut(0.6) }}>
-            {wDelta != null && weights && weights.length > 1 ? `${wDelta > 0 ? '+' : ''}${kg(wDelta)} kg desde el inicio` : 'Registra tu peso'}
-          </div>
-          <div style={{ marginTop: 8 }}><Spark values={(weights ?? []).slice(-20).map((w) => w.weight)} /></div>
-          {toGoal != null && <div style={{ fontSize: 10.5, color: mut(0.45), marginTop: 6 }}>{Math.abs(toGoal) < 0.1 ? '¡Objetivo alcanzado!' : `Faltan ${kg(Math.abs(toGoal))} kg para ${kg(p.target_weight!)} kg`}</div>}
         </button>
-        <div className={appear(5).className} style={{ ...appear(5).style, ...card, padding: '14px 14px 12px' }}>
-          <div style={label}>CUMPLIMIENTO</div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8 }}>
-            <div style={{ position: 'relative', flex: 'none' }}>
-              <Ring pct={stats?.weekPct ?? 0} color={adhColor(stats?.weekPct ?? 0)} size={70} />
-              <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16, fontWeight: 800 }}>{stats ? <><CountUp value={stats.weekPct} />%</> : '—'}</div>
-            </div>
-            <div style={{ fontSize: 11, color: mut(0.5), lineHeight: 1.35 }}>esta<br />semana</div>
-          </div>
-          <div style={{ marginTop: 10 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10.5, color: mut(0.5), marginBottom: 4 }}><span>Plan completo</span><b style={{ color: adhColor(stats?.planPct ?? 0) }}>{stats ? `${stats.planPct}%` : '—'}</b></div>
-            <Bar pct={stats?.planPct ?? 0} color={adhColor(stats?.planPct ?? 0)} />
-          </div>
-        </div>
-      </div>
+      )}
 
-      {/* logros y fuerza, en tarjetas como el peso */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, marginTop: 10 }}>
-        {prog && (
-          <button onClick={() => setShowLogros({})} className={appear(6).className} style={{ ...appear(6).style, ...card, padding: '14px 14px 12px', textAlign: 'left', color: colors.text, fontFamily: 'inherit', cursor: 'pointer', position: 'relative', overflow: 'hidden', border: '1px solid rgba(var(--gold-rgb),0.3)', gridColumn: topLift ? undefined : '1 / -1' }}>
-            <div style={{ ...label, color: 'var(--gold)' }}>RANGO</div>
-            <div style={{ position: 'absolute', right: 6, top: 6 }}><Zeus rango={skin} expresion="feliz" size={skin === 'olimpico' ? 50 : 42} /></div>
-            <div style={{ fontSize: 22, fontWeight: 800, marginTop: 6, letterSpacing: -0.4, paddingRight: 34 }}>{prog.rango.name}</div>
-            <div style={{ fontSize: 11, marginTop: 2, fontWeight: 600, color: mut(0.6) }}>{prog.done}/{TOTAL_LOGROS} logros</div>
-            <div style={{ marginTop: 12 }}><Bar pct={prog.pct * 100} color="#F5C542" /></div>
-            <div style={{ fontSize: 10.5, color: mut(0.45), marginTop: 6 }}>{prog.next ? `${(prog.next.xp - prog.xp).toLocaleString('es-ES')} rayos para ${prog.next.name}` : 'Rango máximo'}</div>
+      {/* progreso: una tarjeta dividida */}
+      <div>
+        <div className="nx-lbl" style={{ marginBottom: 10 }}>Tu progreso</div>
+        <div className="nx-card" style={{ padding: 0, display: 'grid', gridTemplateColumns: '1fr 1fr', overflow: 'hidden' }}>
+          <button onClick={() => onOpenTab('seguimiento')} style={{ ...cell, borderRight: line, borderBottom: line }}>
+            <div className="nx-lbl">Peso</div>
+            <div style={{ display: 'flex', alignItems: 'baseline', gap: 4, marginTop: 6 }}>
+              <b className="nx-num" style={{ fontSize: 26, fontWeight: 800 }}>{lastW != null ? <CountUp value={lastW} decimals={1} /> : '—'}</b>{lastW != null && <span className="nx-sub">kg</span>}
+            </div>
+            <div style={{ fontSize: 11.5, fontWeight: 700, color: wDelta != null && weights && weights.length > 1 ? (toGoal == null ? mut(0.6) : Math.abs(lastW! - p.target_weight!) <= Math.abs(firstW! - p.target_weight!) ? colors.green : '#f5a99f') : mut(0.45) }}>
+              {wDelta != null && weights && weights.length > 1 ? `${wDelta > 0 ? '+' : wDelta < 0 ? '−' : ''}${kg(Math.abs(wDelta))} kg desde el inicio` : 'Registra tu peso'}
+            </div>
+            <div style={{ marginTop: 8 }}><NxSpark values={(weights ?? []).slice(-20).map((w) => w.weight)} acc /></div>
+            {toGoal != null && <div className="nx-sub" style={{ fontSize: 11 }}>{Math.abs(toGoal) < 0.1 ? '¡Objetivo alcanzado!' : `Faltan ${kg(Math.abs(toGoal))} kg para ${kg(p.target_weight!)} kg`}</div>}
           </button>
-        )}
-        {topLift && (
-          <button onClick={() => onOpenTab('entreno')} className={appear(7).className} style={{ ...appear(7).style, ...card, padding: '14px 14px 12px', textAlign: 'left', color: colors.text, fontFamily: 'inherit', cursor: 'pointer', gridColumn: prog ? undefined : '1 / -1' }}>
-            <div style={label}>FUERZA · RM</div>
-            <div style={{ fontSize: 22, fontWeight: 800, marginTop: 6, letterSpacing: -0.4 }}><CountUp value={topLift.current} /><span style={{ fontSize: 12, color: mut(0.5), fontWeight: 600 }}> kg</span></div>
-            <div style={{ fontSize: 11, marginTop: 2, fontWeight: 600, color: mut(0.6), whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{topLift.name}</div>
-            <div style={{ marginTop: 8 }}><Spark values={topLift.sessions.slice(-12).map((x) => x.e1rm)} color={topLift.delta >= 0 ? colors.green : '#f5a99f'} /></div>
-            <div style={{ fontSize: 10.5, marginTop: 4, fontWeight: 700, color: Math.round(topLift.delta) ? (topLift.delta > 0 ? colors.green : '#f5a99f') : mut(0.45) }}>{Math.round(topLift.delta) ? `${topLift.delta > 0 ? '▲' : '▼'} ${Math.abs(Math.round(topLift.delta))} kg última sesión` : `${lifts!.length > 1 ? `y ${lifts!.length - 1} ejercicios más` : 'Sigue sumando'}`}</div>
+          <div style={{ ...cell, cursor: 'default', borderBottom: line }}>
+            <div className="nx-lbl">Cumplimiento</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 8 }}>
+              <div className="nx-ring" style={{ ['--p' as string]: stats?.weekPct ?? 0, ['--sz' as string]: '62px' }}><div><b>{stats ? `${stats.weekPct}%` : '—'}</b></div></div>
+              <span className="nx-sub" style={{ fontSize: 11.5 }}>esta<br />semana</span>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, marginTop: 10 }}><span className="nx-sub" style={{ fontSize: 11 }}>Plan completo</span><b style={{ color: adhColor(stats?.planPct ?? 0) }}>{stats ? `${stats.planPct}%` : '—'}</b></div>
+            <div className="nx-bar green" style={{ height: 4, marginTop: 5 }}><i style={{ width: `${Math.min(100, stats?.planPct ?? 0)}%`, background: adhColor(stats?.planPct ?? 0) }} /></div>
+          </div>
+          {topLift ? (
+            <button onClick={() => onOpenTab('entreno')} style={{ ...cell, borderRight: line }}>
+              <div className="nx-lbl">Fuerza · RM</div>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 4, marginTop: 6 }}><b className="nx-num" style={{ fontSize: 26, fontWeight: 800 }}><CountUp value={topLift.current} /></b><span className="nx-sub">kg</span></div>
+              <div className="nx-sub" style={{ fontSize: 11.5, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{topLift.name}</div>
+              <div style={{ marginTop: 6 }}><NxSpark values={topLift.sessions.slice(-12).map((x) => x.e1rm)} /></div>
+              <div style={{ fontSize: 11, fontWeight: 800, color: Math.round(topLift.delta) ? (topLift.delta > 0 ? colors.green : '#f5a99f') : mut(0.45) }}>{Math.round(topLift.delta) ? `${topLift.delta > 0 ? '▲' : '▼'} ${Math.abs(Math.round(topLift.delta))} kg última sesión` : `${lifts!.length > 1 ? `y ${lifts!.length - 1} ejercicios más` : 'Sigue sumando'}`}</div>
+            </button>
+          ) : (
+            <button onClick={() => onOpenTab('seguimiento')} style={{ ...cell, borderRight: line }}>
+              <div className="nx-lbl">Seguimiento</div>
+              <div style={{ fontSize: 14, fontWeight: 700, marginTop: 8 }}>Tu evolución</div>
+              <div className="nx-sub" style={{ fontSize: 11.5, marginTop: 2 }}>Peso, medidas y fotos</div>
+            </button>
+          )}
+          <button onClick={() => setShowLogros({})} disabled={!prog} style={{ ...cell, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 4 }}>
+            <div className="nx-lbl" style={{ width: '100%' }}>Logros <span className="nx-chev">›</span></div>
+            <b className="nx-num" style={{ fontSize: 26, fontWeight: 800 }}>{prog ? prog.done : '—'}<span className="nx-sub" style={{ fontSize: 14 }}>/{TOTAL_LOGROS}</span></b>
+            {prog && prog.done >= TOTAL_LOGROS ? <span className="nx-tag">★ Colección completa</span> : <span className="nx-tag">★ {prog ? TOTAL_LOGROS - prog.done : '·'} por ganar</span>}
+            <span className="nx-sub" style={{ fontSize: 11 }}>{prog ? prog.xp.toLocaleString('es-ES') : '—'} ⚡ rayos</span>
           </button>
-        )}
+        </div>
       </div>
 
       {/* clasificación del mes */}
-      <RankingCliente className={appear(8).className} style={{ ...appear(8).style, marginTop: 10 }} />
+      <RankingCliente />
 
       {/* regalo de fidelidad pendiente de solicitar */}
-      {(() => {
-        const g = realProg?.logros.find((l) => l.gift && l.done && giftState(l.gift) === 'available')
-        if (!g) return null
-        return (
-          <button onClick={() => setShowLogros({ sel: g.id })} className="pn-in" style={{ width: '100%', marginTop: 10, display: 'flex', alignItems: 'center', gap: 12, background: 'linear-gradient(135deg, rgba(225,6,0,0.22), #111 70%)', border: '1px solid rgba(225,6,0,0.5)', borderRadius: 16, padding: '12px 14px', color: colors.text, fontFamily: 'inherit', cursor: 'pointer', textAlign: 'left' }}>
-            <span style={{ fontSize: 26, animation: 'pr-pulse 1.6s ease-in-out infinite' }}>🎁</span>
-            <span style={{ flex: 1 }}>
-              <span style={{ display: 'block', fontSize: 13.5, fontWeight: 800 }}>¡Tienes un regalo por solicitar!</span>
-              <span style={{ display: 'block', fontSize: 11.5, color: mut(0.6), marginTop: 1 }}>{g.title} · tócalo para pedirlo</span>
-            </span>
-            <span style={{ color: mut(0.5), fontSize: 18 }}>›</span>
-          </button>
-        )
-      })()}
+      {gift && (
+        <button className="nx-row" onClick={() => setShowLogros({ sel: gift.id })} style={{ borderRadius: 20, padding: '14px 16px', border: 0, background: 'linear-gradient(110deg,var(--rk),color-mix(in srgb,var(--rk) 55%,#000))', color: 'var(--rk-ink)' }}>
+          <span className="nx-tile" style={{ background: 'rgba(0,0,0,.22)', fontSize: 20, animation: 'pr-pulse 1.6s ease-in-out infinite' }}>🎁</span>
+          <span className="t"><b>¡Tienes un regalo por solicitar!</b><span style={{ color: 'inherit', opacity: 0.8 }}>{gift.title} · tócalo para pedirlo</span></span>
+          <span style={{ fontWeight: 800 }}>›</span>
+        </button>
+      )}
 
-      {/* consejo */}
-      <div {...appear(9)}><div style={{ marginTop: 16 }}><ZeusTip text={tip} /></div></div>
+      {/* consejo de Zeus */}
+      <div className="nx-zeusrow">
+        <div className="nx-zc"><Zeus rango={skin} expresion="guino" size={46} /></div>
+        <div><div className="k">Consejo de Zeus</div><p>{tip}</p></div>
+      </div>
 
       {/* perfil completo */}
-      <button onClick={onOpenSettings} className={appear(9).className} style={{ ...appear(9).style, ...card, width: '100%', marginTop: 10, padding: '13px 15px', display: 'flex', alignItems: 'center', gap: 12, color: colors.text, fontFamily: 'inherit', cursor: 'pointer', textAlign: 'left' }}>
-        <div style={{ width: 38, height: 38, borderRadius: '50%', flex: 'none', background: 'linear-gradient(135deg,#db1809,#7a0d04)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, fontWeight: 700 }}>
-          {(p.full_name ?? '·').trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? '').join('')}
-        </div>
-        <div style={{ flex: 1 }}>
-          <div style={{ fontSize: 13.5, fontWeight: 700 }}>Mi perfil</div>
-          <div style={{ fontSize: 11.5, color: mut(0.5), marginTop: 1 }}>Tus datos, lesiones y objetivo, en Ajustes</div>
-        </div>
-        <span style={{ color: mut(0.4), fontSize: 18 }}>›</span>
+      <button className="nx-row" onClick={onOpenSettings} style={{ borderTop: line }}>
+        <span className="nx-tile on" style={{ borderRadius: '50%' }}>{initials}</span>
+        <span className="t"><b>Mi perfil</b><span>Tus datos, lesiones y objetivo, en Ajustes</span></span>
+        <span className="nx-chev">›</span>
       </button>
 
+    </div>
       {showLogros && prog && <LogrosScreen prog={prog} uid={p.id} canDemo={p.beta === true} demo={demo} onDemo={(v) => { setDemo(p.id, v); setDemoState(v) }} onClose={() => setShowLogros(false)} initialSel={showLogros.sel} giftState={giftState} onClaimGift={onClaimGift} />}
       {reminder && (
         <Recordatorio name={name} tasks={reminder} skin={skin} onClose={() => setReminder(null)} onGo={() => { setReminder(null); setTimeout(() => document.getElementById('hoy-tareas')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80) }} />
       )}
       {!reminder && resumen && <Resumen r={resumen} skin={skin} name={name} onClose={() => setResumen(null)} />}
       {!reminder && !resumen && queue.length > 0 && <LogroUnlock item={queue[0]} remaining={queue.length - 1} onNext={() => setQueue((q) => q.slice(1))} giftState={giftState} onClaimGift={onClaimGift} />}
-    </div>
+    </>
   )
 }
 
@@ -427,12 +403,3 @@ function Recordatorio({ name, tasks, skin, onClose, onGo }: { name: string; task
   )
 }
 
-function Bar({ pct, color }: { pct: number; color: string }) {
-  const [w, setW] = useState(0)
-  useEffect(() => { const t = setTimeout(() => setW(pct), 200); return () => clearTimeout(t) }, [pct])
-  return (
-    <div style={{ height: 6, background: colors.surface2, borderRadius: 999, overflow: 'hidden' }}>
-      <div style={{ width: `${Math.min(100, w)}%`, height: '100%', background: color, borderRadius: 999, transition: 'width 1s cubic-bezier(.3,.8,.3,1)' }} />
-    </div>
-  )
-}
