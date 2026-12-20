@@ -50,7 +50,7 @@ export default function BetaPanel() {
       <div style={card}>
         <div style={{ fontSize: 11.5, color: mut(0.55), lineHeight: 1.6 }}>
           {IN_DEVELOPMENT.length === 0 ? (
-            'Ahora mismo no hay ninguna función en desarrollo: todos los clientes ven la app completa.'
+            <>Ahora mismo no hay ninguna función en desarrollo: todos los clientes ven la app completa. Las cuentas de pruebas pueden además <b style={{ color: mut(0.75) }}>desbloquear todo</b> en Logros (modo demostración) para enseñar la app.</>
           ) : (
             <>
               Funciones todavía ocultas para los clientes:
@@ -66,7 +66,7 @@ export default function BetaPanel() {
           )}
         </div>
 
-        {IN_DEVELOPMENT.length > 0 && (
+        {(
           <>
             <div style={{ fontSize: 12, fontWeight: 700, color: testers.length > 0 ? colors.green : mut(0.5), margin: '11px 0 9px' }}>
               {testers.length === 0 ? 'Ningún cliente en pruebas' : `${testers.length} en pruebas: ${testers.map((t) => t.full_name || 'Sin nombre').join(', ')}`}
