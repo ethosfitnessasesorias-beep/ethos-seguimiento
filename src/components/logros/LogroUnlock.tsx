@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { CATS, RANGOS, type LogroCat, type LogroState } from '../../lib/logros'
-import Zeus from '../zeus/Zeus'
+import { CATS, RANGOS, rangoAlcanzado, setUi, type LogroCat, type LogroState } from '../../lib/logros'
+import Zeus, { type ZeusRango } from '../zeus/Zeus'
+import { useUiRango } from '../zeus/useZeusRango'
+import { useAuth } from '../../lib/auth'
+import { rankCard, shareImage } from '../../lib/shareCard'
 import Badge from './Badge'
 
 // ============================================================
@@ -177,6 +180,41 @@ const RANK_STYLE: Record<string, { accent: string; glow: string; roman: string; 
   titan: { accent: '#E8B04A', glow: 'rgba(232,176,74,0.4)', roman: 'V', unlock: 'armadura de obsidiana y oro.' },
   olimpico: { accent: '#FFD45C', glow: 'rgba(255,212,92,0.5)', roman: 'VI', unlock: 'corona de rayos, armadura dorada y aura divina.' },
 }
+/** Compartir el ascenso como imagen y estrenar la interfaz del rango. */
+export function RankActions({ rango, rangoName, xp, light }: { rango: ZeusRango; rangoName: string; xp?: number | null; light?: boolean }) {
+  const { profile } = useAuth()
+  const uid = profile?.id ?? ''
+  const ui = useUiRango(uid)
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState<string | null>(null)
+  const reachedIdx = RANGOS.findIndex((r) => r.id === rangoAlcanzado(uid))
+  const unlocked = RANGOS.findIndex((r) => r.id === rango) <= reachedIdx
+  const share = async (e: React.MouseEvent) => {
+    e.stopPropagation(); setBusy(true); setMsg(null)
+    try {
+      const blob = await rankCard({ rango, rangoName, name: profile?.full_name, xp })
+      const r = await shareImage(blob, `ethos-${rango}.png`, `¡He ascendido a ${rangoName} en ETHOS GYM! ⚡`)
+      if (r === 'downloaded') setMsg('Imagen guardada en tu móvil ✓')
+    } catch { setMsg('No se pudo crear la imagen.') } finally { setBusy(false) }
+  }
+  const estrenar = async (e: React.MouseEvent) => {
+    e.stopPropagation()
+    // El rango alcanzado se sigue solo (null); uno anterior se fija a mano.
+    await setUi(uid, rango === RANGOS[reachedIdx]?.id ? null : rango).catch(() => {})
+    setMsg(`Interfaz ${rangoName} activada ✓`)
+  }
+  const ghost: React.CSSProperties = { flex: 1, height: 46, borderRadius: 14, border: `1px solid ${light ? 'rgba(255,233,168,0.6)' : 'rgba(255,255,255,0.18)'}`, background: light ? 'rgba(0,0,0,0.35)' : 'rgba(255,255,255,0.06)', color: '#F5F5F5', fontFamily: 'inherit', fontSize: 13.5, fontWeight: 800, cursor: 'pointer' }
+  return (
+    <div style={{ width: '100%' }} onClick={(e) => e.stopPropagation()}>
+      <div style={{ display: 'flex', gap: 8, width: '100%' }}>
+        <button onClick={share} disabled={busy} style={{ ...ghost, opacity: busy ? 0.6 : 1 }}>{busy ? 'Creando…' : '📸 Compartir'}</button>
+        {uid && unlocked && <button onClick={estrenar} disabled={ui === rango} style={{ ...ghost, opacity: ui === rango ? 0.55 : 1, cursor: ui === rango ? 'default' : 'pointer' }}>{ui === rango ? '✓ Interfaz en uso' : '✨ Estrenar interfaz'}</button>}
+      </div>
+      {msg && <div style={{ fontSize: 12, color: '#4ade80', marginTop: 6, textAlign: 'center' }}>{msg}</div>}
+    </div>
+  )
+}
+
 const SPARKS: [string, number, number, number][] = [['14%', 30, 6, 0], ['28%', 10, 4, 0.4], ['42%', 40, 7, 0.8], ['56%', 20, 5, 0.2], ['68%', 46, 6, 0.65], ['80%', 56, 5, 0.5], ['22%', 70, 5, 1], ['74%', 14, 4, 0.9]]
 
 function Evolucion({ item, remaining, onNext }: { item: { rango: Rango; from?: Rango }; remaining: number; onNext: () => void }) {
@@ -208,6 +246,7 @@ function Evolucion({ item, remaining, onNext }: { item: { rango: Rango; from?: R
         <span style={{ fontSize: 11, letterSpacing: 3, fontWeight: 700, color: '#A8A49E', textTransform: 'uppercase' }}>Rango {st.roman} de VI</span>
         <span style={{ fontFamily: "'Cinzel', Georgia, serif", fontWeight: 900, fontSize: 42, lineHeight: 1.1, letterSpacing: 2, color: st.accent, textTransform: 'uppercase', textShadow: `0 0 22px ${st.glow}` }}>{to.name}</span>
         <p style={{ margin: 0, fontSize: 15.5, lineHeight: 1.5, color: '#B4B0AA' }}>Zeus ha pasado de {from.name} a {to.name} y estrena {st.unlock}</p>
+        <RankActions rango={to.id} rangoName={to.name} />
         <button onClick={onNext} style={{ width: '100%', height: 54, marginTop: 4, borderRadius: 16, border: 'none', background: '#E10600', color: '#fff', fontFamily: 'inherit', fontSize: 16, fontWeight: 800, cursor: 'pointer' }}>{remaining > 0 ? `Continuar (${remaining} más)` : 'Continuar'}</button>
         <button onClick={() => setRun((r) => r + 1)} style={{ height: 40, padding: '0 16px', border: 'none', background: 'transparent', color: '#A8A49E', fontFamily: 'inherit', fontSize: 13, textDecoration: 'underline', cursor: 'pointer' }}>Ver la evolución otra vez</button>
       </div>
@@ -298,6 +337,7 @@ function AscensoOlimpo({ remaining, onNext }: { remaining: number; onNext: () =>
         <div className="oly-post2" style={{ position: 'absolute', left: 24, right: 24, bottom: 24, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 10, paddingTop: 28, background: 'linear-gradient(180deg, rgba(3,3,4,0) 0%, rgba(3,3,4,0.85) 30%)' }}>
           <span className="oly-name" style={{ fontFamily: "'Cinzel', Georgia, serif", fontWeight: 900, fontSize: 46, lineHeight: 1.1, letterSpacing: 3, textTransform: 'uppercase' }}>Olímpico</span>
           <p style={{ margin: 0, fontSize: 16, lineHeight: 1.5, color: '#D6D1C8' }}>Corona de rayos, armadura dorada y aura divina. Pocos llegan hasta aquí.</p>
+          <RankActions rango="olimpico" rangoName="Olímpico" light />
           <button onClick={onNext} style={{ width: '100%', height: 54, marginTop: 4, borderRadius: 16, border: '1px solid #FFE9A8', background: 'linear-gradient(180deg, #FFD45C, #E8A400)', color: '#121212', fontFamily: 'inherit', fontSize: 16, fontWeight: 800, cursor: 'pointer', boxShadow: '0 0 24px rgba(255,212,92,0.45)' }}>{remaining > 0 ? `Entrar al Olimpo (${remaining} más)` : 'Entrar al Olimpo'}</button>
           <button onClick={() => setRun((r) => r + 1)} style={{ height: 44, padding: '0 16px', border: 'none', background: 'transparent', color: '#D6D1C8', fontFamily: 'inherit', fontSize: 13, textDecoration: 'underline', cursor: 'pointer' }}>Ver el ascenso otra vez</button>
         </div>
