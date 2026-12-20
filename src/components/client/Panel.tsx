@@ -11,6 +11,7 @@ import { applyDemo, computeProgreso, demoOn, getSeen, loadLogrosData, resumenSem
 import { useZeusRango } from '../zeus/useZeusRango'
 import LogroUnlock, { type Celebracion } from '../logros/LogroUnlock'
 import LogrosScreen from '../logros/LogrosScreen'
+import { CAMINO_EVENT } from '../fx/RankAscenso'
 import { RankingCliente } from '../logros/Ranking'
 import { TOTAL_LOGROS } from '../../lib/logros'
 import Hoy from './Hoy'
@@ -121,7 +122,9 @@ export default function Panel({ profile: p, onOpenForm, onOpenMetric, onOpenWhat
     })()
     return () => { alive = false }
   }, [p.id])
-  const [showLogros, setShowLogros] = useState<false | { sel?: string }>(false)
+  const [showLogros, setShowLogros] = useState<false | { sel?: string; camino?: boolean }>(false)
+  // «Ver el camino al Olimpo» desde la animación de ascenso (si los logros no están abiertos).
+  useEffect(() => { const f = () => setShowLogros((v) => v || { camino: true }); window.addEventListener(CAMINO_EVENT, f); return () => window.removeEventListener(CAMINO_EVENT, f) }, [])
   // Regalos de fidelidad: van dentro de los logros de Fidelidad.
   const [claims, setClaims] = useState<GiftClaim[]>([])
   useEffect(() => { listClaims(p.id).then(setClaims).catch(() => {}) }, [p.id])
@@ -319,7 +322,7 @@ export default function Panel({ profile: p, onOpenForm, onOpenMetric, onOpenWhat
       </button>
 
     </div>
-      {showLogros && prog && <LogrosScreen prog={prog} uid={p.id} canDemo={p.beta === true} demo={demo} onDemo={(v) => { setDemo(p.id, v); setDemoState(v) }} onClose={() => setShowLogros(false)} initialSel={showLogros.sel} giftState={giftState} onClaimGift={onClaimGift} />}
+      {showLogros && prog && <LogrosScreen prog={prog} uid={p.id} canDemo={p.beta === true} demo={demo} onDemo={(v) => { setDemo(p.id, v); setDemoState(v) }} onClose={() => setShowLogros(false)} initialSel={showLogros.sel} initialCamino={showLogros.camino} giftState={giftState} onClaimGift={onClaimGift} />}
       {reminder && (
         <Recordatorio name={name} tasks={reminder} skin={skin} onClose={() => setReminder(null)} onGo={() => { setReminder(null); setTimeout(() => document.getElementById('hoy-tareas')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80) }} />
       )}

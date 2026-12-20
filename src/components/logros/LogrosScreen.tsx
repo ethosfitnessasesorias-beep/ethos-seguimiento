@@ -5,6 +5,9 @@ import Zeus, { type ZeusRango } from '../zeus/Zeus'
 import { useUiRango, useZeusRango } from '../zeus/useZeusRango'
 import Badge, { metalName } from './Badge'
 import LogroUnlock, { type Celebracion, type GiftProps } from './LogroUnlock'
+import { CAMINO_EVENT } from '../fx/RankAscenso'
+
+const ROM = ['I', 'II', 'III', 'IV', 'V', 'VI']
 
 const fmt = (v: number) => (Math.round(v * 100) / 100).toString().replace('.', ',')
 
@@ -79,7 +82,7 @@ export function RangoCard({ prog, skin, onOpen, style, className }: { prog: Prog
 }
 
 /** Pantalla completa de logros y rangos. */
-export default function LogrosScreen({ prog, uid, canDemo, demo, onDemo, onClose, initialSel, giftState, onClaimGift, extra }: { prog: Progreso; uid: string; canDemo: boolean; demo: boolean; onDemo: (v: boolean) => void; onClose: () => void; initialSel?: string; extra?: React.ReactNode } & GiftProps) {
+export default function LogrosScreen({ prog, uid, canDemo, demo, onDemo, onClose, initialSel, initialCamino, giftState, onClaimGift, extra }: { prog: Progreso; uid: string; canDemo: boolean; demo: boolean; onDemo: (v: boolean) => void; onClose: () => void; initialSel?: string; initialCamino?: boolean; extra?: React.ReactNode } & GiftProps) {
   const [sel, setSel] = useState<LogroState | null>(() => (initialSel ? prog.logros.find((l) => l.id === initialSel) ?? null : null))
   const [claiming, setClaiming] = useState(false)
   const [selRank, setSelRank] = useState<(typeof RANGOS)[number] | null>(null)
@@ -87,6 +90,13 @@ export default function LogrosScreen({ prog, uid, canDemo, demo, onDemo, onClose
   const skin = useZeusRango(uid)
   const ui = useUiRango(uid)
   const ri = RANGOS.findIndex((r) => r.id === prog.rango.id)
+  const [camino, setCamino] = useState(!!initialCamino)
+  const [filtro, setFiltro] = useState<string>('todos')
+  // «Ver el camino al Olimpo» desde una animación de ascenso.
+  useEffect(() => { const f = () => setCamino(true); window.addEventListener(CAMINO_EVENT, f); return () => window.removeEventListener(CAMINO_EVENT, f) }, [])
+  const near = prog.logros.filter((l) => !l.done && !l.secret && l.target > 0 && l.value > 0).sort((a, b) => b.value / b.target - a.value / a.target).slice(0, 3)
+  const rayosLogro = RAYOS_REGLAS.find((r) => r.title === 'Logro')?.pts ?? 50
+  const nf = (v: number) => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
 
   const showAll = () => {
     const q: Celebracion[] = []
@@ -106,22 +116,62 @@ export default function LogrosScreen({ prog, uid, canDemo, demo, onDemo, onClose
           <button onClick={onClose} aria-label="Cerrar" style={{ background: colors.surface2, border: '1px solid rgba(var(--line-rgb),0.1)', borderRadius: 999, width: 34, height: 34, color: mut(0.7), cursor: 'pointer', fontSize: 16 }}>✕</button>
         </div>
 
-        {/* rango */}
-        <div className="pn-in" style={{ textAlign: 'center', padding: '6px 0 4px' }}>
-          <div style={{ display: 'flex', justifyContent: 'center' }}><div className="zeus-float"><Zeus rango={skin} expresion="motivado" pose="victoria" size={skin === 'olimpico' ? 190 : 170} /></div></div>
-          <div style={{ fontSize: 11, letterSpacing: 2, fontWeight: 800, color: 'var(--gold)', marginTop: 8 }}>RANGO</div>
-          <div className="t-h" style={{ fontSize: 30, fontWeight: 900 }}>{prog.rango.name}</div>
-          <div style={{ fontSize: 12.5, color: mut(0.55), marginTop: 2 }}>{prog.rango.lema}</div>
-          <div style={{ fontSize: 12, color: mut(0.6), marginTop: 10 }}>
-            <b style={{ color: colors.text }}>{prog.xp.toLocaleString('es-ES')} rayos</b>{prog.next ? ` · faltan ${(prog.next.xp - prog.xp).toLocaleString('es-ES')} para ${prog.next.name}` : ''}
+        <div className="nx-in" style={{ display: 'flex', flexDirection: 'column', gap: 16, paddingTop: 4 }}>
+        {/* rango en tarjeta griega */}
+        <section className="nx-rank" aria-label={`Tu rango: ${prog.rango.name}`}>
+          <div className="z zeus-float"><Zeus rango={skin} expresion="motivado" size={78} /></div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div className="k">Rango {ROM[ri]} de VI</div>
+            <div className="n t-h">{prog.rango.name}</div>
+            <div className="nx-bar" role="progressbar" aria-valuenow={Math.round(prog.pct * 100)} aria-valuemin={0} aria-valuemax={100} aria-label="Progreso de rango"><i style={{ width: `${Math.min(100, prog.pct * 100)}%` }} /></div>
+            <div className="m">{prog.next ? <>{nf(prog.xp)} / {nf(prog.next.xp)} ⚡ · <b>{nf(prog.next.xp - prog.xp)} para {prog.next.name}</b></> : <><b>{nf(prog.xp)} ⚡</b> · Rango máximo alcanzado</>}</div>
           </div>
-        </div>
+        </section>
+
+        {/* escalera I–VI */}
+        <ol className="nx-steps" aria-label="Tu camino al Olimpo">
+          {RANGOS.map((r, i) => (
+            <li key={r.id} className={i < ri ? 'done' : i === ri ? 'cur' : ''} aria-label={`Rango ${ROM[i]}, ${r.name}, ${i < ri ? 'conseguido' : i === ri ? 'actual' : `desde ${nf(r.xp)} rayos`}`}>
+              <span className="c">{ROM[i]}</span><span>{r.name}</span>
+            </li>
+          ))}
+        </ol>
+
+        {/* a punto de caer */}
+        {near.length > 0 && (
+          <section className="nx-card" aria-label="A punto de caer">
+            <div className="nx-lbl" style={{ marginBottom: 10, color: 'var(--rk-soft)' }}>A punto de caer</div>
+            <div className="nx-near">
+              {near.map((l) => (
+                <button key={l.id} className="r" onClick={() => setSel(l)} style={{ background: 'none', border: 0, padding: 0, color: 'inherit', font: 'inherit', textAlign: 'left', cursor: 'pointer' }}>
+                  <div><span style={{ color: colors.text }}><b>{l.title}</b> <span>· {fmt(Math.min(l.value, l.target))}/{fmt(l.target)}</span></span><b className="nx-acc">+{rayosLogro} ⚡</b></div>
+                  <div className="nx-bar" style={{ height: 5 }}><i style={{ width: `${Math.min(100, (l.value / l.target) * 100)}%` }} /></div>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        <button className="nx-row" onClick={() => setCamino(true)} style={{ borderRadius: 16, padding: '12px 14px', border: '1px solid var(--nx-line)', background: colors.surface1 }}>
+          <span className="nx-tile" style={{ fontFamily: 'var(--nx-greek)', background: 'color-mix(in srgb,var(--rk) 16%,transparent)', color: 'var(--rk-soft)' }}>Λ</span>
+          <span className="t"><b>El camino al Olimpo</b><span>{prog.next ? `Siguiente: ${prog.next.name}, a ${nf(prog.next.xp - prog.xp)} rayos` : 'Los 6 rangos, qué cambia en cada uno y cuántos rayos piden'}</span></span>
+          <span className="nx-chev">›</span>
+        </button>
+
+        {/* cómo se ganan rayos */}
+        <details className="nx-det">
+          <summary><span>⚡ ¿Cómo se ganan rayos?</span><span className="nx-chev">›</span></summary>
+          <div className="ch">
+            {RAYOS_REGLAS.map((r) => <span key={r.title} title={r.desc}><b style={{ color: 'var(--rk-soft)', marginRight: 4 }}>+{r.pts}</b>{r.title.toLowerCase()}</span>)}
+          </div>
+          <p className="nx-sub" style={{ margin: '10px 0 0', fontSize: 12 }}>Los rayos nunca se pierden.</p>
+        </details>
 
         {/* personalizar: Zeus e interfaz, por separado, entre los rangos desbloqueados */}
-        <div className="pn-in" style={{ animationDelay: '80ms', marginTop: 18 }}>
-          <div className="t-h" style={{ fontSize: 19, fontWeight: 800, letterSpacing: -0.2 }}>Tu Olimpo, a tu manera</div>
-          <div style={{ fontSize: 12, color: mut(0.6), marginTop: 4, lineHeight: 1.5 }}>Elige qué Zeus te acompaña y cómo se ve tu app. Puedes combinarlos como quieras entre los rangos que ya tienes.</div>
-
+        <details className="nx-det">
+          <summary><span>🎨 Tu Olimpo, a tu manera</span><span className="nx-chev">›</span></summary>
+          <div style={{ marginTop: 10 }}>
+          <div style={{ fontSize: 12, color: mut(0.6), lineHeight: 1.5 }}>Elige qué Zeus te acompaña y cómo se ve tu app. Puedes combinarlos como quieras entre los rangos que ya tienes.</div>
           <div style={{ fontSize: 11, letterSpacing: 2, fontWeight: 800, color: 'var(--gold)', margin: '18px 2px 10px' }}>TU ZEUS</div>
           <div className="px-grid">
             {RANGOS.map((r, i) => {
@@ -156,18 +206,8 @@ export default function LogrosScreen({ prog, uid, canDemo, demo, onDemo, onClose
           <div style={{ fontSize: 11, color: mut(0.4), textAlign: 'center', margin: '10px 0 6px', lineHeight: 1.5 }}>
             Al subir de rango, Zeus y la interfaz evolucionan solos, salvo que hayas elegido otros. Los rayos nunca se pierden.
           </div>
-        </div>
-
-        {/* cómo se ganan rayos (compacto) */}
-        <div className="pn-in" style={{ animationDelay: '95ms', marginTop: 10, background: colors.surface1, border: '1px solid rgba(var(--line-rgb),0.06)', borderRadius: 13, padding: '9px 11px' }}>
-          <div style={{ fontSize: 10, letterSpacing: 1.3, fontWeight: 800, color: mut(0.45), marginBottom: 6 }}>CÓMO SE GANAN RAYOS</div>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-            {RAYOS_REGLAS.map((r) => (
-              <span key={r.title} title={r.desc} style={{ display: 'inline-flex', alignItems: 'center', gap: 4, background: colors.surface2, borderRadius: 999, padding: '4px 9px', fontSize: 11, fontWeight: 700, whiteSpace: 'nowrap' }}>
-                <span style={{ color: '#FF5A4E', fontWeight: 900 }}>+{r.pts}</span>{r.title.toLowerCase()}
-              </span>
-            ))}
           </div>
+        </details>
         </div>
 
         {extra}
@@ -189,38 +229,38 @@ export default function LogrosScreen({ prog, uid, canDemo, demo, onDemo, onClose
           </div>
         )}
 
-        {CAT_ORDER.map((cat, ci) => {
-          const list = prog.logros.filter((l) => l.cat === cat)
-          const c = CATS[cat]
-          return (
-            <div key={cat} className="pn-in" style={{ animationDelay: `${140 + ci * 60}ms`, marginTop: 22 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '0 2px 10px' }}>
-                <span style={{ width: 10, height: 10, borderRadius: 3, background: c.color, boxShadow: `0 0 10px ${c.color}` }} />
-                <span style={{ fontSize: 12, letterSpacing: 1.3, fontWeight: 800, color: c.color }}>{c.label.toUpperCase()}</span>
-                <span style={{ fontSize: 11.5, color: mut(0.4) }}>{list.filter((l) => l.done).length}/{list.length}</span>
-              </div>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 8 }}>
-                {list.map((l) => {
-                  const hidden = l.secret && !l.done
-                  return (
-                    <button key={l.id} onClick={() => setSel(l)} style={{ background: l.done ? `radial-gradient(circle at 50% 30%, ${c.color}1f, #111 70%)` : colors.surface1, border: `1px solid ${l.done ? c.color + '55' : 'rgba(var(--line-rgb),0.05)'}`, borderRadius: 14, padding: '12px 4px 10px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 7, color: colors.text, fontFamily: 'inherit', cursor: 'pointer' }}>
-                      <div style={{ position: 'relative' }}>
-                        <Badge l={l} size={68} locked={!l.done} />
-                        {l.gift && l.done && giftState?.(l.gift) === 'available' && <span style={{ position: 'absolute', top: -4, right: -6, background: colors.accent, color: '#fff', fontSize: 9, fontWeight: 800, borderRadius: 999, padding: '2px 6px', boxShadow: '0 0 0 3px #111', animation: 'pr-pulse 1.6s ease-in-out infinite' }}>🎁</span>}
-                      </div>
-                      <div style={{ fontSize: 10.5, fontWeight: 700, lineHeight: 1.2, textAlign: 'center', color: l.done ? colors.text : mut(0.5), minHeight: 26, display: 'flex', alignItems: 'center', padding: '0 4px' }}>{hidden ? '???' : l.title}</div>
-                      {!l.done && !hidden && l.target > 1 && (
-                        <div style={{ width: '76%', height: 3, borderRadius: 999, background: colors.surface2, overflow: 'hidden' }}>
-                          <div style={{ width: `${Math.min(100, (l.value / l.target) * 100)}%`, height: '100%', background: c.color }} />
-                        </div>
-                      )}
-                    </button>
-                  )
-                })}
-              </div>
-            </div>
-          )
-        })}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 22, marginTop: 18 }}>
+          <div className="nx-chips" role="group" aria-label="Filtrar por categoría" style={{ margin: '0 -18px', padding: '0 18px 2px' }}>
+            <button className="nx-chip" aria-pressed={filtro === 'todos'} onClick={() => setFiltro('todos')}>Todos</button>
+            {CAT_ORDER.map((cat) => <button key={cat} className="nx-chip" aria-pressed={filtro === cat} onClick={() => setFiltro(cat)}>{CATS[cat].label}</button>)}
+          </div>
+          {CAT_ORDER.filter((cat) => filtro === 'todos' || filtro === cat).map((cat) => {
+            const list = prog.logros.filter((l) => l.cat === cat)
+            const c = CATS[cat]
+            return (
+              <section key={cat} className="nx-cat" style={{ ['--c' as string]: c.color }}>
+                <h3><i aria-hidden="true" />{c.label}<small>{list.filter((l) => l.done).length}/{list.length}</small></h3>
+                <ul className="nx-meds">
+                  {list.map((l, i) => {
+                    const hidden = l.secret && !l.done
+                    return (
+                      <li key={l.id}>
+                        <button className={`nx-med${l.done ? '' : ' lock'}`} style={{ ['--i' as string]: i }} onClick={() => setSel(l)} aria-label={`${hidden ? 'Logro secreto' : l.title}: ${l.done ? 'conseguido' : 'bloqueado'}`}>
+                          <span className="lk" style={{ position: 'relative' }}>
+                            <Badge l={l} size={58} locked={!l.done} />
+                            {l.gift && l.done && giftState?.(l.gift) === 'available' && <span style={{ position: 'absolute', top: -4, right: -6, background: colors.accent, color: '#fff', fontSize: 9, fontWeight: 800, borderRadius: 999, padding: '2px 6px', boxShadow: '0 0 0 3px var(--bg)', animation: 'pr-pulse 1.6s ease-in-out infinite' }}>🎁</span>}
+                          </span>
+                          <b>{hidden ? '???' : l.title}</b>
+                          {!l.done && !hidden && l.target > 1 && l.value > 0 && <span className="pb"><i style={{ width: `${Math.min(100, (l.value / l.target) * 100)}%` }} /></span>}
+                        </button>
+                      </li>
+                    )
+                  })}
+                </ul>
+              </section>
+            )
+          })}
+        </div>
       </div>
 
       {/* detalle de un logro */}
@@ -274,7 +314,49 @@ export default function LogrosScreen({ prog, uid, canDemo, demo, onDemo, onClose
         </div>
       )}
 
+      {camino && <CaminoOlimpo prog={prog} onClose={() => setCamino(false)} />}
       {play.length > 0 && <LogroUnlock item={play[0]} remaining={play.length - 1} onNext={() => setPlay((q) => q.slice(1))} giftState={giftState} onClaimGift={onClaimGift} />}
+    </div>
+  )
+}
+
+// ---------- El camino al Olimpo ----------
+const CAMINO: Record<ZeusRango, { c: string; t: string }> = {
+  mortal: { c: '#E5E5E5', t: 'Empiezas aquí' },
+  espartano: { c: '#E8B04A', t: 'Meandro griego y escudo dorado' },
+  heroe: { c: '#FF5A4F', t: 'Telón rojo y rayos de héroe' },
+  semidios: { c: '#8ED0FF', t: 'Tormenta eléctrica azul' },
+  titan: { c: '#FF9A4D', t: 'Volcán y ríos de lava' },
+  olimpico: { c: '#FFD45C', t: 'Rayos de oro y partículas' },
+}
+function CaminoOlimpo({ prog, onClose }: { prog: Progreso; onClose: () => void }) {
+  const ri = RANGOS.findIndex((r) => r.id === prog.rango.id)
+  const nf = (v: number) => String(Math.round(v)).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
+  return (
+    <div className="om-scroll t-app" role="dialog" aria-label="El camino al Olimpo" style={{ position: 'fixed', inset: 0, zIndex: 305, background: colors.bg, overflowY: 'auto', display: 'flex', justifyContent: 'center', alignItems: 'flex-start' }}>
+      <div style={{ width: '100%', maxWidth: 480, padding: 'calc(16px + env(safe-area-inset-top)) 20px calc(36px + env(safe-area-inset-bottom))' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <button onClick={onClose} className="nx-acc" style={{ background: 'none', border: 0, padding: '6px 0', fontFamily: 'inherit', fontSize: 12, fontWeight: 800, letterSpacing: '.14em', cursor: 'pointer' }}>‹ MIS LOGROS</button>
+          <b className="nx-sub">{nf(prog.xp)} ⚡</b>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: 14, marginTop: 6 }}>
+          <h1 className="t-h" style={{ margin: '6px 0 0', font: '800 36px/1.05 var(--nx-greek)', textShadow: '0 0 30px var(--rk-glow)' }}>El camino<br />al Olimpo</h1>
+          <p className="nx-sub" style={{ margin: 0, fontSize: 13.5, lineHeight: 1.5, maxWidth: 300 }}>Cada rango cambia tu Zeus y toda la app. Gana rayos entrenando, pesándote y cumpliendo tu plan.</p>
+          <div className="nx-lad" style={{ width: '100%' }}>
+            {RANGOS.map((r, i) => (
+              <div key={r.id} className={`r${i < ri ? ' done' : i === ri ? ' cur' : ''}`} style={{ ['--c' as string]: CAMINO[r.id].c, ['--i' as string]: i }}>
+                <span className="z"><Zeus rango={r.id} expresion={i <= ri ? 'feliz' : 'serio'} size={50} /></span>
+                <span className="t"><b>{ROM[i]} · {r.name}</b><span>{CAMINO[r.id].t}</span></span>
+                <span className="st">
+                  {i < ri ? '✓ Conseguido' : i === ri ? 'Tu rango' : `Faltan ${nf(r.xp - prog.xp)} ⚡`}<br />
+                  <span style={{ fontWeight: 600, color: 'rgba(245,245,245,.5)' }}>{nf(r.xp)} ⚡</span>
+                </span>
+              </div>
+            ))}
+          </div>
+          <p className="nx-sub" style={{ margin: '4px 0 0', fontSize: 12 }}>Los rayos nunca se pierden.</p>
+        </div>
+      </div>
     </div>
   )
 }
