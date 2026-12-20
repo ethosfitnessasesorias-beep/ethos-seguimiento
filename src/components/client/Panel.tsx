@@ -199,7 +199,7 @@ export default function Panel({ profile: p, onOpenForm, onOpenMetric, onOpenWhat
           fresh.slice(0, 5).forEach((l) => q.push({ kind: 'logro', logro: l }))
           if (fresh.length > 5) q.push({ kind: 'resumen', n: done.length, rango: pr.rango })
           const before = RANGOS.findIndex((r) => r.id === seen.rango)
-          if (RANGOS.findIndex((r) => r.id === pr.rango.id) > before) q.push({ kind: 'rango', rango: pr.rango, from: RANGOS[Math.max(0, before)] })
+          if (RANGOS.findIndex((r) => r.id === pr.rango.id) > before) q.push({ kind: 'rango', rango: pr.rango, from: RANGOS[Math.max(0, before)], xp: pr.xp })
         }
         if (q.length) setQueue(q)
         saveSeen(p.id, { logros: done.map((l) => l.id), rango: pr.rango.id })

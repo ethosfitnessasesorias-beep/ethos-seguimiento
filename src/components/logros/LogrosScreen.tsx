@@ -94,7 +94,7 @@ export default function LogrosScreen({ prog, uid, canDemo, demo, onDemo, onClose
       const l = prog.logros.filter((x) => x.cat === cat && x.done).slice(-1)[0] ?? prog.logros.find((x) => x.cat === cat)
       if (l) q.push({ kind: 'logro', logro: { ...l, done: true } })
     }
-    q.push({ kind: 'rango', rango: prog.rango }, { kind: 'resumen', n: prog.done, rango: prog.rango })
+    q.push({ kind: 'rango', rango: prog.rango, xp: prog.xp }, { kind: 'resumen', n: prog.done, rango: prog.rango })
     setPlay(q)
   }
 
@@ -267,7 +267,7 @@ export default function LogrosScreen({ prog, uid, canDemo, demo, onDemo, onClose
               {skin === selRank.id
                 ? <div style={{ fontSize: 13, fontWeight: 800, color: 'var(--gold)', padding: 10 }}>✓ Es el Zeus que llevas</div>
                 : <button onClick={() => { setSkin(uid, selRank.id === prog.rango.id ? null : selRank.id); setSelRank(null) }} style={{ background: 'var(--gold)', color: '#1a1205', border: 'none', borderRadius: 12, padding: 12, fontFamily: 'inherit', fontSize: 14, fontWeight: 800, cursor: 'pointer' }}>Usar este Zeus</button>}
-              <button onClick={() => { const r = selRank; setSelRank(null); setPlay([{ kind: 'rango', rango: r }]) }} style={{ background: colors.surface2, color: colors.text, border: '1px solid rgba(var(--line-rgb),0.12)', borderRadius: 12, padding: 11, fontFamily: 'inherit', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>▶ Ver animación de rango</button>
+              <button onClick={() => { const r = selRank; setSelRank(null); setPlay([{ kind: 'rango', rango: r, xp: prog.xp }]) }} style={{ background: colors.surface2, color: colors.text, border: '1px solid rgba(var(--line-rgb),0.12)', borderRadius: 12, padding: 11, fontFamily: 'inherit', fontSize: 13, fontWeight: 700, cursor: 'pointer' }}>▶ Ver animación de rango</button>
               <button onClick={() => setSelRank(null)} style={{ background: 'none', color: mut(0.6), border: 'none', padding: 6, fontFamily: 'inherit', fontSize: 12.5, cursor: 'pointer' }}>Cerrar</button>
             </div>
           </div>
