@@ -20,7 +20,8 @@ import MetricChart from '../MetricChart'
 import Modal from '../Modal'
 import { hasFeature } from '../../lib/features'
 import Zeus, { ZeusBubble } from '../zeus/Zeus'
-import { MIN_SESSION_PCT, rangoLocal, sessionComplete } from '../../lib/logros'
+import { MIN_SESSION_PCT, rangoLocal, sessionComplete, uiLocal } from '../../lib/logros'
+import RankIntro, { INTRO_MS } from '../fx/RankIntro'
 
 // ============================================================
 //  ENTRENO (cliente) · home → live → done, e historial por ejercicio
@@ -28,17 +29,6 @@ import { MIN_SESSION_PCT, rangoLocal, sessionComplete } from '../../lib/logros'
 
 const DOW = ['L', 'M', 'X', 'J', 'V', 'S', 'D']
 // Brasas de la intro: posiciones/retardos fijos (no aleatorios por render).
-const INTRO_EMBERS: React.CSSProperties[] = Array.from({ length: 16 }, (_, i) => {
-  const ang = (i / 16) * Math.PI * 2
-  const dist = 120 + (i % 5) * 34
-  const sz = 4 + (i % 3) * 2
-  return {
-    width: sz, height: sz,
-    ['--dx' as string]: `${Math.round(Math.cos(ang) * dist)}px`,
-    ['--dy' as string]: `${Math.round(Math.sin(ang) * dist)}px`,
-    animationDelay: `${(2.5 + (i % 6) * 0.05).toFixed(2)}s`,
-  } as React.CSSProperties
-})
 const MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre']
 function monthLabel(iso: string): string { const [y, m] = iso.split('-').map(Number); return `${MONTHS[m - 1]} ${y}` }
 const card: React.CSSProperties = { background: colors.surface1, border: '1px solid rgba(var(--line-rgb),0.06)', borderRadius: 16 }
@@ -282,7 +272,7 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
       setBi(0)
       // Deja que la animación de "¡Vamos!" se vea un momento antes de entrar.
       clearIntro()
-      introTimer.current = window.setTimeout(() => { introTimer.current = null; setView('live'); setStarting(null) }, 3600)
+      introTimer.current = window.setTimeout(() => { introTimer.current = null; setView('live'); setStarting(null) }, INTRO_MS)
     } catch (e) {
       setStarting(null)
       setErr(e instanceof Error ? e.message : 'No se pudo empezar el entreno.')
@@ -293,32 +283,9 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
 
   // Intro cinematográfica de arranque (cuenta atrás 3-2-1 y "¡A POR ELLO!").
   const skipIntro = () => { if (day && workout) { clearIntro(); setView('live'); setStarting(null) } }
+  // Intro 3·2·1 según la interfaz (rango) elegida — diseño de Claude Design.
   const startSplash = starting ? (
-    <div className="ix-root" role="dialog" aria-label="Preparando el entreno">
-      <div className="ix-stage">
-        <div className="ix-red" />
-        <div className="ix-black" />
-        <div className="ix-rays" />
-        <div className="ix-glow" />
-        {INTRO_EMBERS.map((e, i) => <div key={i} className="ix-ember" style={e} aria-hidden="true" />)}
-        <div className="ix-num" style={{ animationDelay: '0.7s' }} aria-hidden="true">3</div>
-        <div className="ix-num" style={{ animationDelay: '1.3s' }} aria-hidden="true">2</div>
-        <div className="ix-num" style={{ animationDelay: '1.9s' }} aria-hidden="true">1</div>
-        <div className="ix-flash" aria-hidden="true" />
-        <div className="ix-slash" aria-hidden="true" />
-        <div className="ix-ring" style={{ animationDelay: '2.55s', width: 220, height: 220, margin: '-110px 0 0 -110px' }} aria-hidden="true" />
-        <div className="ix-top">
-          <img src="/assets/ethos-logo.png" alt="ETHOS GYM" style={{ height: 46, width: 'auto' }} />
-        </div>
-        <div className="ix-vamos">¡A POR ELLO!</div>
-        <div className="ix-bottom">
-          <div className="ix-day">{starting.name.toUpperCase()}</div>
-          <div style={{ fontSize: 11.5, color: 'rgba(var(--text-rgb),0.6)', marginTop: 7, fontWeight: 600 }}>{starting.items.length} ejercicios · Supera tu última marca</div>
-        </div>
-      </div>
-      <div className="ix-bar"><div /></div>
-      <button type="button" className="ix-skip" onClick={skipIntro}>SALTAR</button>
-    </div>
+    <RankIntro rango={uiLocal(profile.id)} day={starting.name} meta={`${starting.items.length} ejercicios · Supera tu última marca`} onSkip={skipIntro} />
   ) : null
 
 
