@@ -6,6 +6,7 @@ import { useUiRango, useZeusRango } from '../zeus/useZeusRango'
 import Badge, { metalName } from './Badge'
 import LogroUnlock, { type Celebracion, type GiftProps } from './LogroUnlock'
 import { CAMINO_EVENT } from '../fx/RankAscenso'
+import RankIntro, { INTRO_MS } from '../fx/RankIntro'
 
 const ROM = ['I', 'II', 'III', 'IV', 'V', 'VI']
 
@@ -91,6 +92,9 @@ export default function LogrosScreen({ prog, uid, canDemo, demo, onDemo, onClose
   const ui = useUiRango(uid)
   const ri = RANGOS.findIndex((r) => r.id === prog.rango.id)
   const [camino, setCamino] = useState(!!initialCamino)
+  // Cuenta de pruebas: intro de entreno elegida para verla.
+  const [intro, setIntro] = useState<ZeusRango | null>(null)
+  useEffect(() => { if (!intro) return; const t = setTimeout(() => setIntro(null), INTRO_MS); return () => clearTimeout(t) }, [intro])
   const [filtro, setFiltro] = useState<string>('todos')
   // «Ver el camino al Olimpo» desde una animación de ascenso.
   useEffect(() => { const f = () => setCamino(true); window.addEventListener(CAMINO_EVENT, f); return () => window.removeEventListener(CAMINO_EVENT, f) }, [])
@@ -225,7 +229,23 @@ export default function LogrosScreen({ prog, uid, canDemo, demo, onDemo, onClose
                 <span style={{ position: 'absolute', top: 3, left: demo ? 23 : 3, width: 24, height: 24, borderRadius: '50%', background: '#fff', transition: 'left .2s' }} />
               </button>
             </div>
-            <button onClick={showAll} style={{ width: '100%', marginTop: 10, background: 'var(--gold)', color: '#1a1205', border: 'none', borderRadius: 11, padding: 11, fontFamily: 'inherit', fontSize: 13, fontWeight: 800, cursor: 'pointer' }}>▶ Ver todas las animaciones</button>
+            {/* elegir qué animación ver */}
+            {([
+              ['Inicio de entreno', RANGOS.map((r) => ({ k: r.id, t: r.name, go: () => setIntro(r.id) }))],
+              ['Ascenso de rango', RANGOS.slice(1).map((r) => ({ k: r.id, t: r.name, go: () => setPlay([{ kind: 'rango', rango: r, xp: prog.xp }]) }))],
+              ['Logro desbloqueado', CAT_ORDER.map((cat) => ({ k: cat, t: CATS[cat].label, go: () => { const l = prog.logros.filter((x) => x.cat === cat && x.done).slice(-1)[0] ?? prog.logros.find((x) => x.cat === cat); if (l) setPlay([{ kind: 'logro', logro: { ...l, done: true } }]) } }))],
+            ] as [string, { k: string; t: string; go: () => void }[]][]).map(([title, opts]) => (
+              <div key={title} style={{ marginTop: 12 }}>
+                <div style={{ fontSize: 10, letterSpacing: 1.3, fontWeight: 800, color: 'var(--gold)', marginBottom: 6 }}>{title.toUpperCase()}</div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {opts.map((o) => <button key={o.k} className="nx-chip" onClick={o.go} style={{ height: 32 }}>▶ {o.t}</button>)}
+                </div>
+              </div>
+            ))}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 8 }}>
+              <button className="nx-chip" onClick={() => setPlay([{ kind: 'resumen', n: prog.done, rango: prog.rango }])} style={{ height: 32 }}>▶ Resumen de logros</button>
+            </div>
+            <button onClick={showAll} style={{ width: '100%', marginTop: 12, background: 'var(--gold)', color: '#1a1205', border: 'none', borderRadius: 11, padding: 11, fontFamily: 'inherit', fontSize: 13, fontWeight: 800, cursor: 'pointer' }}>▶ Ver todas seguidas</button>
           </div>
         )}
 
@@ -314,6 +334,7 @@ export default function LogrosScreen({ prog, uid, canDemo, demo, onDemo, onClose
         </div>
       )}
 
+      {intro && <RankIntro key={intro} rango={intro} day="Entreno de prueba" meta="Vista previa · cuenta de pruebas" onSkip={() => setIntro(null)} />}
       {camino && <CaminoOlimpo prog={prog} onClose={() => setCamino(false)} />}
       {play.length > 0 && <LogroUnlock item={play[0]} remaining={play.length - 1} onNext={() => setPlay((q) => q.slice(1))} giftState={giftState} onClaimGift={onClaimGift} />}
     </div>
