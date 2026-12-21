@@ -434,3 +434,7 @@
 
 
 
+
+/* consejo de carga plegable: «¿Por qué?» */
+details.nx-zeus-ad > summary::-webkit-details-marker { display:none; }
+details.nx-zeus-ad[open] .zq { background:var(--text); color:var(--bg); border-color:var(--text); }

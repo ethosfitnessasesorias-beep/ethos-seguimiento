@@ -1070,17 +1070,20 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
                 if (!adv) return null
                 const fill = (kg: number) => list.forEach((r, j) => { if (!r.done && r.kind !== 'approach') update(it.id, j, { kg: String(kg) }) })
                 return (
-                  <section className="nx-zeus-ad" aria-label="Consejo de Zeus" style={{ marginTop: 12 }}>
-                    <div className="top">
-                      <div className="nx-zc"><Zeus rango={rangoLocal(clientId)} expresion={adv.up ? 'motivado' : 'guino'} size={46} /></div>
-                      <div><div className="k">ZEUS · TÚ DECIDES</div><h4>{adv.title}</h4></div>
+                  <details className="nx-zeus-ad" aria-label="Consejo de Zeus" style={{ marginTop: 12, padding: '10px 12px', gap: 0 }}>
+                    <summary style={{ listStyle: 'none', display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
+                      <div className="nx-zc" style={{ ['--s' as string]: '32px' }}><Zeus rango={rangoLocal(clientId)} expresion={adv.up ? 'motivado' : 'guino'} size={32} /></div>
+                      <b style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 800, lineHeight: 1.25 }}>{adv.title}</b>
+                      <span className="nx-chip zq" style={{ height: 28, padding: '0 10px', fontSize: 11.5, display: 'inline-flex', alignItems: 'center', flex: 'none' }}>¿Por qué?</span>
+                    </summary>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10 }}>
+                      <p>{adv.text}</p>
+                      <div className="bt">
+                        <button className="nx-btn2 light" style={{ flex: 1, minHeight: 40 }} onClick={() => fill(adv.same)}>Repetir {fmtKg(adv.same)} kg</button>
+                        <button className="nx-btn2" style={{ flex: 1, minHeight: 40 }} onClick={() => fill(adv.more)}>Probar {fmtKg(adv.more)} kg</button>
+                      </div>
                     </div>
-                    <p>{adv.text}</p>
-                    <div className="bt">
-                      <button className="nx-btn2 light" style={{ flex: 1 }} onClick={() => fill(adv.same)}>Repetir {fmtKg(adv.same)} kg</button>
-                      <button className="nx-btn2" style={{ flex: 1 }} onClick={() => fill(adv.more)}>Probar {fmtKg(adv.more)} kg</button>
-                    </div>
-                  </section>
+                  </details>
                 )
               })()}
 
