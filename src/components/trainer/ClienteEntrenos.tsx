@@ -1,3 +1,4 @@
+import { workoutMinutes } from '../../lib/activeTime'
 import { useEffect, useRef, useState } from 'react'
 import { colors, mut } from '../../theme'
 import { fullDate } from '../../lib/metrics'
@@ -571,7 +572,7 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
                         const vol = done.reduce((s2, l) => s2 + Number(l.weight ?? 0) * Number(l.reps ?? 0), 0)
                         const byEx = new Map<string, SetLog[]>()
                         for (const l of done) { const k = l.exercise_id ?? l.item_id ?? '?'; if (!byEx.has(k)) byEx.set(k, []); byEx.get(k)!.push(l) }
-                        const dur = w.started_at && w.finished_at ? Math.round((new Date(w.finished_at).getTime() - new Date(w.started_at).getTime()) / 60000) : null
+                        const dur = workoutMinutes(w)
                         return (
                           <div key={w.id} style={{ background: colors.surface2, borderRadius: 12, overflow: 'hidden' }}>
                             <button onClick={() => toggleW(w)} style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 12, padding: '11px 14px', background: 'none', border: 'none', color: colors.text, fontFamily: 'inherit', cursor: 'pointer', textAlign: 'left' }}>

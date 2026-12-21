@@ -1344,3 +1344,7 @@ create index if not exists workout_logs_finished_idx on public.workout_logs (fin
 create index if not exists weight_logs_created_idx on public.weight_logs (created_at);
 create index if not exists form_subs_created_idx on public.form_submissions (created_at);
 
+
+-- 2026-12-21 · Tiempo ACTIVO de cada entreno (segundos con la sesión abierta).
+-- Si sales y vuelves otro día, la duración no suma esas horas.
+alter table public.workout_logs add column if not exists active_s int;

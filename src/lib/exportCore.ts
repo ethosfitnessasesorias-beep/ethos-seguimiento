@@ -214,7 +214,9 @@ export async function buildHistorial(sb: SupabaseClient, cid: string, opts: Hist
   if (!sessions.length) L.push('_Sin sesiones registradas._')
   for (const w of sessions) {
     const sets = (byW.get(w.id) ?? []).sort((a, b) => (a.created_at < b.created_at ? -1 : 1))
-    const mins = minutes(w.started_at, w.finished_at)
+    // Tiempo con la sesión abierta si se guardó; si no, inicio→fin solo si es creíble (≤ 4 h).
+    const raw = minutes(w.started_at, w.finished_at)
+    const mins = w.active_s != null && w.active_s > 0 ? Math.max(1, Math.round(w.active_s / 60)) : raw != null && raw <= 240 ? raw : null
     L.push(`### ${w.log_date} · ${(w.day_id && dayName.get(w.day_id)) || 'Sesión'} · ${w.finished_at ? 'terminada' : 'a medias'}${mins != null && mins < 600 ? ` · ${mins} min` : ''}`)
     if (w.notes) L.push(`Notas de la sesión: ${cell(w.notes)}`)
     // Series agrupadas por ejercicio, en el orden en que se hicieron.

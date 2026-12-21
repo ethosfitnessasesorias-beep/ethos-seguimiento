@@ -278,7 +278,7 @@ export default function Panel({ profile: p, onOpenForm, onOpenMetric, onOpenWhat
               <div style={{ display: 'flex', alignItems: 'baseline', gap: 4, marginTop: 6 }}><b className="nx-num" style={{ fontSize: 26, fontWeight: 800 }}><CountUp value={topLift.current} /></b><span className="nx-sub">kg</span></div>
               <div className="nx-sub" style={{ fontSize: 11.5, fontWeight: 600, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{topLift.name}</div>
               <div style={{ marginTop: 6 }}><NxSpark values={topLift.sessions.slice(-12).map((x) => x.e1rm)} /></div>
-              <div style={{ fontSize: 11, fontWeight: 800, color: Math.round(topLift.delta) ? (topLift.delta > 0 ? colors.green : '#f5a99f') : mut(0.45) }}>{Math.round(topLift.delta) ? `${topLift.delta > 0 ? '▲' : '▼'} ${Math.abs(Math.round(topLift.delta))} kg última sesión` : `${lifts!.length > 1 ? `y ${lifts!.length - 1} ejercicios más` : 'Sigue sumando'}`}</div>
+              <div style={{ fontSize: 11, fontWeight: 800, color: topLift.trend?.dir === 'up' ? colors.green : topLift.trend?.dir === 'down' ? '#f5a99f' : mut(0.45) }}>{topLift.trend && topLift.trend.dir !== 'same' ? `${topLift.trend.dir === 'up' ? '▲' : '▼'} ${topLift.trend.label} vs anterior` : `${lifts!.length > 1 ? `y ${lifts!.length - 1} ejercicios más` : 'Sigue sumando'}`}</div>
             </button>
           ) : (
             <button onClick={() => onOpenTab('seguimiento')} style={{ ...cell, borderRight: line }}>

@@ -1,3 +1,4 @@
+import { activeMs, closeActive } from './activeTime'
 import { supabase } from './supabase'
 import { setEventCompleted } from './events'
 import { isoAddDays, weekdayOfISO, todayStr } from './events'
@@ -506,6 +507,8 @@ export interface WorkoutLog {
   log_date: string
   started_at: string | null
   finished_at: string | null
+  /** Segundos con la sesión abierta (columna opcional; ver activeTime.ts). */
+  active_s?: number | null
   notes: string | null
   created_at: string
 }
@@ -666,6 +669,10 @@ export async function finishWorkout(id: string, notes: string | null, sessionRpe
     .update({ finished_at: new Date().toISOString(), notes: [notes, sessionRpe != null ? `RPE sesión: ${sessionRpe}` : null].filter(Boolean).join('\n') || null })
     .eq('id', id)
   if (error) throw error
+  // Tiempo activo (solo con la sesión abierta). Si la columna aún no existe, se ignora.
+  closeActive(id)
+  const ms = activeMs(id)
+  if (ms != null && ms > 0) await Promise.resolve(supabase.from('workout_logs').update({ active_s: Math.round(ms / 1000) }).eq('id', id)).catch(() => {})
   if (eventId) await supabase.from('events').update({ completed: true }).eq('id', eventId)
 }
 
@@ -839,15 +846,45 @@ export interface LiftSummary {
   sessions: { date: string; e1rm: number }[]
   current: number
   delta: number
+  /** Comparación serie a serie con la sesión anterior (aunque el 1RM no cambie). */
+  trend: LiftTrend | null
+}
+
+export interface LiftTrend { dir: 'up' | 'down' | 'same'; label: string }
+
+/**
+ * Compara dos sesiones serie a serie (series efectivas, en orden). Mejora si se
+ * sube peso o, con el mismo peso, se hacen más repeticiones; p. ej. 70×6 → 70×7
+ * es «+1 rep» aunque la mejor serie (y el 1RM) sean iguales.
+ */
+export function compareSessions(prev: { w: number; r: number }[], cur: { w: number; r: number }[]): LiftTrend | null {
+  const n = Math.min(prev.length, cur.length)
+  if (!n) return null
+  let score = 0, sameW = true, reps = 0, kg = 0
+  for (let i = 0; i < n; i++) {
+    const a = prev[i], b = cur[i]
+    if (a.w !== b.w) sameW = false
+    reps += b.r - a.r
+    kg = Math.max(kg, b.w - a.w)
+    score += e1rm(b.w, b.r) - e1rm(a.w, a.r)
+  }
+  const dir: LiftTrend['dir'] = sameW ? (reps > 0 ? 'up' : reps < 0 ? 'down' : 'same') : score > 0.05 ? 'up' : score < -0.05 ? 'down' : 'same'
+  const n1 = (v: number) => String(Math.round(v * 10) / 10).replace('.', ',')
+  const label = dir === 'same' ? 'Igual'
+    : sameW ? `${reps > 0 ? '+' : '−'}${Math.abs(reps)} rep${Math.abs(reps) === 1 ? '' : 's'}`
+    : dir === 'up' && kg > 0 ? `+${n1(kg)} kg`
+    : dir === 'up' ? 'Mejor'
+    : kg > 0 ? 'Más kg, menos reps' : 'Menos'
+  return { dir, label }
 }
 
 export async function liftSummaries(clientId: string, exerciseIds: string[]): Promise<LiftSummary[]> {
   if (exerciseIds.length === 0) return []
-  type Row = { exercise_id: string; weight: number | null; reps: number | null; workout_log_id: string; workout_logs: { log_date: string } }
+  type Row = { exercise_id: string; weight: number | null; reps: number | null; position: number; workout_log_id: string; workout_logs: { log_date: string } }
   // Todo el historial, por páginas (sin el corte de 1000 filas de Supabase).
   const data = await fetchAll<Row>((from, to) => supabase
     .from('set_logs')
-    .select('exercise_id, weight, reps, workout_log_id, workout_logs!inner(log_date, finished_at)')
+    .select('exercise_id, weight, reps, position, workout_log_id, workout_logs!inner(log_date, finished_at)')
     .eq('client_id', clientId)
     .in('exercise_id', exerciseIds)
     .eq('done', true)
@@ -855,19 +892,24 @@ export async function liftSummaries(clientId: string, exerciseIds: string[]): Pr
     .not('workout_logs.finished_at', 'is', null)
     .order('id')
     .range(from, to))
-  const byEx = new Map<string, Map<string, { date: string; e1rm: number }>>()
+  const byEx = new Map<string, Map<string, { date: string; e1rm: number; sets: { w: number; r: number; p: number }[] }>>()
   for (const r of data) {
     const m = byEx.get(r.exercise_id) ?? new Map()
-    const cur = m.get(r.workout_log_id) ?? { date: r.workout_logs.log_date, e1rm: 0 }
-    cur.e1rm = Math.max(cur.e1rm, e1rm(Number(r.weight ?? 0), Number(r.reps ?? 0)))
+    const cur = m.get(r.workout_log_id) ?? { date: r.workout_logs.log_date, e1rm: 0, sets: [] }
+    const w = Number(r.weight ?? 0), reps = Number(r.reps ?? 0)
+    cur.e1rm = Math.max(cur.e1rm, e1rm(w, reps))
+    if (w > 0 && reps > 0) cur.sets.push({ w, r: reps, p: r.position ?? 0 })
     m.set(r.workout_log_id, cur)
     byEx.set(r.exercise_id, m)
   }
   return Array.from(byEx.entries()).map(([exercise_id, m]) => {
-    const sessions = Array.from(m.values()).sort((a, b) => a.date.localeCompare(b.date))
+    const all = Array.from(m.values()).sort((a, b) => a.date.localeCompare(b.date))
+    const sessions = all.map(({ date, e1rm: v }) => ({ date, e1rm: v }))
     const current = sessions[sessions.length - 1]?.e1rm ?? 0
     const prev = sessions.length > 1 ? sessions[sessions.length - 2].e1rm : current
-    return { exercise_id, sessions, current, delta: current - prev }
+    const ord = (x: { sets: { w: number; r: number; p: number }[] }) => [...x.sets].sort((a, b) => a.p - b.p)
+    const trend = all.length > 1 ? compareSessions(ord(all[all.length - 2]), ord(all[all.length - 1])) : null
+    return { exercise_id, sessions, current, delta: current - prev, trend }
   })
 }
 

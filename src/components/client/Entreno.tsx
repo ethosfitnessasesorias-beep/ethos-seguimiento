@@ -5,7 +5,7 @@ import type { Profile } from '../../lib/db'
 import { isoAddDays, listEvents, setEventCompleted, todayStr, weekdayOfISO, type CalEvent } from '../../lib/events'
 import { GROUP_TECHNIQUES, TECHNIQUE_INFO, type Technique } from '../../lib/routineContract'
 import {
-  e1rm, exerciseHistory, finishWorkout, getActiveRoutine, lastSetsForDay, liftSummaries, listSetLogs,
+  compareSessions, e1rm, exerciseHistory, finishWorkout, getActiveRoutine, lastSetsForDay, liftSummaries, listSetLogs,
   previousBests, previousSessionVolume, reopenWorkout, saveWorkoutNotes, sessionsBetween, startWorkout, getWorkout,
   type ExerciseSession, type SessionInfo, type FullDay, type FullItem, type FullRoutine, type LiftSummary, type SetLog, type WorkoutLog,
 } from '../../lib/routines'
@@ -20,6 +20,7 @@ import MetricChart from '../MetricChart'
 import Modal from '../Modal'
 import { hasFeature } from '../../lib/features'
 import Zeus from '../zeus/Zeus'
+import { ACTIVE_BEAT_MS, activeMs, beatActive, closeActive, openActive, workoutMinutes } from '../../lib/activeTime'
 import { MIN_SESSION_PCT, rangoLocal, sessionComplete, uiLocal } from '../../lib/logros'
 import RankIntro, { INTRO_MS } from '../fx/RankIntro'
 
@@ -565,10 +566,12 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
                     <b style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{ex?.name ?? 'Ejercicio'}{record && <> <span className="nx-tag">★ Récord</span></>}</b>
                     <span>{l.sessions.length} sesiones</span>
                   </span>
-                  <Sparkline values={l.sessions.map((x) => x.e1rm)} down={l.delta < 0} />
+                  <Sparkline values={l.sessions.map((x) => x.e1rm)} down={(l.trend?.dir ?? (l.delta < 0 ? 'down' : 'up')) === 'down'} />
                   <span className="v">
                     <b className="nx-num">{String(l.current).replace('.', ',')}</b>
-                    <span>1RM kg · <span style={{ fontWeight: 800, color: l.delta >= 0 ? colors.green : '#f5a99f' }}>{dl >= 0 ? '+' : ''}{String(dl).replace('.', ',')}</span></span>
+                    <span>1RM kg · {l.trend
+                      ? <span style={{ fontWeight: 800, color: l.trend.dir === 'up' ? colors.green : l.trend.dir === 'down' ? '#f5a99f' : 'var(--nx-mute)' }}>{l.trend.dir === 'up' ? '▲ ' : l.trend.dir === 'down' ? '▼ ' : '= '}{l.trend.label}</span>
+                      : <span style={{ fontWeight: 800, color: l.delta >= 0 ? colors.green : '#f5a99f' }}>{dl >= 0 ? '+' : ''}{String(dl).replace('.', ',')}</span>}</span>
                   </span>
                   <span className="nx-chev">›</span>
                 </button>
@@ -678,6 +681,17 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
   const [rows, setRows] = useState<Map<string, SetRow[]>>(new Map())
   const [notes, setNotes] = useState<Map<string, string>>(new Map())
   const [last, setLast] = useState<Map<string, { date: string; sets: SetLog[]; note: string | null } | null>>(new Map())
+  // Tiempo activo: solo cuenta con la sesión abierta y en primer plano.
+  useEffect(() => {
+    const id = workout.id
+    openActive(id, workout.started_at)
+    const onVis = () => { if (document.visibilityState === 'hidden') closeActive(id); else openActive(id, workout.started_at) }
+    const onHide = () => closeActive(id)
+    const beat = window.setInterval(() => beatActive(id), ACTIVE_BEAT_MS)
+    document.addEventListener('visibilitychange', onVis)
+    window.addEventListener('pagehide', onHide)
+    return () => { clearInterval(beat); document.removeEventListener('visibilitychange', onVis); window.removeEventListener('pagehide', onHide); closeActive(id) }
+  }, [workout.id, workout.started_at])
   // `end` es la hora real a la que acaba el descanso: el contador se calcula
   // contra el reloj, así no se queda parado con la pantalla bloqueada.
   const [rest, setRest] = useState<{ total: number; left: number; end: number } | null>(null)
@@ -939,7 +953,7 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
           <button className="nx-btn2" onClick={tryExit} style={{ minHeight: 38 }}>‹ Salir</button>
           <div style={{ textAlign: 'center', minWidth: 0, flex: 1 }}>
             <div style={{ fontSize: 10, letterSpacing: 2, color: 'var(--nx-faint)', fontWeight: 700, textTransform: 'uppercase', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{day.name}</div>
-            <Elapsed from={workout.started_at ?? workout.created_at} />
+            <Elapsed id={workout.id} />
           </div>
           <div style={{ display: 'flex', gap: 3, background: colors.surface1, border: '1px solid var(--nx-line)', borderRadius: 999, padding: 3 }}>
             {(['RIR', 'RPE'] as IntMode[]).map((m) => (
@@ -1247,14 +1261,13 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
 }
 
 /** Cronómetro de la sesión (desde que empezó). */
-function Elapsed({ from }: { from: string }) {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t) }, [])
-  const s = Math.max(0, Math.floor((now - new Date(from).getTime()) / 1000))
+function Elapsed({ id }: { id: string }) {
+  const [, tick] = useState(0)
+  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(t) }, [])
+  const s = Math.floor((activeMs(id) ?? 0) / 1000)
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60
   const txt = h > 0 ? `${h}:${String(m).padStart(2, '0')}:${String(ss).padStart(2, '0')}` : `${String(m).padStart(2, '0')}:${String(ss).padStart(2, '0')}`
-  // Una sesión reabierta o de otro día no muestra un cronómetro absurdo.
-  return <div className="nx-num" style={{ fontSize: 19, fontWeight: 800 }}>{h > 5 ? '—' : txt}</div>
+  return <div className="nx-num" style={{ fontSize: 19, fontWeight: 800 }} aria-label="Tiempo de entreno">{txt}</div>
 }
 
 const fmtKg = (v: number) => String(Math.round(v * 100) / 100).replace('.', ',')
@@ -1331,7 +1344,8 @@ function DoneScreen({ clientId, day, workout, celebrate, weekN, onClose, onReope
 
   const done = logs.filter((l) => l.done)
   const volume = done.reduce((s, l) => s + Number(l.weight ?? 0) * Number(l.reps ?? 0), 0)
-  const dur = workout.started_at ? Date.now() - new Date(workout.started_at).getTime() : 0
+  // Duración = tiempo con la sesión abierta (no cuenta si saliste y volviste otro día).
+  const dur = activeMs(workout.id) ?? ((workoutMinutes({ ...workout, finished_at: workout.finished_at ?? new Date().toISOString() }) ?? 0) * 60000)
   const celebData = (() => {
     const s = Math.max(0, Math.round(dur / 1000))
     const hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60
@@ -1449,6 +1463,9 @@ function ExerciseHistory({ clientId, exercise, onBack }: { clientId: string; exe
   const best = Math.max(0, ...points.map((p) => p.value))
   const unit = metric === 'volume' ? 'kg' : 'kg'
   const labelOf = { e1rm: '1RM estimado', weight: 'Peso máximo', volume: 'Volumen' }[metric]
+  // Serie a serie con la sesión anterior (aunque el 1RM sea el mismo).
+  const work = (x: ExerciseSession) => x.sets.filter((z) => z.done && z.counts_for_progress && Number(z.weight) > 0 && Number(z.reps) > 0).sort((p, q) => p.position - q.position).map((z) => ({ w: Number(z.weight), r: Number(z.reps) }))
+  const trend = asc.length > 1 ? compareSessions(work(asc[asc.length - 2]), work(asc[asc.length - 1])) : null
 
   return (
     <div className="anim-fade">
@@ -1468,6 +1485,7 @@ function ExerciseHistory({ clientId, exercise, onBack }: { clientId: string; exe
           <div><div style={{ fontSize: 11.5, color: mut(0.5) }}>{labelOf}</div><div style={{ fontSize: 28, fontWeight: 800, marginTop: 2 }}>{cur}<span style={{ fontSize: 13, fontWeight: 500, color: mut(0.5) }}> {unit}</span></div></div>
           {points.length > 1 && <span style={{ fontSize: 12, fontWeight: 700, color: cur >= prev ? colors.green : '#f5a99f', background: cur >= prev ? 'rgba(74,222,128,0.12)' : 'rgba(var(--accent-rgb),0.12)', padding: '4px 9px', borderRadius: 999, marginBottom: 6 }}>{cur >= prev ? '+' : ''}{Math.round((cur - prev) * 10) / 10} vs anterior</span>}
         </div>
+        {trend && <div style={{ fontSize: 12, fontWeight: 700, marginTop: 2, color: trend.dir === 'up' ? colors.green : trend.dir === 'down' ? '#f5a99f' : mut(0.55) }}>Series vs la última sesión: {trend.dir === 'up' ? '▲ ' : trend.dir === 'down' ? '▼ ' : '= '}{trend.label}</div>}
         {sessions === null ? <div style={{ fontSize: 12, color: mut(0.4), padding: 20 }}>Cargando…</div> : points.length === 0 ? <div style={{ fontSize: 12, color: mut(0.4), padding: 20, textAlign: 'center' }}>Todavía no hay sesiones registradas con este ejercicio.</div> : <MetricChart points={points} unit={unit} height={180} />}
       </div>
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 10 }}>
