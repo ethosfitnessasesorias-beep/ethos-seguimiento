@@ -20,6 +20,7 @@ import MetricChart from '../MetricChart'
 import Modal from '../Modal'
 import { hasFeature } from '../../lib/features'
 import Zeus from '../zeus/Zeus'
+import { consejoCarga, type CargaConsejo } from '../../lib/cargaZeus'
 import { ACTIVE_BEAT_MS, activeMs, beatActive, closeActive, openActive, workoutMinutes } from '../../lib/activeTime'
 import { MIN_SESSION_PCT, rangoLocal, sessionComplete, uiLocal } from '../../lib/logros'
 import RankIntro, { INTRO_MS } from '../fx/RankIntro'
@@ -1080,21 +1081,22 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
               )}
 
               {(() => {
-                const adv = loadAdvice(it, lst)
+                const adv = adviceFor(it, lst, list, mode)
                 if (!adv) return null
+                // Rellena los kg solo de las series que faltan (lo hecho no se toca).
                 const fill = (kg: number) => list.forEach((r, j) => { if (!r.done && r.kind !== 'approach') update(it.id, j, { kg: String(kg) }) })
                 return (
                   <details className="nx-zeus-ad" aria-label="Consejo de Zeus" style={{ marginTop: 12, padding: '10px 12px', gap: 0 }}>
                     <summary style={{ listStyle: 'none', display: 'flex', alignItems: 'center', gap: 10, cursor: 'pointer' }}>
-                      <div className="nx-zc" style={{ ['--s' as string]: '32px' }}><Zeus rango={rangoLocal(clientId)} expresion={adv.up ? 'motivado' : 'guino'} size={32} /></div>
+                      <div className="nx-zc" style={{ ['--s' as string]: '32px' }}><Zeus rango={rangoLocal(clientId)} expresion={adv.dir === 'up' ? 'motivado' : adv.dir === 'down' ? 'serio' : 'guino'} size={32} /></div>
                       <b style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: 800, lineHeight: 1.25 }}>{adv.title}</b>
                       <span className="nx-chip zq" style={{ height: 28, padding: '0 10px', fontSize: 11.5, display: 'inline-flex', alignItems: 'center', flex: 'none' }}>¿Por qué?</span>
                     </summary>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10 }}>
                       <p>{adv.text}</p>
                       <div className="bt">
-                        <button className="nx-btn2 light" style={{ flex: 1, minHeight: 40 }} onClick={() => fill(adv.same)}>Repetir {fmtKg(adv.same)} kg</button>
-                        <button className="nx-btn2" style={{ flex: 1, minHeight: 40 }} onClick={() => fill(adv.more)}>Probar {fmtKg(adv.more)} kg</button>
+                        <button className="nx-btn2 light" style={{ flex: 1, minHeight: 40 }} onClick={() => fill(adv.main.kg)}>{adv.main.label}</button>
+                        {adv.alt && <button className="nx-btn2" style={{ flex: 1, minHeight: 40 }} onClick={() => fill(adv.alt!.kg)}>{adv.alt.label}</button>}
                       </div>
                     </div>
                   </details>
@@ -1270,28 +1272,21 @@ function Elapsed({ id }: { id: string }) {
   return <div className="nx-num" style={{ fontSize: 19, fontWeight: 800 }} aria-label="Tiempo de entreno">{txt}</div>
 }
 
-const fmtKg = (v: number) => String(Math.round(v * 100) / 100).replace('.', ',')
 
-/** Consejo de carga de Zeus a partir de la última vez (solo sugiere: el socio decide). */
-function loadAdvice(it: FullItem, lst: { date: string; sets: SetLog[] } | null | undefined): { title: string; text: string; same: number; more: number; up: boolean } | null {
+/** Datos para el consejo de carga de Zeus (la regla está en lib/cargaZeus.ts). */
+function adviceFor(it: FullItem, lst: { date: string; sets: SetLog[] } | null | undefined, rows: SetRow[], mode: IntMode): CargaConsejo | null {
   const work = it.sets.filter((x) => x.counts_for_progress)
   const t = work[0] ?? it.sets[0]
-  if (!lst || !t || t.kind === 'time' || t.kind === 'iso') return null
-  const prev = lst.sets.filter((x) => x.kind !== 'approach' && x.weight != null && x.weight > 0 && x.reps != null)
-  if (!prev.length) return null
-  const top = Math.max(...prev.map((x) => x.weight as number))
-  const atTop = prev.filter((x) => x.weight === top)
-  const hi = t.reps_max ?? t.reps ?? null
-  const step = top >= 40 ? 2.5 : top >= 10 ? 2 : 1
-  const more = Math.round((top + step) * 100) / 100
-  const reps = atTop.map((x) => x.reps as number)
-  const okRir = (x: SetLog) => t.rir == null || x.rir == null || x.rir >= t.rir
-  const hitTop = hi != null && atTop.every((x) => (x.reps as number) >= hi && okRir(x))
-  const obj = `${repsLabel(it)}${t.rir != null ? ` · RIR ${t.rir}` : t.rpe != null ? ` · RPE ${t.rpe}` : ''}`
-  const repsTxt = reps.length > 1 ? `${reps.slice(0, -1).join(', ')} y ${reps[reps.length - 1]}` : String(reps[0])
-  const prevTxt = `El ${fullDate(lst.date)} hiciste ${repsTxt} reps con ${fmtKg(top)} kg.`
-  if (hitTop) return { title: `Toca subir: prueba ${fmtKg(more)} kg`, text: `${prevTxt} Llegaste arriba del rango (${obj}). Si hoy te encuentras bien, sube un poco; si no, repite.`, same: top, more, up: true }
-  return { title: `Repite ${fmtKg(top)} kg${hi != null ? ` y busca ${hi} en todas` : ''}`, text: `${prevTxt} Objetivo de hoy: ${obj}. Si la primera sale con margen, prueba ${fmtKg(more)} kg.`, same: top, more, up: false }
+  if (!t || t.kind === 'time' || t.kind === 'iso' || t.kind === 'amrap') return null
+  const toRir = (rir: number | null | undefined, rpe: number | null | undefined) => (rir != null ? rir : rpe != null ? Math.max(0, 10 - rpe) : null)
+  const plan = { lo: t.reps_min ?? t.reps, hi: t.reps_max ?? t.reps, rir: toRir(t.rir, t.rpe) }
+  const prev = (lst?.sets ?? []).filter((x) => x.kind !== 'approach' && Number(x.weight) > 0 && Number(x.reps) > 0)
+    .sort((p, q) => p.position - q.position).map((x) => ({ w: Number(x.weight), r: Number(x.reps), rir: toRir(x.rir, x.rpe) }))
+  const num = (v: string) => Number(String(v).replace(',', '.'))
+  const hoy = rows.filter((r) => r.done && r.kind !== 'approach' && num(r.kg) > 0 && num(r.reps) > 0)
+    .map((r) => { const i = r.int === '' ? null : num(r.int); return { w: num(r.kg), r: num(r.reps), rir: i == null || Number.isNaN(i) ? null : mode === 'RIR' ? i : Math.max(0, 10 - i) } })
+  if (!prev.length && !hoy.length) return null
+  return consejoCarga(plan, prev, hoy, lst ? fullDate(lst.date) : null)
 }
 
 
