@@ -346,9 +346,9 @@ const CAMINO: Record<ZeusRango, { c: string; t: string }> = {
   mortal: { c: '#E5E5E5', t: 'Empiezas aquí' },
   espartano: { c: '#E8B04A', t: 'Meandro griego y escudo dorado' },
   heroe: { c: '#FF5A4F', t: 'Telón rojo y rayos de héroe' },
-  semidios: { c: '#8ED0FF', t: 'Tormenta eléctrica azul' },
-  titan: { c: '#FF9A4D', t: 'Volcán y ríos de lava' },
-  olimpico: { c: '#FFD45C', t: 'Rayos de oro y partículas' },
+  semidios: { c: '#8ED0FF', t: 'Vórtice de tormenta y mar embravecido' },
+  titan: { c: '#FF9A4D', t: 'Volcán, coladas y lago de magma' },
+  olimpico: { c: '#FFD45C', t: 'Palacio sobre las nubes y sol' },
 }
 function CaminoOlimpo({ prog, onClose }: { prog: Progreso; onClose: () => void }) {
   const ri = RANGOS.findIndex((r) => r.id === prog.rango.id)

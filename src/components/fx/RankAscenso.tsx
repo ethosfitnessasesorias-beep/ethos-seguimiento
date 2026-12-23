@@ -10,9 +10,9 @@ import { useAuth } from '../../lib/auth'
 const INFO: Record<Exclude<ZeusRango, 'mortal'>, { roman: string; zeus: string; ui: string }> = {
   espartano: { roman: 'II', zeus: 'Con casco y lanza de bronce', ui: 'Meandro griego y escudo dorado en toda la app' },
   heroe: { roman: 'III', zeus: 'Capa roja y mirada de campeón', ui: 'Telón rojo y rayos de héroe' },
-  semidios: { roman: 'IV', zeus: 'Rodeado de electricidad', ui: 'Tormenta eléctrica azul' },
-  titan: { roman: 'V', zeus: 'Forjado en lava', ui: 'Volcán y ríos de lava' },
-  olimpico: { roman: 'VI', zeus: 'Corona de rayos, armadura dorada y aura', ui: 'Rayos de oro y partículas' },
+  semidios: { roman: 'IV', zeus: 'Rodeado de electricidad', ui: 'Vórtice de tormenta, rayos y mar embravecido' },
+  titan: { roman: 'V', zeus: 'Forjado en lava', ui: 'Volcán, coladas de lava y lago de magma' },
+  olimpico: { roman: 'VI', zeus: 'Corona de rayos, armadura dorada y aura', ui: 'Palacio sobre un mar de nubes y rayos de sol' },
 }
 export const CAMINO_EVENT = 'ethos:camino'
 
