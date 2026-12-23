@@ -19,7 +19,7 @@ import YouTubePlayer from '../YouTubePlayer'
 import MetricChart from '../MetricChart'
 import Modal from '../Modal'
 import { hasFeature } from '../../lib/features'
-import Zeus from '../zeus/Zeus'
+import Zeus, { type ZeusRango } from '../zeus/Zeus'
 import { consejoCarga, type CargaConsejo } from '../../lib/cargaZeus'
 import { ACTIVE_BEAT_MS, activeMs, beatActive, closeActive, openActive, workoutMinutes } from '../../lib/activeTime'
 import { MIN_SESSION_PCT, rangoLocal, sessionComplete, uiLocal } from '../../lib/logros'
@@ -770,6 +770,7 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
 
   // Temporizador de descanso: se recalcula contra la hora de fin (y al volver a
   // la app), en vez de ir restando segundos, que se paraba con el móvil bloqueado.
+  const [coach, setCoach] = useState<{ itemId: string; key: number } | null>(null)
   const startRest = (secs: number) => setRest({ total: secs, left: secs, end: Date.now() + secs * 1000 })
   const resting = !!rest
   useEffect(() => {
@@ -834,6 +835,9 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
     // El descanso arranca sólo al MARCAR la serie, no al editarla después.
     const restS = it.sets[idx]?.rest_s
     if (next.done && restS) startRest(restS)
+    // Zeus comenta cada serie: subir, mantener o bajar para la siguiente.
+    if (next.done) setCoach({ itemId: it.id, key: Date.now() })
+    else setCoach(null)
   }
 
   const blur = (it: FullItem, idx: number) => {
@@ -1095,7 +1099,7 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10 }}>
                       <p>{adv.text}</p>
                       <div className="bt">
-                        <button className="nx-btn2 light" style={{ flex: 1, minHeight: 40 }} onClick={() => fill(adv.main.kg)}>{adv.main.label}</button>
+                        {adv.main && <button className="nx-btn2 light" style={{ flex: 1, minHeight: 40 }} onClick={() => fill(adv.main!.kg)}>{adv.main.label}</button>}
                         {adv.alt && <button className="nx-btn2" style={{ flex: 1, minHeight: 40 }} onClick={() => fill(adv.alt!.kg)}>{adv.alt.label}</button>}
                       </div>
                     </div>
@@ -1257,7 +1261,44 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
         <div style={{ position: 'sticky', bottom: 96, zIndex: 21, margin: '8px 0 0', fontSize: 12, color: '#fbbf24', background: 'rgba(40,28,6,0.97)', border: '1px solid rgba(245,158,11,0.45)', borderRadius: 11, padding: '10px 12px', lineHeight: 1.45 }}>{finishErr}</div>
       )}
       {exitDialog}
-      {rest && <RestTimer total={rest.total} left={rest.left} onSkip={() => setRest(null)} onAdd={() => setRest((r) => (r ? { ...r, left: r.left + 15, total: r.total + 15, end: r.end + 15000 } : r))} onReduce={() => setRest((r) => (r ? { ...r, left: Math.max(0, r.left - 15), end: r.end - 15000 } : r))} />}
+      {coach && (() => {
+        const it = block.items.find((x) => x.id === coach.itemId) ?? day.items.find((x) => x.id === coach.itemId)
+        if (!it) return null
+        const list = rows.get(it.id) ?? []
+        const adv = adviceFor(it, last.get(it.id), list, mode)
+        if (!adv) return null
+        const fill = (kg: number) => { list.forEach((r, j) => { if (!r.done && r.kind !== 'approach') update(it.id, j, { kg: String(kg) }) }); setCoach(null) }
+        return <ZeusCoach key={coach.key} adv={adv} name={it.exercise?.name ?? it.raw_name} rango={rangoLocal(clientId)} onFill={fill} onClose={() => setCoach(null)} />
+      })()}
+      {rest && <RestTimer skin={uiLocal(clientId)} total={rest.total} left={rest.left} onSkip={() => setRest(null)} onAdd={() => setRest((r) => (r ? { ...r, left: r.left + 15, total: r.total + 15, end: r.end + 15000 } : r))} onReduce={() => setRest((r) => (r ? { ...r, left: Math.max(0, r.left - 15), end: r.end - 15000 } : r))} />}
+    </div>
+  )
+}
+
+/** Zeus abajo, después de cada serie: qué hacer en la siguiente y por qué. */
+function ZeusCoach({ adv, name, rango, onFill, onClose }: { adv: CargaConsejo; name: string; rango: ZeusRango; onFill: (kg: number) => void; onClose: () => void }) {
+  const [why, setWhy] = useState(false)
+  const tone = adv.dir === 'up' ? colors.green : adv.dir === 'down' ? colors.amber : 'var(--rk-soft)'
+  return (
+    <div role="status" aria-live="polite" className="zc-in" style={{ position: 'fixed', left: 0, right: 0, bottom: 'calc(118px + env(safe-area-inset-bottom))', zIndex: 118, display: 'flex', justifyContent: 'center', padding: '0 86px 0 10px', pointerEvents: 'none' }}>
+      <div style={{ pointerEvents: 'auto', width: '100%', maxWidth: 400, display: 'flex', alignItems: 'flex-end', gap: 2 }}>
+        <div className="zeus-pop" style={{ flex: 'none', marginBottom: -4 }}><Zeus rango={rango} expresion={adv.dir === 'up' ? 'motivado' : adv.dir === 'down' ? 'serio' : 'guino'} pose={adv.dir === 'up' ? 'rayo' : 'reposo'} size={54} /></div>
+        <div style={{ flex: 1, minWidth: 0, background: 'color-mix(in srgb, var(--surface1) 94%, transparent)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)', border: `1px solid color-mix(in srgb, ${tone} 45%, var(--nx-line))`, borderRadius: '18px 18px 18px 6px', padding: '10px 12px', boxShadow: '0 14px 34px rgba(0,0,0,.55)' }}>
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: '.12em', color: tone, textTransform: 'uppercase', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Zeus · {adv.fase === 'proxima' ? `${name} terminado` : 'siguiente serie'}</div>
+              <div style={{ fontSize: 14, fontWeight: 800, lineHeight: 1.25, marginTop: 2 }}>{adv.title}</div>
+            </div>
+            <button onClick={onClose} aria-label="Cerrar consejo" style={{ flex: 'none', width: 28, height: 28, borderRadius: '50%', border: '1px solid var(--nx-line-2)', background: 'none', color: 'var(--nx-mute)', fontSize: 14, cursor: 'pointer', padding: 0 }}>×</button>
+          </div>
+          {why && <p style={{ margin: '8px 0 0', fontSize: 12.5, lineHeight: 1.45, color: 'rgba(var(--text-rgb),.8)' }}>{adv.text}</p>}
+          <div style={{ display: 'flex', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
+            <button className="nx-chip" aria-pressed={why} onClick={() => setWhy((v) => !v)} style={{ height: 30, fontSize: 11.5 }}>¿Por qué?</button>
+            {adv.main && <button className="nx-chip" onClick={() => onFill(adv.main!.kg)} style={{ height: 30, fontSize: 11.5, background: 'var(--text)', color: 'var(--bg)', borderColor: 'var(--text)' }}>{adv.main.label}</button>}
+            {adv.alt && <button className="nx-chip" onClick={() => onFill(adv.alt!.kg)} style={{ height: 30, fontSize: 11.5 }}>{adv.alt.label}</button>}
+          </div>
+        </div>
+      </div>
     </div>
   )
 }
@@ -1286,7 +1327,8 @@ function adviceFor(it: FullItem, lst: { date: string; sets: SetLog[] } | null | 
   const hoy = rows.filter((r) => r.done && r.kind !== 'approach' && num(r.kg) > 0 && num(r.reps) > 0)
     .map((r) => { const i = r.int === '' ? null : num(r.int); return { w: num(r.kg), r: num(r.reps), rir: i == null || Number.isNaN(i) ? null : mode === 'RIR' ? i : Math.max(0, 10 - i) } })
   if (!prev.length && !hoy.length) return null
-  return consejoCarga(plan, prev, hoy, lst ? fullDate(lst.date) : null)
+  const quedan = rows.filter((r) => !r.done && r.kind !== 'approach').length
+  return consejoCarga(plan, prev, hoy, lst ? fullDate(lst.date) : null, quedan)
 }
 
 

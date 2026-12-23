@@ -121,7 +121,7 @@ function AddTrainerModal({ onClose, onCreated }: { onClose: () => void; onCreate
   const [pw, setPw] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
-  const [done, setDone] = useState<{ email: string; pw: string } | null>(null)
+  const [done, setDone] = useState<{ email: string; pw: string; phone: string } | null>(null)
 
   const submit = async () => {
     setErr(null)
@@ -131,7 +131,7 @@ function AddTrainerModal({ onClose, onCreated }: { onClose: () => void; onCreate
     setBusy(true)
     try {
       await createTrainer(email.trim().toLowerCase(), pw, name.trim() || null, phone.trim())
-      setDone({ email: email.trim().toLowerCase(), pw })
+      setDone({ email: email.trim().toLowerCase(), pw, phone: phone.trim() })
       onCreated()
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'No se pudo crear el entrenador.')
@@ -159,6 +159,15 @@ function AddTrainerModal({ onClose, onCreated }: { onClose: () => void; onCreate
               <div><span style={{ color: mut(0.45) }}>Email:</span> <b>{done.email}</b></div>
               <div><span style={{ color: mut(0.45) }}>Contraseña:</span> <b>{done.pw}</b></div>
             </div>
+            <div style={{ fontSize: 12, color: mut(0.55), marginBottom: 12, lineHeight: 1.5 }}>La app no envía ningún email: pásale estos datos tú. Con el botón de abajo le llegan por WhatsApp con el enlace de la app.</div>
+            {(() => {
+              const digits = done.phone.replace(/[^0-9]/g, '')
+              const tel = digits.length === 9 ? `34${digits}` : digits
+              const msg = `Hola${name.trim() ? ` ${name.trim().split(/\s+/)[0]}` : ''}, ya tienes tu cuenta de entrenador en la app de ETHOS GYM.\n\nEntra aquí: ${window.location.origin}\nEmail: ${done.email}\nContraseña: ${done.pw}\n\nCuando entres, cámbiala en Ajustes.`
+              return tel ? (
+                <a href={`https://wa.me/${tel}?text=${encodeURIComponent(msg)}`} target="_blank" rel="noreferrer" style={{ display: 'block', textAlign: 'center', textDecoration: 'none', width: '100%', background: '#25D366', color: '#062', borderRadius: 11, padding: 13, fontSize: 14, fontWeight: 800, marginBottom: 8 }}>Enviar por WhatsApp</a>
+              ) : null
+            })()}
             <button onClick={onClose} style={{ width: '100%', background: colors.accent, color: '#fff', border: 'none', borderRadius: 11, padding: 13, fontFamily: 'inherit', fontSize: 14, fontWeight: 700, cursor: 'pointer' }}>
               Hecho
             </button>

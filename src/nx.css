@@ -438,3 +438,17 @@
 /* consejo de carga plegable: «¿Por qué?» */
 details.nx-zeus-ad > summary::-webkit-details-marker { display:none; }
 details.nx-zeus-ad[open] .zq { background:var(--text); color:var(--bg); border-color:var(--text); }
+
+/* Zeus comenta cada serie (aparece desde abajo) */
+.zc-in > div { animation:zcIn .45s var(--nx-ease) both; }
+@keyframes zcIn { from { opacity:0; transform:translateY(24px) scale(.96); } to { opacity:1; transform:none; } }
+
+/* crono de descanso por interfaz */
+.rt-bolt { animation:rtBolt 1.6s ease-in-out infinite; }
+@keyframes rtBolt { 0%,100% { opacity:.25; } 8% { opacity:1; } 12% { opacity:.4; } 16% { opacity:1; } 40% { opacity:.3; } }
+.rt-rays { animation:t-giro 30s linear infinite; }
+.rt-lava { animation:rtLava 2.4s ease-in-out infinite; }
+@keyframes rtLava { 0%,100% { opacity:.55; transform:scale(1); } 50% { opacity:1; transform:scale(1.04); } }
+.rt-spark { animation:rtSpark 1.8s ease-in-out infinite; }
+@keyframes rtSpark { 0%,100% { opacity:0; transform:scale(.4); } 50% { opacity:1; transform:scale(1.2); } }
+@media (prefers-reduced-motion: reduce) { .rt-bolt, .rt-rays, .rt-lava, .rt-spark, .zc-in > div { animation:none !important; } }
