@@ -71,14 +71,14 @@ export const RANGOS: { id: ZeusRango; name: string; xp: number; lema: string }[]
   { id: 'mortal', name: 'Mortal', xp: 0, lema: 'Tu punto de partida. Zeus te acompaña desde el primer día.' },
   { id: 'espartano', name: 'Espartano', xp: 300, lema: 'Casco y lanza espartanos. Ya entrenas con disciplina.' },
   { id: 'heroe', name: 'Héroe', xp: 1000, lema: 'Capa roja y rayos a su alrededor. Tu constancia se nota.' },
-  { id: 'semidios', name: 'Semidiós', xp: 2500, lema: 'Rayos, hombros y brazos de mármol. Medio año sin fallar.' },
+  { id: 'semidios', name: 'Semidiós', xp: 2500, lema: 'Rayos, hombros y brazos de mármol. Meses de constancia sin fallar.' },
   { id: 'titan', name: 'Titán', xp: 5000, lema: 'Musculatura y armadura de obsidiana y oro. Fuerza de otra era.' },
   { id: 'olimpico', name: 'Olímpico', xp: 9000, lema: 'Dios del Olimpo: corona de rayos, armadura dorada y aura.' },
 ]
 /** Cómo se ganan rayos: solo con resultados medibles, no por marcar casillas. */
 export const RAYOS_REGLAS: { pts: number; title: string; desc: string }[] = [
   { pts: 50, title: 'Logro', desc: 'Cada logro que consigues con tus datos.' },
-  { pts: 40, title: 'Récord', desc: 'Cada PR real en tus series.' },
+  { pts: 20, title: 'Récord', desc: 'Cada PR real en tus series (cuentan hasta 3 por semana).' },
   { pts: 20, title: 'Semana cumplida', desc: 'Semana con el 80 % o más de tu plan hecho.' },
   { pts: 10, title: 'Reporte', desc: 'Cada reporte semanal enviado.' },
   { pts: 30, title: 'Medio kilo', desc: 'Cada 0,5 kg hacia tu objetivo de peso.' },
@@ -534,15 +534,51 @@ export interface Progreso {
   metrics: Metrics
 }
 
-export function computeProgreso(d: LogrosData, today?: string): Progreso {
+// ---------- Rayos ----------
+// Desde el 25-12-2026 los récords valen +20 y cuentan como mucho 3 por semana
+// (antes +40 sin límite), para que llegar a Olímpico cumpliendo al 100 % lleve
+// alrededor de un año. Lo ganado antes de esa fecha se conserva tal cual: nadie
+// pierde rayos ni baja de rango.
+export const RAYOS_V2_DESDE = '2026-12-25'
+const MAX_PR_SEMANA = 3
+
+function lunesDe(iso: string): string { const [y, mo, dd] = iso.split('-').map(Number); const dt = new Date(Date.UTC(y, mo - 1, dd)); dt.setUTCDate(dt.getUTCDate() - ((dt.getUTCDay() + 6) % 7)); return dt.toISOString().slice(0, 10) }
+/** Récords que suman rayos con la regla nueva: como mucho 3 por semana. */
+function prsConTope(dates: string[]): number {
+  const porSemana = new Map<string, number>()
+  for (const d of dates) { const k = lunesDe(d); porSemana.set(k, (porSemana.get(k) ?? 0) + 1) }
+  let n = 0
+  porSemana.forEach((v) => { n += Math.min(MAX_PR_SEMANA, v) })
+  return n
+}
+function xpDe(m: Metrics, done: number, nueva: boolean): number {
+  // Rayos: cumplir el plan, registrar métricas y progresar (logros, récords, peso, medidas). No cuenta quién levanta más.
+  const pr = nueva ? prsConTope(m.prDates) * 20 : m.prs * 40
+  return done * 50 + pr + m.planWeeks * 20 + m.reports * 10 + m.halfKg * 30 + m.goodWeeks * 25 + m.cmGain * 30 + m.perimeters * 5 + m.weighDays * 2
+}
+function baseProgreso(d: LogrosData, today?: string) {
   const m = computeMetrics(d, today)
   const base: LogroState[] = L.map((l) => { const value = Number(m[(l as Def).metric]) || 0; return { ...l, value, done: value >= l.target } })
   const n = base.filter((l) => l.done).length
   const meta: LogroState[] = META.map((l) => ({ ...l, value: n, done: n >= l.target }))
   const logros = [...base, ...meta]
-  const done = logros.filter((l) => l.done).length
-  // Rayos: cumplir el plan, registrar métricas y progresar (logros, récords, peso, medidas). No cuenta quién levanta más.
-  const xp = done * 50 + m.prs * 40 + m.planWeeks * 20 + m.reports * 10 + m.halfKg * 30 + m.goodWeeks * 25 + m.cmGain * 30 + m.perimeters * 5 + m.weighDays * 2
+  return { m, logros, done: logros.filter((l) => l.done).length }
+}
+
+export function computeProgreso(d: LogrosData, today?: string): Progreso {
+  const { m, logros, done } = baseProgreso(d, today)
+  const hoy = today ?? new Date().toISOString().slice(0, 10)
+  let xp = xpDe(m, done, true)
+  const hayAntes = d.workouts.some((w) => w.log_date < RAYOS_V2_DESDE) || d.weights.some((w) => w.log_date < RAYOS_V2_DESDE) || d.events.some((e) => e.event_date < RAYOS_V2_DESDE)
+  if (hayAntes) {
+    // Lo de antes del cambio, con la regla de antes; lo de después, con la nueva.
+    const corte = hoy < RAYOS_V2_DESDE ? null : RAYOS_V2_DESDE
+    if (!corte) xp = xpDe(m, done, false)
+    else {
+      const a = baseProgreso(datosHasta(d, corte), isoAdd(corte, -1))
+      xp = xpDe(a.m, a.done, false) + Math.max(0, xp - xpDe(a.m, a.done, true))
+    }
+  }
   let ri = 0
   RANGOS.forEach((r, i) => { if (xp >= r.xp) ri = i })
   const rango = RANGOS[ri], next = RANGOS[ri + 1] ?? null
