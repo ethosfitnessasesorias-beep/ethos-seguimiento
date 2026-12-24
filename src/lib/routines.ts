@@ -1,3 +1,4 @@
+import { cargaEfectiva, pesoEnFecha, perfilEjercicio } from './perfilEjercicio'
 import { activeMs, closeActive } from './activeTime'
 import { supabase } from './supabase'
 import { setEventCompleted } from './events'
@@ -800,11 +801,12 @@ export async function exerciseHistory(clientId: string, exerciseId: string): Pro
     .order('created_at', { ascending: false })
     .order('id')
     .range(from, to))
+  const cx = await contextoCarga(clientId, [exerciseId])
   const byW = new Map<string, ExerciseSession>()
   for (const r of rows) {
     const s = byW.get(r.workout_log_id) ?? { date: r.workout_logs.log_date, workout_id: r.workout_log_id, sets: [], bestE1rm: 0, topWeight: 0, volume: 0 }
     s.sets.push(r)
-    const w = Number(r.weight ?? 0)
+    const w = cx.carga(exerciseId, Number(r.weight ?? 0), r.workout_logs.log_date)
     const reps = Number(r.reps ?? 0)
     s.volume += w * reps
     s.topWeight = Math.max(s.topWeight, w)
@@ -819,9 +821,10 @@ export async function previousBests(clientId: string, exerciseIds: string[], exc
   const out = new Map<string, { e1rm: number; weight: number }>()
   if (exerciseIds.length === 0) return out
   // Todo el historial, por páginas: un récord sólo es récord si se compara con TODO.
-  const data = await fetchAll<{ exercise_id: string; weight: number | null; reps: number | null }>((from, to) => supabase
+  const cx = await contextoCarga(clientId, exerciseIds)
+  const data = await fetchAll<{ exercise_id: string; weight: number | null; reps: number | null; workout_logs: { log_date: string } }>((from, to) => supabase
     .from('set_logs')
-    .select('exercise_id, weight, reps')
+    .select('exercise_id, weight, reps, workout_logs!inner(log_date)')
     .eq('client_id', clientId)
     .in('exercise_id', exerciseIds)
     .eq('done', true)
@@ -831,7 +834,7 @@ export async function previousBests(clientId: string, exerciseIds: string[], exc
     .range(from, to))
   for (const r of data) {
     const id = r.exercise_id as string
-    const w = Number(r.weight ?? 0)
+    const w = cx.carga(id, Number(r.weight ?? 0), r.workout_logs.log_date)
     const cur = out.get(id) ?? { e1rm: 0, weight: 0 }
     cur.e1rm = Math.max(cur.e1rm, e1rm(w, Number(r.reps ?? 0)))
     cur.weight = Math.max(cur.weight, w)
@@ -848,6 +851,26 @@ export interface LiftSummary {
   delta: number
   /** Comparación serie a serie con la sesión anterior (aunque el 1RM no cambie). */
   trend: LiftTrend | null
+}
+
+/** Para calcular la carga real: perfil de cada ejercicio y pesos del cliente. */
+export async function contextoCarga(clientId: string, exerciseIds: string[]) {
+  const ids = Array.from(new Set(exerciseIds.filter(Boolean)))
+  const [exs, pesos, prof] = await Promise.all([
+    ids.length ? Promise.resolve(supabase.from('exercises').select('*').in('id', ids)).then((r) => (r.data ?? []) as Exercise[]).catch(() => [] as Exercise[]) : Promise.resolve([] as Exercise[]),
+    Promise.resolve(supabase.from('weight_logs').select('log_date, weight').eq('client_id', clientId).order('log_date', { ascending: true })).then((r) => (r.data ?? []) as { log_date: string; weight: number }[]).catch(() => []),
+    Promise.resolve(supabase.from('profiles').select('current_weight').eq('id', clientId).maybeSingle()).then((r) => (r.data as { current_weight: number | null } | null)?.current_weight ?? null).catch(() => null),
+  ])
+  const perfil = new Map(exs.map((e) => [e.id, perfilEjercicio(e)]))
+  const pf = (id: string) => perfil.get(id) ?? { tipo: 'externa' as const, pct: 0, unilateral: false }
+  return {
+    perfil: pf,
+    /** Carga real de una serie (kg) para el 1RM y el progreso. */
+    carga: (id: string, kg: number, fecha: string) => cargaEfectiva(pf(id), kg, pesoEnFecha(pesos, fecha, prof)),
+    /** Peso para comparar series: en peso corporal, el lastre (o la asistencia en negativo). */
+    comparable: (id: string, kg: number) => { const t = pf(id).tipo; return t === 'asistida' ? -kg : kg },
+    pesoHoy: () => pesoEnFecha(pesos, '9999-12-31', prof),
+  }
 }
 
 export interface LiftTrend { dir: 'up' | 'down' | 'same'; label: string }
@@ -892,13 +915,16 @@ export async function liftSummaries(clientId: string, exerciseIds: string[]): Pr
     .not('workout_logs.finished_at', 'is', null)
     .order('id')
     .range(from, to))
+  const cx = await contextoCarga(clientId, exerciseIds)
   const byEx = new Map<string, Map<string, { date: string; e1rm: number; sets: { w: number; r: number; p: number }[] }>>()
   for (const r of data) {
     const m = byEx.get(r.exercise_id) ?? new Map()
     const cur = m.get(r.workout_log_id) ?? { date: r.workout_logs.log_date, e1rm: 0, sets: [] }
-    const w = Number(r.weight ?? 0), reps = Number(r.reps ?? 0)
+    const kg = Number(r.weight ?? 0), reps = Number(r.reps ?? 0)
+    // Peso corporal: la carga es el peso del cliente (+ lastre / − asistencia).
+    const w = cx.carga(r.exercise_id, kg, r.workout_logs.log_date)
     cur.e1rm = Math.max(cur.e1rm, e1rm(w, reps))
-    if (w > 0 && reps > 0) cur.sets.push({ w, r: reps, p: r.position ?? 0 })
+    if (w > 0 && reps > 0) cur.sets.push({ w: cx.perfil(r.exercise_id).tipo === 'externa' ? w : cx.comparable(r.exercise_id, kg), r: reps, p: r.position ?? 0 })
     m.set(r.workout_log_id, cur)
     byEx.set(r.exercise_id, m)
   }

@@ -7,6 +7,7 @@ import { addDay, addItem, addSetRow, archiveActiveRoutines, computeGroups, creat
 import { addAlias, listExercises, type Exercise } from '../../lib/exercises'
 import ExercisePicker from './ExercisePicker'
 import MediaPicker from './MediaPicker'
+import MapaMuscular from '../MapaMuscular'
 import Modal from '../Modal'
 import ExerciseMedia from '../ExerciseMedia'
 import SetsEditor, { tdaiTechniques, type EditSet } from './SetsEditor'
@@ -543,6 +544,9 @@ export default function ClienteEntrenos({ clientId, onCreate }: { clientId: stri
             onClose={() => setAddTo(null)}
           />
         )}
+
+        {/* músculos trabajados por semana */}
+        <div style={{ maxWidth: 520 }}><MapaMuscular clientId={clientId} /></div>
 
         {/* sesiones (agrupadas por mes, plegables) */}
         <div style={{ ...card, padding: 20 }}>

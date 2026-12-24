@@ -1348,3 +1348,8 @@ create index if not exists form_subs_created_idx on public.form_submissions (cre
 -- 2026-12-21 · Tiempo ACTIVO de cada entreno (segundos con la sesión abierta).
 -- Si sales y vuelves otro día, la duración no suma esas horas.
 alter table public.workout_logs add column if not exists active_s int;
+
+-- 2026-12-24 · Peso corporal y unilaterales (opcional: si no, se deduce del nombre).
+alter table public.exercises add column if not exists load_type text check (load_type in ('externa','corporal','asistida'));
+alter table public.exercises add column if not exists bw_pct numeric;
+alter table public.exercises add column if not exists unilateral boolean;

@@ -24,6 +24,10 @@ export interface Exercise {
   media_path: string | null
   created_by: string | null
   created_at: string
+  /** Tipo de carga (opcional; si falta se deduce del nombre). Ver perfilEjercicio.ts */
+  load_type?: 'externa' | 'corporal' | 'asistida' | null
+  bw_pct?: number | null
+  unilateral?: boolean | null
 }
 
 /** Versión fija del catálogo de GIFs: los archivos no se mueven. */
@@ -136,6 +140,12 @@ export async function createExercise(name: string, muscleGroup: string | null, m
     .single()
   if (error) throw error
   return data as Exercise
+}
+
+/** Tipo de carga del ejercicio (peso corporal / asistida) y si es unilateral. Necesita las columnas del SQL de 2026-12-24. */
+export async function setExercisePerfil(id: string, v: { load_type: 'externa' | 'corporal' | 'asistida' | null; bw_pct: number | null; unilateral: boolean | null }): Promise<void> {
+  const { error } = await supabase.from('exercises').update(v).eq('id', id)
+  if (error) throw new Error(/column|load_type|bw_pct|unilateral/i.test(error.message) ? 'Falta ejecutar el SQL del peso corporal en Supabase.' : error.message)
 }
 
 export async function updateExerciseName(id: string, name: string): Promise<void> {

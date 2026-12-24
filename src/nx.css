@@ -452,3 +452,7 @@ details.nx-zeus-ad[open] .zq { background:var(--text); color:var(--bg); border-c
 .rt-spark { animation:rtSpark 1.8s ease-in-out infinite; }
 @keyframes rtSpark { 0%,100% { opacity:0; transform:scale(.4); } 50% { opacity:1; transform:scale(1.2); } }
 @media (prefers-reduced-motion: reduce) { .rt-bolt, .rt-rays, .rt-lava, .rt-spark, .zc-in > div { animation:none !important; } }
+
+/* récord en el momento */
+.rec-pop { animation:recPop .7s var(--nx-ease) both; }
+@keyframes recPop { 0% { transform:scale(.4); opacity:0; } 55% { transform:scale(1.25); opacity:1; } 100% { transform:none; } }

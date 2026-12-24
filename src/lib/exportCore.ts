@@ -6,6 +6,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { PerimeterLog, Profile, StepLog, WeightLog } from './db'
 import { compositionSeries } from './composition.js'
+import { cargaEfectiva, pesoEnFecha, perfilEjercicio, type PerfilEjercicio } from './perfilEjercicio.js'
 import type { FullRoutine, SetLog, WorkoutLog } from './routines'
 
 const PERIMETER_FIELDS = [
@@ -101,10 +102,11 @@ export async function buildHistorial(sb: SupabaseClient, cid: string, opts: Hist
   const exIds = Array.from(new Set(logs.map((l) => l.exercise_id).filter(Boolean))) as string[]
   const dayIds = Array.from(new Set(workouts.map((w) => w.day_id).filter(Boolean))) as string[]
   const exName = new Map<string, string>()
+  const exPerfil = new Map<string, PerfilEjercicio>()
   const dayName = new Map<string, string>()
   for (let i = 0; i < exIds.length; i += 200) {
-    const { data } = await sb.from('exercises').select('id, name').in('id', exIds.slice(i, i + 200))
-    for (const e of data ?? []) exName.set(e.id as string, e.name as string)
+    const { data } = await sb.from('exercises').select('*').in('id', exIds.slice(i, i + 200))
+    for (const e of data ?? []) { exName.set(e.id as string, e.name as string); exPerfil.set(e.id as string, perfilEjercicio(e as never)) }
   }
   for (let i = 0; i < dayIds.length; i += 200) {
     const { data } = await sb.from('routine_days').select('id, name').in('id', dayIds.slice(i, i + 200))
@@ -125,10 +127,15 @@ export async function buildHistorial(sb: SupabaseClient, cid: string, opts: Hist
   for (const w of sessions) {
     const best = new Map<string, { e: number; top: string }>()
     for (const l of byW.get(w.id) ?? []) {
-      if (!l.counts_for_progress || l.weight == null || !l.reps) continue
-      const e = e1rm(Number(l.weight), Number(l.reps))
+      const pf = l.exercise_id ? exPerfil.get(l.exercise_id) : undefined
+      const corporal = pf && pf.tipo !== 'externa'
+      if (!l.counts_for_progress || (l.weight == null && !corporal) || !l.reps) continue
+      // Peso corporal: la carga es el peso del cliente ese día (± lastre/asistencia).
+      const carga = corporal ? cargaEfectiva(pf, Number(l.weight ?? 0), pesoEnFecha(weightsAll.map((x) => ({ log_date: x.log_date, weight: Number(x.weight) })).sort((a, b) => (a.log_date < b.log_date ? -1 : 1)), w.log_date, null)) : Number(l.weight)
+      const e = e1rm(carga, Number(l.reps))
       const k = l.exercise_id ?? nameOf(l)
-      if (e > (best.get(k)?.e ?? 0)) best.set(k, { e, top: `${n1(l.weight)} kg × ${l.reps}` })
+      const top = corporal ? `peso corporal${Number(l.weight) > 0 ? (pf.tipo === 'asistida' ? ` − ${n1(l.weight)} kg asistencia` : ` + ${n1(l.weight)} kg`) : ''} × ${l.reps}` : `${n1(l.weight)} kg × ${l.reps}`
+      if (e > (best.get(k)?.e ?? 0)) best.set(k, { e, top })
     }
     for (const [k, b] of best) {
       const name = done.find((l) => (l.exercise_id ?? nameOf(l)) === k) ? nameOf(done.find((l) => (l.exercise_id ?? nameOf(l)) === k)!) : k

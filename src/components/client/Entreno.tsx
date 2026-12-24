@@ -5,7 +5,7 @@ import type { Profile } from '../../lib/db'
 import { isoAddDays, listEvents, setEventCompleted, todayStr, weekdayOfISO, type CalEvent } from '../../lib/events'
 import { GROUP_TECHNIQUES, TECHNIQUE_INFO, type Technique } from '../../lib/routineContract'
 import {
-  compareSessions, e1rm, exerciseHistory, finishWorkout, getActiveRoutine, lastSetsForDay, liftSummaries, listSetLogs,
+  compareSessions, contextoCarga, e1rm, exerciseHistory, finishWorkout, getActiveRoutine, lastSetsForDay, liftSummaries, listSetLogs,
   previousBests, previousSessionVolume, reopenWorkout, saveWorkoutNotes, sessionsBetween, startWorkout, getWorkout,
   type ExerciseSession, type SessionInfo, type FullDay, type FullItem, type FullRoutine, type LiftSummary, type SetLog, type WorkoutLog,
 } from '../../lib/routines'
@@ -13,6 +13,7 @@ import { WorkoutQueue, flushOrphanQueues, newSetLogId, type SyncState } from '..
 import { fullDate } from '../../lib/metrics'
 import ExerciseMedia from '../ExerciseMedia'
 import Celebration from './Celebration'
+import MapaMuscular from '../MapaMuscular'
 import RestTimer from './RestTimer'
 import { scrollAppToTop } from '../../lib/scroll'
 import YouTubePlayer from '../YouTubePlayer'
@@ -21,6 +22,7 @@ import Modal from '../Modal'
 import { hasFeature } from '../../lib/features'
 import Zeus, { type ZeusRango } from '../zeus/Zeus'
 import { consejoCarga, type CargaConsejo } from '../../lib/cargaZeus'
+import { cargaEfectiva, columnaKg, perfilEjercicio, serieTxt } from '../../lib/perfilEjercicio'
 import { ACTIVE_BEAT_MS, activeMs, beatActive, closeActive, openActive, workoutMinutes } from '../../lib/activeTime'
 import { MIN_SESSION_PCT, rangoLocal, sessionComplete, uiLocal } from '../../lib/logros'
 import RankIntro, { INTRO_MS } from '../fx/RankIntro'
@@ -546,6 +548,9 @@ export default function Entreno({ profile, openDayId, onConsumed, onImmersiveCha
         </div>
       </section>
 
+      {/* músculos trabajados en la semana */}
+      <div style={{ marginTop: 22 }}><MapaMuscular clientId={clientId} /></div>
+
       {activeLifts.length > 0 && (
         <section style={{ marginTop: 22 }}>
           <div className="nx-lbl" style={{ marginBottom: 10 }}><span>Progreso de ejercicios</span><small>1RM estimado</small></div>
@@ -770,7 +775,16 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
 
   // Temporizador de descanso: se recalcula contra la hora de fin (y al volver a
   // la app), en vez de ir restando segundos, que se paraba con el móvil bloqueado.
-  const [coach, setCoach] = useState<{ itemId: string; key: number } | null>(null)
+  const [coach, setCoach] = useState<{ itemId: string; key: number; rec?: boolean } | null>(null)
+  // Peso corporal de hoy (para los ejercicios de peso corporal) y mejores marcas, para cantar el récord al momento.
+  const [pesoHoy, setPesoHoy] = useState<number | null>(null)
+  const bests = useRef(new Map<string, number>())
+  const [record, setRecord] = useState<{ itemId: string; idx: number } | null>(null)
+  useEffect(() => {
+    const exIds = Array.from(new Set(day.items.map((i) => i.exercise_id).filter(Boolean))) as string[]
+    contextoCarga(clientId, exIds).then((cx) => setPesoHoy(cx.pesoHoy())).catch(() => {})
+    previousBests(clientId, exIds, workout.id).then((m) => m.forEach((v, k) => bests.current.set(k, v.e1rm))).catch(() => {})
+  }, [clientId, day, workout.id])
   const startRest = (secs: number) => setRest({ total: secs, left: secs, end: Date.now() + secs * 1000 })
   const resting = !!rest
   useEffect(() => {
@@ -835,8 +849,21 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
     // El descanso arranca sólo al MARCAR la serie, no al editarla después.
     const restS = it.sets[idx]?.rest_s
     if (next.done && restS) startRest(restS)
+    // ¿Récord? Se compara con la mejor marca de todo su historial (y de hoy).
+    let rec = false
+    if (next.done && next.counts && it.exercise_id && Number(next.reps) > 0) {
+      const p = perfilEjercicio(it.exercise, it.notes)
+      const kg = Number(String(next.kg || '0').replace(',', '.'))
+      if (p.tipo !== 'externa' || kg > 0) {
+        const e = e1rm(cargaEfectiva(p, kg, pesoHoy), Number(next.reps))
+        const best = bests.current.get(it.exercise_id)
+        if (best != null && best > 0 && e > best + 0.05) { rec = true; setRecord({ itemId: it.id, idx }); try { navigator.vibrate?.([40, 60, 40]) } catch { /* sin vibración */ } }
+        if (e > (best ?? 0)) bests.current.set(it.exercise_id, e)
+      }
+    }
+    if (!next.done && record?.itemId === it.id && record.idx === idx) setRecord(null)
     // Zeus comenta cada serie: subir, mantener o bajar para la siguiente.
-    if (next.done) setCoach({ itemId: it.id, key: Date.now() })
+    if (next.done) setCoach({ itemId: it.id, key: Date.now(), rec })
     else setCoach(null)
   }
 
@@ -1015,6 +1042,7 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
             && !(PER_SET_TECHNIQUES.includes(it.technique) && intens.some((x) => x.technique === it.technique))
           const list = rows.get(it.id) ?? []
           const lst = last.get(it.id)
+          const perfil = perfilEjercicio(it.exercise, it.notes)
           const workSets = it.sets.filter((s) => s.counts_for_progress)
           const target = workSets[0]
           const planned = it.sets[0]
@@ -1040,7 +1068,7 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
               </div>
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 6, marginTop: 12 }}>
-                {[['SERIES', String(workSets.length || it.sets.length)], ['REPS', repsLabel(it)], [mode, target?.rir != null && mode === 'RIR' ? String(target.rir) : target?.rpe != null && mode === 'RPE' ? String(target.rpe) : '—'], ['DESCANSO', restLabel(planned?.rest_s ?? null)]].map(([l, v]) => (
+                {[['SERIES', String(workSets.length || it.sets.length)], [perfil.unilateral ? 'REPS/LADO' : 'REPS', repsLabel(it)], [mode, target?.rir != null && mode === 'RIR' ? String(target.rir) : target?.rpe != null && mode === 'RPE' ? String(target.rpe) : '—'], ['DESCANSO', restLabel(planned?.rest_s ?? null)]].map(([l, v]) => (
                   <div key={l} style={{ border: '1px solid var(--nx-line)', background: colors.surface1, borderRadius: 12, padding: '8px 4px', textAlign: 'center' }}><div style={{ fontSize: 9.5, color: 'var(--nx-faint)', fontWeight: 700, letterSpacing: '.08em' }}>{l}</div><div className="nx-num" style={{ fontSize: 15, fontWeight: 800, marginTop: 2 }}>{v}</div></div>
                 ))}
               </div>
@@ -1117,7 +1145,7 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
                       const ds = lastDrops(s), ms = lastMinis(s), li = lastInt(s)
                       return (
                         <span key={s.id} style={{ fontSize: 12, fontWeight: 600, background: colors.surface1, border: '1px solid rgba(var(--line-rgb),0.07)', padding: '5px 9px', borderRadius: 8 }}>
-                          {s.weight ?? '—'}×{s.reps ?? (s.duration_s ? `${s.duration_s}s` : '—')}
+                          {s.duration_s && !s.reps ? `${s.weight ?? '—'}×${s.duration_s}s` : serieTxt(perfil, s.weight, s.reps ?? '—')}
                           {li && <span style={{ color: mut(0.5), fontWeight: 600 }}> · {li}</span>}
                           {ds.length > 0 && <span style={{ color: '#f5a623', fontWeight: 600 }}> + drop {ds.join(', ')}</span>}
                           {ms.length > 0 && <span style={{ color: '#f5a623', fontWeight: 600 }}> + {ms.join('·')}</span>}
@@ -1149,25 +1177,29 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
                   <span style={{ color: colors.text, fontSize: 14, letterSpacing: 0, textTransform: 'none' }}>Series <span className="nx-sub">{list.filter((r) => r.done).length}/{list.length}</span></span>
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: '26px 56px 1fr 1fr 1fr 38px', gap: 6, padding: '0 6px 6px 8px', fontSize: 9.5, fontWeight: 700, letterSpacing: 0.6, color: mut(0.38) }}>
-                  <span style={{ textAlign: 'center' }}>#</span><span>ANTERIOR</span><span style={{ textAlign: 'center' }}>KG</span><span style={{ textAlign: 'center' }}>{target?.kind === 'time' || target?.kind === 'iso' ? 'SEG' : 'REPS'}</span><span style={{ textAlign: 'center' }}>{mode}</span><span />
+                  <span style={{ textAlign: 'center' }}>#</span><span>ANTERIOR</span><span style={{ textAlign: 'center' }}>{columnaKg(perfil)}</span><span style={{ textAlign: 'center' }}>{target?.kind === 'time' || target?.kind === 'iso' ? 'SEG' : perfil.unilateral ? 'REPS/LADO' : 'REPS'}</span><span style={{ textAlign: 'center' }}>{mode}</span><span />
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
                   {list.map((r, idx) => {
                     const prev = lst?.sets[idx]
                     const isTime = r.kind === 'time' || r.kind === 'iso'
-                    const prevVal = prev ? (prev.weight ?? 0) * (prev.reps ?? 0) : null
-                    const curVal = r.kg && r.reps ? Number(r.kg) * Number(r.reps) : null
-                    const cmp = prevVal != null && curVal != null && r.done ? (curVal > prevVal ? '▲ mejor' : curVal < prevVal ? '▼ menos' : '= igual') : ''
+                    // Se compara con la carga real (en peso corporal, su peso ± lastre/asistencia).
+                    const bw = pesoHoy
+                    const val = (kg: number, reps: number) => e1rm(cargaEfectiva(perfil, kg, bw), reps)
+                    const prevVal = prev && Number(prev.reps) > 0 && (perfil.tipo !== 'externa' || Number(prev.weight) > 0) ? val(Number(prev.weight ?? 0), Number(prev.reps)) : null
+                    const curVal = r.reps && (perfil.tipo !== 'externa' || Number(r.kg) > 0) ? val(Number(String(r.kg || '0').replace(',', '.')), Number(r.reps)) : null
+                    const isRec = record?.itemId === it.id && record.idx === idx
+                    const cmp = isRec ? '🏆 récord' : prevVal != null && curVal != null && r.done ? (curVal > prevVal + 0.01 ? '▲ mejor' : curVal < prevVal - 0.01 ? '▼ menos' : '= igual') : ''
                     return (
                       <div key={idx} style={{ borderRadius: 12, background: r.done ? 'color-mix(in srgb, var(--green) 7%, transparent)' : 'transparent', borderLeft: r.kind === 'approach' ? `3px solid ${mut(0.2)}` : '3px solid transparent', borderBottom: '1px solid var(--nx-line)' }}>
                         <div style={{ display: 'grid', gridTemplateColumns: '26px 56px 1fr 1fr 1fr 38px', gap: 6, alignItems: 'center', padding: 6 }}>
                           <span style={{ fontSize: r.kind === 'approach' ? 10 : 13, fontWeight: 800, textAlign: 'center', color: r.kind === 'approach' ? mut(0.4) : r.done ? colors.green : mut(0.6) }}>{r.kind === 'approach' ? 'AP' : r.kind === 'amrap' ? 'AM' : idx + 1 - it.sets.filter((s, j) => j < idx && s.kind === 'approach').length}</span>
                           <div style={{ minWidth: 0 }}>
-                            <div style={{ fontSize: 11.5, fontWeight: 600, color: mut(0.5), whiteSpace: 'nowrap' }}>{prev ? `${prev.weight ?? '—'}×${prev.reps ?? (prev.duration_s ? `${prev.duration_s}s` : '—')}` : '—'}</div>
+                            <div style={{ fontSize: 11.5, fontWeight: 600, color: mut(0.5), whiteSpace: 'nowrap' }}>{prev ? (prev.duration_s && !prev.reps ? `${prev.weight ?? '—'}×${prev.duration_s}s` : serieTxt(perfil, prev.weight, prev.reps ?? '—')) : '—'}</div>
                             {lastInt(prev) && <div style={{ fontSize: 9.5, fontWeight: 600, color: mut(0.42), whiteSpace: 'nowrap', marginTop: 1 }}>{lastInt(prev)}</div>}
-                            {cmp && <div style={{ fontSize: 9.5, fontWeight: 700, color: cmp.startsWith('▲') ? colors.green : cmp.startsWith('▼') ? '#f5a99f' : mut(0.45), marginTop: 1 }}>{cmp}</div>}
+                            {cmp && <div className={cmp.startsWith('🏆') ? 'rec-pop' : undefined} style={{ fontSize: 9.5, fontWeight: 800, color: cmp.startsWith('🏆') ? 'var(--gold)' : cmp.startsWith('▲') ? colors.green : cmp.startsWith('▼') ? '#f5a99f' : mut(0.45), marginTop: 1 }}>{cmp}</div>}
                           </div>
-                          <input value={r.kg} onChange={(e) => update(it.id, idx, { kg: e.target.value })} onBlur={() => blur(it, idx)} inputMode="decimal" placeholder="kg" style={inputStyle(r.done)} />
+                          <input value={r.kg} onChange={(e) => update(it.id, idx, { kg: e.target.value })} onBlur={() => blur(it, idx)} inputMode="decimal" placeholder={perfil.tipo === 'externa' ? 'kg' : '0'} aria-label={perfil.tipo === 'corporal' ? 'Lastre (kg)' : perfil.tipo === 'asistida' ? 'Asistencia (kg)' : 'Kg'} style={inputStyle(r.done)} />
                           <input value={isTime ? r.secs : r.reps} onChange={(e) => update(it.id, idx, isTime ? { secs: e.target.value } : { reps: e.target.value })} onBlur={() => blur(it, idx)} inputMode="numeric" placeholder={isTime ? 's' : r.kind === 'amrap' ? 'máx' : 'reps'} style={inputStyle(r.done)} />
                           <input value={r.int} onChange={(e) => update(it.id, idx, { int: e.target.value })} onBlur={() => blur(it, idx)} inputMode="decimal" placeholder={mode} style={inputStyle(r.done)} />
                           <button onClick={() => toggle(it, idx)} className="tap" aria-label={r.done ? 'Serie hecha (tocar para desmarcar)' : 'Marcar serie hecha'} style={{ width: 38, height: 38, borderRadius: 12, border: `1.5px solid ${r.done ? colors.green : 'rgba(var(--line-rgb),0.15)'}`, background: r.done ? colors.green : 'transparent', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 0 }}>
@@ -1268,7 +1300,7 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
         const adv = adviceFor(it, last.get(it.id), list, mode)
         if (!adv) return null
         const fill = (kg: number) => { list.forEach((r, j) => { if (!r.done && r.kind !== 'approach') update(it.id, j, { kg: String(kg) }) }); setCoach(null) }
-        return <ZeusCoach key={coach.key} adv={adv} name={it.exercise?.name ?? it.raw_name} rango={rangoLocal(clientId)} onFill={fill} onClose={() => setCoach(null)} />
+        return <ZeusCoach key={coach.key} adv={adv} record={!!coach.rec} name={it.exercise?.name ?? it.raw_name} rango={rangoLocal(clientId)} onFill={fill} onClose={() => setCoach(null)} />
       })()}
       {rest && <RestTimer skin={uiLocal(clientId)} total={rest.total} left={rest.left} onSkip={() => setRest(null)} onAdd={() => setRest((r) => (r ? { ...r, left: r.left + 15, total: r.total + 15, end: r.end + 15000 } : r))} onReduce={() => setRest((r) => (r ? { ...r, left: Math.max(0, r.left - 15), end: r.end - 15000 } : r))} />}
     </div>
@@ -1276,7 +1308,7 @@ function LiveWorkout({ clientId, routine, day, workout, bi, setBi, onHistory, on
 }
 
 /** Zeus abajo, después de cada serie: qué hacer en la siguiente y por qué. */
-function ZeusCoach({ adv, name, rango, onFill, onClose }: { adv: CargaConsejo; name: string; rango: ZeusRango; onFill: (kg: number) => void; onClose: () => void }) {
+function ZeusCoach({ adv, name, rango, record, onFill, onClose }: { adv: CargaConsejo; name: string; rango: ZeusRango; record?: boolean; onFill: (kg: number) => void; onClose: () => void }) {
   const [why, setWhy] = useState(false)
   const tone = adv.dir === 'up' ? colors.green : adv.dir === 'down' ? colors.amber : 'var(--rk-soft)'
   return (
@@ -1286,6 +1318,7 @@ function ZeusCoach({ adv, name, rango, onFill, onClose }: { adv: CargaConsejo; n
         <div style={{ flex: 1, minWidth: 0, background: 'color-mix(in srgb, var(--surface1) 94%, transparent)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)', border: `1px solid color-mix(in srgb, ${tone} 45%, var(--nx-line))`, borderRadius: '18px 18px 18px 6px', padding: '10px 12px', boxShadow: '0 14px 34px rgba(0,0,0,.55)' }}>
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
             <div style={{ flex: 1, minWidth: 0 }}>
+              {record && <div className="rec-pop" style={{ fontSize: 12.5, fontWeight: 900, color: 'var(--gold)', marginBottom: 2 }}>🏆 ¡Nuevo récord en {name}!</div>}
               <div style={{ fontSize: 10, fontWeight: 800, letterSpacing: '.12em', color: tone, textTransform: 'uppercase', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>Zeus · {adv.fase === 'proxima' ? `${name} terminado` : 'siguiente serie'}</div>
               <div style={{ fontSize: 14, fontWeight: 800, lineHeight: 1.25, marginTop: 2 }}>{adv.title}</div>
             </div>
@@ -1316,19 +1349,21 @@ function Elapsed({ id }: { id: string }) {
 
 /** Datos para el consejo de carga de Zeus (la regla está en lib/cargaZeus.ts). */
 function adviceFor(it: FullItem, lst: { date: string; sets: SetLog[] } | null | undefined, rows: SetRow[], mode: IntMode): CargaConsejo | null {
+  const tipo = perfilEjercicio(it.exercise, it.notes).tipo
+  const okW = (w: number) => (tipo === 'externa' ? w > 0 : w >= 0)
   const work = it.sets.filter((x) => x.counts_for_progress)
   const t = work[0] ?? it.sets[0]
   if (!t || t.kind === 'time' || t.kind === 'iso' || t.kind === 'amrap') return null
   const toRir = (rir: number | null | undefined, rpe: number | null | undefined) => (rir != null ? rir : rpe != null ? Math.max(0, 10 - rpe) : null)
   const plan = { lo: t.reps_min ?? t.reps, hi: t.reps_max ?? t.reps, rir: toRir(t.rir, t.rpe) }
-  const prev = (lst?.sets ?? []).filter((x) => x.kind !== 'approach' && Number(x.weight) > 0 && Number(x.reps) > 0)
-    .sort((p, q) => p.position - q.position).map((x) => ({ w: Number(x.weight), r: Number(x.reps), rir: toRir(x.rir, x.rpe) }))
-  const num = (v: string) => Number(String(v).replace(',', '.'))
-  const hoy = rows.filter((r) => r.done && r.kind !== 'approach' && num(r.kg) > 0 && num(r.reps) > 0)
+  const prev = (lst?.sets ?? []).filter((x) => x.kind !== 'approach' && okW(Number(x.weight ?? 0)) && Number(x.reps) > 0)
+    .sort((p, q) => p.position - q.position).map((x) => ({ w: Number(x.weight ?? 0), r: Number(x.reps), rir: toRir(x.rir, x.rpe) }))
+  const num = (v: string) => Number(String(v || '0').replace(',', '.'))
+  const hoy = rows.filter((r) => r.done && r.kind !== 'approach' && okW(num(r.kg)) && num(r.reps) > 0)
     .map((r) => { const i = r.int === '' ? null : num(r.int); return { w: num(r.kg), r: num(r.reps), rir: i == null || Number.isNaN(i) ? null : mode === 'RIR' ? i : Math.max(0, 10 - i) } })
   if (!prev.length && !hoy.length) return null
   const quedan = rows.filter((r) => !r.done && r.kind !== 'approach').length
-  return consejoCarga(plan, prev, hoy, lst ? fullDate(lst.date) : null, quedan)
+  return consejoCarga(plan, prev, hoy, lst ? fullDate(lst.date) : null, quedan, tipo)
 }
 
 
@@ -1338,6 +1373,7 @@ function adviceFor(it: FullItem, lst: { date: string; sets: SetLog[] } | null | 
 function DoneScreen({ clientId, day, workout, celebrate, weekN, onClose, onReopen }: { clientId: string; day: FullDay; workout: WorkoutLog; celebrate: boolean; weekN: number | null; onClose: () => void; onReopen: () => void }) {
   const [logs, setLogs] = useState<SetLog[]>([])
   const [prs, setPrs] = useState<{ name: string; val: string; delta: string }[]>([])
+  const [carga, setCarga] = useState<Awaited<ReturnType<typeof contextoCarga>> | null>(null)
   const [rpe, setRpe] = useState<number | null>(null)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
@@ -1363,12 +1399,15 @@ function DoneScreen({ clientId, day, workout, celebrate, weekN, onClose, onReope
       setLogs(ls)
       setPrevVol(pv)
       const exIds = Array.from(new Set(ls.map((l) => l.exercise_id).filter(Boolean))) as string[]
-      const prev = await previousBests(clientId, exIds, workout.id)
+      const [prev, cx] = await Promise.all([previousBests(clientId, exIds, workout.id), contextoCarga(clientId, exIds)])
+      setCarga(() => cx)
       const found: { name: string; val: string; delta: string }[] = []
       for (const exId of exIds) {
         const mine = ls.filter((l) => l.exercise_id === exId && l.done && l.counts_for_progress)
-        const best = Math.max(0, ...mine.map((l) => e1rm(Number(l.weight ?? 0), Number(l.reps ?? 0))))
-        const topW = Math.max(0, ...mine.map((l) => Number(l.weight ?? 0)))
+        // Carga real (en peso corporal: su peso ± lastre/asistencia).
+        const w = (l: SetLog) => cx.carga(exId, Number(l.weight ?? 0), workout.log_date)
+        const best = Math.max(0, ...mine.map((l) => e1rm(w(l), Number(l.reps ?? 0))))
+        const topW = Math.max(0, ...mine.map(w))
         const p = prev.get(exId)
         const name = day.items.find((i) => i.exercise_id === exId)?.exercise?.name ?? 'Ejercicio'
         if (p && best > p.e1rm && p.e1rm > 0) found.push({ name, val: `1RM est. ${best} kg`, delta: `+${Math.round((best - p.e1rm) * 10) / 10} kg` })
@@ -1380,7 +1419,8 @@ function DoneScreen({ clientId, day, workout, celebrate, weekN, onClose, onReope
   }, [workout.id, clientId, day])
 
   const done = logs.filter((l) => l.done)
-  const volume = done.reduce((s, l) => s + Number(l.weight ?? 0) * Number(l.reps ?? 0), 0)
+  // Volumen con la carga real; en unilaterales cuentan los dos lados.
+  const volume = done.reduce((s, l) => { const id = l.exercise_id ?? ''; const kg = carga ? carga.carga(id, Number(l.weight ?? 0), workout.log_date) : Number(l.weight ?? 0); return s + kg * Number(l.reps ?? 0) * (carga?.perfil(id).unilateral ? 2 : 1) }, 0)
   // Duración = tiempo con la sesión abierta (no cuenta si saliste y volviste otro día).
   const dur = activeMs(workout.id) ?? ((workoutMinutes({ ...workout, finished_at: workout.finished_at ?? new Date().toISOString() }) ?? 0) * 60000)
   const celebData = (() => {

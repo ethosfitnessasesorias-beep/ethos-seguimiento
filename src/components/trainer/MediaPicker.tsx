@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
 import { colors, mut } from '../../theme'
-import { fetchFullLibrary, groupLabel, MUSCLE_GROUPS, normalizeGroup, resolveExercise, setExerciseMedia, youtubeId, type Exercise, type LibraryItem, type MediaSource } from '../../lib/exercises'
+import { fetchFullLibrary, groupLabel, MUSCLE_GROUPS, normalizeGroup, resolveExercise, setExerciseMedia, setExercisePerfil, youtubeId, type Exercise, type LibraryItem, type MediaSource } from '../../lib/exercises'
 import ExerciseMedia from '../ExerciseMedia'
 import Modal from '../Modal'
+import { perfilEjercicio, type TipoCarga } from '../../lib/perfilEjercicio'
 
 // Cambiar la demostración (GIF o vídeo) de un ejercicio del catálogo.
 // El cambio es del EJERCICIO: se ve en todas las rutinas y clientes que lo usan.
@@ -20,6 +21,21 @@ export default function MediaPicker({ exercise, onSaved, onClose }: {
   const [url, setUrl] = useState(exercise.media_source === 'youtube' && exercise.media_path ? `https://youtu.be/${exercise.media_path}` : '')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  // Tipo de carga y unilateral (si no se ha fijado, lo que deduce la app por el nombre).
+  const auto = perfilEjercicio(exercise)
+  const [tipo, setTipo] = useState<TipoCarga>(auto.tipo)
+  const [pct, setPct] = useState(String(Math.round((auto.pct || 0.9) * 100)))
+  const [uni, setUni] = useState(auto.unilateral)
+  const [perfilMsg, setPerfilMsg] = useState<string | null>(null)
+  const savePerfil = async () => {
+    setPerfilMsg(null)
+    try {
+      const v = { load_type: tipo, bw_pct: tipo === 'externa' ? null : Math.min(100, Math.max(10, Number(pct) || 90)) / 100, unilateral: uni }
+      await setExercisePerfil(exercise.id, v)
+      onSaved({ ...exercise, ...v })
+      setPerfilMsg('Guardado ✓')
+    } catch (e) { setPerfilMsg(e instanceof Error ? e.message : 'No se ha podido guardar.') }
+  }
 
   useEffect(() => {
     if (lib) return
@@ -61,13 +77,35 @@ export default function MediaPicker({ exercise, onSaved, onClose }: {
   const chip = (on: boolean): React.CSSProperties => ({ flex: 'none', background: on ? colors.accent : colors.surface2, color: on ? '#fff' : mut(0.6), border: `1px solid ${on ? colors.accent : 'rgba(255,255,255,0.08)'}`, borderRadius: 999, padding: '6px 12px', fontFamily: 'inherit', fontSize: 11.5, fontWeight: 700, cursor: 'pointer', whiteSpace: 'nowrap' })
 
   return (
-    <Modal title="Cambiar demostración" onClose={onClose}>
+    <Modal title="Ejercicio: demostración y tipo de carga" onClose={onClose}>
       <div style={{ display: 'flex', gap: 12, alignItems: 'center', marginBottom: 12 }}>
         <div style={{ width: 92, flex: 'none' }}><ExerciseMedia exercise={exercise} height={70} radius={9} /></div>
         <div style={{ minWidth: 0 }}>
           <div style={{ fontSize: 14, fontWeight: 700 }}>{exercise.name}</div>
           <div style={{ fontSize: 11.5, color: mut(0.5), marginTop: 3, lineHeight: 1.4 }}>Demostración actual. El cambio se aplica a este ejercicio en todas las rutinas y clientes.</div>
         </div>
+      </div>
+
+      {/* Tipo de carga: para que el progreso de dominadas, fondos… cuente con el peso corporal */}
+      <div style={{ background: colors.surface2, borderRadius: 12, padding: '10px 12px', marginBottom: 12 }}>
+        <div style={{ fontSize: 11, letterSpacing: 1.2, fontWeight: 700, color: mut(0.5), marginBottom: 8 }}>TIPO DE CARGA</div>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {([['externa', 'Kg (normal)'], ['corporal', 'Peso corporal (+ lastre)'], ['asistida', 'Asistida (− asistencia)']] as [TipoCarga, string][]).map(([k, l]) => <button key={k} onClick={() => setTipo(k)} style={chip(tipo === k)}>{l}</button>)}
+        </div>
+        {tipo !== 'externa' && (
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, fontSize: 12.5, color: mut(0.7) }}>
+            % del peso corporal que mueve
+            <input value={pct} onChange={(e) => setPct(e.target.value.replace(/[^0-9]/g, ''))} inputMode="numeric" style={{ width: 56, background: colors.surface1, border: '1px solid rgba(255,255,255,0.12)', borderRadius: 8, padding: '6px 8px', color: colors.text, fontFamily: 'inherit', fontSize: 13 }} /> %
+          </label>
+        )}
+        <label style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8, fontSize: 12.5, color: mut(0.75), cursor: 'pointer' }}>
+          <input type="checkbox" checked={uni} onChange={(e) => setUni(e.target.checked)} /> Unilateral (reps por brazo o pierna)
+        </label>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8 }}>
+          <button onClick={savePerfil} style={{ background: colors.accent, color: '#fff', border: 'none', borderRadius: 9, padding: '7px 14px', fontFamily: 'inherit', fontSize: 12.5, fontWeight: 700, cursor: 'pointer' }}>Guardar tipo</button>
+          {perfilMsg && <span style={{ fontSize: 12, color: perfilMsg.startsWith('Guardado') ? colors.green : '#fbbf24' }}>{perfilMsg}</span>}
+        </div>
+        <div style={{ fontSize: 11, color: mut(0.45), marginTop: 6, lineHeight: 1.45 }}>La app ya lo deduce por el nombre (dominadas, fondos, flexiones…). Cámbialo solo si se equivoca. Aplica a todos los clientes.</div>
       </div>
 
       <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
