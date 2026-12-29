@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { colors, mut } from '../../theme'
 import { listClients, type Profile } from '../../lib/db'
-import { youtubeId, youtubeThumb } from '../../lib/exercises'
+import { refreshThumbs, youtubeId, youtubeThumb } from '../../lib/exercises'
 import {
   allProgress, createLesson, createModule, deleteLesson, deleteModule, fmtDuration, listModuleClients,
   listModules, reorderModules, setModuleClients, updateLesson, updateModule,
@@ -17,6 +17,7 @@ const field: React.CSSProperties = { width: '100%', background: colors.surface2,
 
 export default function AcademiaTrainer() {
   const [mods, setMods] = useState<ModuleWithLessons[]>([])
+  const [, setThumbTick] = useState(0) // al cambiar, se vuelven a pedir las miniaturas
   const [clients, setClients] = useState<Profile[]>([])
   const [progress, setProgress] = useState<LessonProgress[]>([])
   const [loading, setLoading] = useState(true)
@@ -53,6 +54,10 @@ export default function AcademiaTrainer() {
       <div style={{ marginBottom: 20 }}>
         <div style={{ fontSize: 26, fontWeight: 700 }}>Academia</div>
         <div style={{ fontSize: 13.5, color: mut(0.5), marginTop: 4 }}>Tus vídeos formativos de YouTube, organizados en módulos para tus clientes.</div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
+          <button onClick={() => { refreshThumbs(); setThumbTick((n) => n + 1) }} style={{ background: 'none', color: colors.text, border: '1px solid rgba(255,255,255,0.14)', borderRadius: 10, padding: '7px 12px', fontFamily: 'inherit', fontSize: 12.5, fontWeight: 600, cursor: 'pointer' }}>↻ Actualizar miniaturas</button>
+          <span style={{ fontSize: 11.5, color: mut(0.45) }}>Si cambias una miniatura en YouTube, a tus clientes se les actualiza sola en menos de un día. Este botón la refresca al momento en este dispositivo.</span>
+        </div>
       </div>
 
       <div style={{ ...card, padding: '14px 16px', marginBottom: 16, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>

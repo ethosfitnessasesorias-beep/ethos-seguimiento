@@ -41,8 +41,25 @@ export function youtubeId(url: string): string | null {
   return m ? m[1] : null
 }
 
+// Las miniaturas de YouTube tienen siempre la misma dirección: si se cambia la
+// miniatura en YouTube, el móvil seguía mostrando la vieja guardada en caché.
+// Con una «versión» en la dirección se pide una copia nueva: cambia sola cada
+// día y, en este dispositivo, al pulsar «Actualizar miniaturas».
+const THUMB_KEY = 'ethos.thumbs.v'
+function thumbVersion(): string {
+  const d = new Date()
+  const dia = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`
+  let extra = ''
+  try { extra = localStorage.getItem(THUMB_KEY) ?? '' } catch { /* sin almacenamiento */ }
+  return extra ? `${dia}-${extra}` : dia
+}
 export function youtubeThumb(id: string): string {
-  return `https://i.ytimg.com/vi/${id}/hqdefault.jpg`
+  return `https://i.ytimg.com/vi/${id}/hqdefault.jpg?v=${thumbVersion()}`
+}
+/** Fuerza a volver a descargar las miniaturas en este dispositivo. */
+export function refreshThumbs(): void {
+  try { localStorage.setItem(THUMB_KEY, String(Date.now())) } catch { /* sin almacenamiento */ }
+  window.dispatchEvent(new Event('ethos:thumbs'))
 }
 
 export function youtubeEmbed(id: string, autoplay = false): string {
