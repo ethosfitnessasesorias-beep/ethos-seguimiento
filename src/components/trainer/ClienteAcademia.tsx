@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { colors, mut } from '../../theme'
 import { fmtDuration, listModules, myProgress, type AcademyLesson, type LessonProgress, type ModuleWithLessons } from '../../lib/academy'
-import { youtubeThumb } from '../../lib/exercises'
+import { refreshThumbs, youtubeThumb } from '../../lib/exercises'
 
 const card: React.CSSProperties = { background: colors.surface1, border: '1px solid rgba(255,255,255,0.06)', borderRadius: 16 }
 
@@ -9,6 +9,7 @@ const card: React.CSSProperties = { background: colors.surface1, border: '1px so
 // progreso, y sus "deberes" (tareas) pendientes.
 export default function ClienteAcademia({ clientId }: { clientId: string }) {
   const [mods, setMods] = useState<ModuleWithLessons[] | null>(null)
+  const [, setThumbTick] = useState(0) // al cambiar, se vuelven a pedir las miniaturas
   const [prog, setProg] = useState<Map<string, LessonProgress>>(new Map())
 
   useEffect(() => {
@@ -43,6 +44,7 @@ export default function ClienteAcademia({ clientId }: { clientId: string }) {
           <div style={{ height: 6, background: colors.surface2, borderRadius: 999, overflow: 'hidden', marginTop: 8 }}><div style={{ width: `${pct}%`, height: '100%', background: pct === 100 ? colors.green : colors.accent, borderRadius: 999 }} /></div>
         </div>
         <span style={{ fontSize: 16, fontWeight: 800 }}>{done}<span style={{ fontSize: 11, color: mut(0.45), fontWeight: 600 }}> / {allLessons.length}</span></span>
+        <button onClick={() => { refreshThumbs(); setThumbTick((n) => n + 1) }} title="Volver a descargar las miniaturas de YouTube" style={{ flex: 'none', background: 'none', color: colors.text, border: '1px solid rgba(255,255,255,0.14)', borderRadius: 10, padding: '7px 10px', fontFamily: 'inherit', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>↻ Miniaturas</button>
       </div>
 
       {/* deberes pendientes */}
